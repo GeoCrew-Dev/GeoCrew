@@ -1,6 +1,5 @@
 package org.geocrew.android
 
-import android.hardware.GeomagneticField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +57,7 @@ internal class OpenSheets {
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)
     var receiver by mutableStateOf(false)
+    var sky by mutableStateOf(false)
     var ai by mutableStateOf(false)
     var aiModel by mutableStateOf(false)
 
@@ -211,15 +211,15 @@ internal fun MapToolSheets(
     }
 }
 
-/** The measuring tools that take the whole screen: the clinometer for a plane or a line, the satellites, and the receiver outside the phone. */
+/** The measuring tools that take the whole screen: the clinometer for a plane or a line, the satellites, the sun and the norths ([near]: the middle of the map), and the receiver outside the phone. */
 @Composable
-internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
+internal fun MeterSheets(graph: AppGraph, open: OpenSheets, near: Pair<Double, Double>?) {
     val context = LocalContext.current
     // The clinometer for the moment, from the measuring tools: nothing is recorded.
     if (open.clinometer) {
         ClinometerScreen(
             declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
+                lastLocation(context, 600_000)?.let { declinationAt(it.longitude, it.latitude) }
             },
             onRecord = null,
             onDismiss = { open.clinometer = false },
@@ -229,7 +229,7 @@ internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
     if (open.lineation) {
         ClinometerScreen(
             declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
+                lastLocation(context, 600_000)?.let { declinationAt(it.longitude, it.latitude) }
             },
             onRecord = null,
             onDismiss = { open.lineation = false },
@@ -238,6 +238,7 @@ internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
     }
     // What the satellite receiver hears, from the location tools.
     if (open.satellites) GnssScreen(onDismiss = { open.satellites = false })
+    if (open.sky) SkyScreen(near, onDismiss = { open.sky = false })
     if (open.receiver) ReceiverScreen(graph, onDismiss = { open.receiver = false })
 }
 

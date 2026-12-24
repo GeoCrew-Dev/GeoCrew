@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.Manifest
-import android.hardware.GeomagneticField
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -252,7 +251,7 @@ fun FeatureForm(
         val lon = Degrees.parse(longitude, Degrees.Axis.LONGITUDE) ?: coordinates?.first
         val lat = Degrees.parse(latitude, Degrees.Axis.LATITUDE) ?: coordinates?.second
         val (x, y) = if (lon != null && lat != null) lon to lat else lastLocation(context, 600_000)?.let { it.longitude to it.latitude } ?: return null
-        return GeomagneticField(y.toFloat(), x.toFloat(), 0f, System.currentTimeMillis()).declination
+        return declinationAt(x, y)
     }
     var shooting by remember { mutableStateOf(false) }
     var cameraDenied by remember { mutableStateOf(false) }

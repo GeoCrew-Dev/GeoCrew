@@ -536,6 +536,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.SHOW_ALL to R.string.tool_show_all,
     MapActions.GO_TO to R.string.ai_action_map_go_to,
     PlaceActions.FIND to R.string.ai_action_place_find,
+    SkyActions.AT to R.string.ai_action_sky,
     MapActions.NORTH_UP to R.string.tool_north_up,
     MapActions.MEASURE to R.string.ai_action_map_measure,
     MapActions.GUIDE to R.string.ai_action_map_guide,

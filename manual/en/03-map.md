@@ -23,7 +23,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
 | **Map** | **Show all**, **Contours**, **Search**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
-| **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
+| **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver**, **Sun and declination** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
@@ -193,6 +193,18 @@ First set it up in the receiver's own software: turn on NMEA output with GGA and
 - **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone; with another server, port or user name it has to be typed again.
 - Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
 - Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
+
+### Sun and declination
+
+In the **Menu**, tap **Location** → **Sun and declination**. At the top, choose whether it is worked out for **My position** or the **Middle of the map**; the arrows change the date. No network is needed.
+
+- **Gets light, sunrise, sunset, gets dark**: at what time, and in which direction the sun comes up and goes down. By day it also says how long until sunset. This is for flat ground: in a valley the sun comes up later and goes down earlier. Times are good to about a minute.
+- **Where the sun is**: its direction and height now. Drag the slider for another time, to see which slope is in the shade at three in the afternoon, say. Without a compass, facing the sun tells you where north is.
+- **Magnetic declination**: how far a compass' north is from true north, east positive, west negative.
+- **Grid convergence**: how far the upright lines of a map's grid are from true north. Pick the 3° or the 6° zone, whichever your map uses.
+- **An azimuth read off a compass**: what to add or take off for the true azimuth, and to plot it on the map's grid. Leave it as it is if your compass is already set for declination.
+
+The declination is from the World Magnetic Model WMM2025, good until the end of 2029. It knows nothing of iron, magnetite and power lines near you. The whole app uses the same one: measured azimuths, attitudes and photo directions are turned to true north by it.
 
 ### Going to a point
 

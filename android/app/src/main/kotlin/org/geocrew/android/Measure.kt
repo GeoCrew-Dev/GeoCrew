@@ -1,6 +1,5 @@
 package org.geocrew.android
 
-import android.hardware.GeomagneticField
 import android.location.Location
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,7 +72,7 @@ fun azimuthOf(from: LatLng, to: LatLng): Double {
  * east or west of true north by the declination of the World Magnetic Model.
  */
 fun magneticAzimuth(azimuth: Double, at: LatLng): Double {
-    val declination = GeomagneticField(at.latitude.toFloat(), at.longitude.toFloat(), 0f, System.currentTimeMillis()).declination
+    val declination = declinationAt(at.longitude, at.latitude)
     return (azimuth - declination + 360) % 360
 }
 

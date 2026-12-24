@@ -564,6 +564,7 @@ fun MapScreen(
             MapTool.LINEATION -> open.lineation = true
             MapTool.GNSS -> open.satellites = true
             MapTool.RECEIVER -> open.receiver = true
+            MapTool.SKY -> open.sky = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) tracks.request() else tracks.finish()
             MapTool.SHARE_POSITION -> {
@@ -834,7 +835,7 @@ fun MapScreen(
         }
     }
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
-    MeterSheets(graph, open)
+    MeterSheets(graph, open, near = shown.center?.let { it.longitude to it.latitude })
     TrackSheets(
         saving, data,
         projectNow = { trackProject(graph) },

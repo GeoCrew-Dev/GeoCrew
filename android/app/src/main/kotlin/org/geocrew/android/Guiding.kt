@@ -3,7 +3,6 @@ package org.geocrew.android
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.hardware.GeomagneticField
 import android.location.Location
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -193,7 +192,7 @@ internal fun GuidePanel(guide: Guide, position: Location?, heading: Float?, modi
 
 // The compass gives magnetic north, the way is from true north.
 internal fun Location.trueHeading(magnetic: Float?): Double? =
-    magnetic?.let { it.toDouble() + GeomagneticField(latitude.toFloat(), longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
+    magnetic?.let { it.toDouble() + declinationAt(longitude, latitude) }
 
 /** Draws the straight line from the phone at [position] to [guide], while there are both; again on each new style ([styleLoads]). */
 @Composable

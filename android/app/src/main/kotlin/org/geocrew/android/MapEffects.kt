@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.graphics.RectF
-import android.hardware.GeomagneticField
 import android.location.Location
 import android.view.Gravity
 import androidx.compose.foundation.layout.WindowInsets
@@ -254,7 +253,7 @@ internal fun MapContents(
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val at = phone
         val north = if (at == null || heading == null) heading else
-            (heading!! + GeomagneticField(at.latitude.toFloat(), at.longitude.toFloat(), 0f, System.currentTimeMillis()).declination + 360) % 360
+            (heading!! + declinationAt(at.longitude, at.latitude) + 360) % 360
         style.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(myLocationGeoJson(at, north, shown.coneZoom).toString())
     }
 

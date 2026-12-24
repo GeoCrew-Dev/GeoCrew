@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.hardware.GeomagneticField
 import android.location.Location
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -215,7 +214,7 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
 
     fun metaAt(at: Location?) = photoMeta(
         magneticHeading = heading,
-        declination = at?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), it.altitude.toFloat(), it.time).declination },
+        declination = at?.let { declinationAt(it.longitude, it.latitude, it.time) },
         longitude = at?.longitude,
         latitude = at?.latitude,
         accuracy = at?.takeIf { it.hasAccuracy() }?.accuracy,

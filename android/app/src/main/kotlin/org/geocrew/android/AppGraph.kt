@@ -232,6 +232,7 @@ class AppGraph(private val app: Application) {
         receiverActions.actions.forEach(registry::register)
         PhotoActions { root }.actions.forEach(registry::register)
         PlaceActions(placeNames).actions.forEach(registry::register)
+        SkyActions().actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
