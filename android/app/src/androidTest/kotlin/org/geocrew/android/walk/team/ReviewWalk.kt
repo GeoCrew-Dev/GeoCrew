@@ -83,8 +83,9 @@ class ReviewWalk : Walk() {
         see(R.string.ok)
         shot("several-passed")
         tap(R.string.ok)
+        // Picking is over, and the two are off the list.
         gone("D003")
-        see(R.string.review_several)
+        scrollTo(R.string.review_several)
         val passed = act("review.list", """{"cached": true}""").jsonObject.getValue("layers").jsonArray.single().jsonObject.getValue("passed").jsonPrimitive.content
         check(passed == "3") { "three have passed, not $passed" }
     }
