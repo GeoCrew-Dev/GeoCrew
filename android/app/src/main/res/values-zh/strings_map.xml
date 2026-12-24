@@ -56,5 +56,11 @@
     <string name="map_file_grid">这个文件的坐标系还不能当底图显示</string>
     <string name="map_file_gone">文件不在了，或者读不了</string>
     <string name="map_file_gone_shown">底图「%1$s」的文件找不到了：可能挪走了、改名了，或者删了。放回原处，或者换一个底图。</string>
-    <string name="map_file_remove_body">只从这个列表里去掉，文件和工程里的东西都不动。用着它的工程换回天地图影像。</string>
+    <string name="map_file_remove_body">只从这个列表里去掉，文件和工程里的东西都不动。别的工程用着它的，也不再显示它。</string>
+    <string name="basemap_over">叠到上面</string>
+    <string name="basemap_not_here">%1$s（这台手机上没有）</string>
+    <string name="ai_action_basemap_look">底图的显示和透明度</string>
+    <string name="ai_action_basemap_add">叠一张底图</string>
+    <string name="ai_action_basemap_move">调底图顺序</string>
+    <string name="ai_action_basemap_remove">移除底图</string>
 </resources>

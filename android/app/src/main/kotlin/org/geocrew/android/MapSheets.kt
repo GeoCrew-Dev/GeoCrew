@@ -15,10 +15,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Projects
@@ -92,8 +95,7 @@ internal fun MapToolSheets(
     edits: MapEdits,
     free: Boolean,
     near: Pair<Double, Double>?,
-    basemap: String,
-    onBasemap: (String) -> Unit,
+    onBasemaps: (action: String, params: JsonObject) -> Unit,
     onGoTo: (longitude: Double, latitude: Double) -> Unit,
     onBookmark: (MapBookmark) -> Unit,
     onAddBookmark: (String) -> Unit,
@@ -152,10 +154,18 @@ internal fun MapToolSheets(
     if (open.choosingBasemap) {
         BasemapSheet(
             graph,
-            chosen = basemap,
+            shown = data.basemaps,
             onPick = { kind ->
                 open.choosingBasemap = false
-                onBasemap(kind)
+                onBasemaps(BasemapActions.REPLACE, replaceParams(pickedSources(kind, graph.ownMaps.list)))
+            },
+            onOver = { source, name ->
+                open.choosingBasemap = false
+                onBasemaps(BasemapActions.ADD, buildJsonObject { put("source", source); put("name", name) })
+            },
+            onGone = { gone ->
+                // The map is not left with nothing under the layers.
+                if (data.basemaps.size > 1) onBasemaps(BasemapActions.REMOVE, buildJsonObject { put("basemap", gone.id) }) else onBasemaps(BasemapActions.REPLACE, replaceParams(pickedSources("img", emptyList())))
             },
             onDismiss = { open.choosingBasemap = false },
         )

@@ -43,7 +43,7 @@ object MapTiler {
     }
 
     /** What has to stand on every map of its. */
-    private val CREDIT = listOf(
+    val CREDIT = listOf(
         Credit("© MapTiler", "https://www.maptiler.com/copyright/"),
         Credit("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
     )

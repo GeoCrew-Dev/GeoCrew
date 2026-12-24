@@ -290,7 +290,7 @@
     <string name="own_map_credit_hint">Shown at the bottom right of the map, worded as the provider asks</string>
     <string name="own_map_about">Kept on this phone only, not synced to your team. Check that the provider allows this use. Some maps of China are shifted and will be hundreds of metres off your points; GeoCrew does not correct that.</string>
     <string name="own_map_remove">Delete the basemap %1$s?</string>
-    <string name="own_map_remove_body">Only the address is deleted; nothing in your projects changes. Projects that use it go back to Tianditu imagery.</string>
+    <string name="own_map_remove_body">Only the address is deleted; your projects\' data stays. Other projects that use it no longer show it.</string>
     <string name="basemap_cia">Tianditu labels</string>
     <string name="my_position">My position</string>
     <string name="position_accuracy">Accuracy ±%1$s m</string>

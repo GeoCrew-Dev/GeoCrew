@@ -48,11 +48,19 @@ The key is kept only on this phone.
 1. In the **Menu**, tap **Map** → **Basemap**.
 2. Pick **Imagery**, **Map** or **Terrain**.
 
-Each basemap comes with labels (place names). The basemap you pick is remembered on the phone for each project.
+Each basemap comes with labels (place names). Each project keeps which basemaps it uses and how they lie over each other, in the project itself; this stays on this phone and is not synced to teammates.
 
 **Terrain** only goes down to level 14; **Imagery** and **Map** go to level 18. Zooming the terrain map past level 14 just enlarges the level-14 map, so it gets blurry and the place names don't get any denser; for detail, switch to **Imagery** or **Map**.
 
-Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
+### Several basemaps at once
+
+Basemaps can lie over each other, such as a see-through geological map over imagery (experimental).
+
+1. First pick the one at the bottom, such as **Imagery**.
+2. Open **Basemap** again and tap **Put it over the others** (the icon of sheets with a plus) to the right of another. Up to 10 at once.
+3. In the **Basemaps** section of the **Layers** page, lower the opacity of the one on top, and the one below shows through.
+
+Tapping a basemap's name uses only that one: the others are taken off. Showing, hiding, opacity, order and removing are all in the **Basemaps** section of the **Layers** page; see chapter 6.
 
 ### Offline basemaps from files
 
@@ -103,8 +111,8 @@ If you have the tile address of another map service, you can add it (experimenta
 - For a WMTS or WMS address, use **Choose from a map service** above instead.
 - Only Web Mercator tiles work here. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
-- It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.
-- To take it off, tap the bin beside it. Projects that use it go back to Tianditu imagery.
+- It is kept on this phone only: not synced, and not in the project file. A project only keeps which one it uses and its name; opened on another phone, the **Layers** page says **(not on this phone)**.
+- To delete it, tap the bin beside it. It is taken off the open project too, which goes back to Tianditu imagery if it had no other; other projects no longer show it.
 
 ### Map cache
 

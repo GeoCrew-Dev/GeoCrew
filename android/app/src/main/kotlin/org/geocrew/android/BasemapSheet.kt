@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Satellite
@@ -47,13 +48,14 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.maps.MapSource
 
 /**
- * Which map shows under the layers: Tianditu's imagery, vector map or terrain, or one the user added, which are
+ * Which map shows under the layers, a tap having it take the place of those there and [onOver] putting it over them ([onGone]: one that shows was deleted): Tianditu's imagery, vector map or terrain, or one the user added, which are
  * added and taken off here too (ADR 0015).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (String) -> Unit, onOver: (source: String, name: String) -> Unit, onGone: (BasemapInfo) -> Unit, onDismiss: () -> Unit) {
     val own = graph.ownMaps
+    val sources = shown.map { it.source }
     val scope = rememberCoroutineScope()
     val failures = failures()
     var adding by remember { mutableStateOf(false) }
@@ -74,7 +76,12 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
                 ListItem(
                     headlineContent = { Text(stringResource(label)) },
                     leadingContent = { Icon(icon, null) },
-                    trailingContent = { RadioButton(selected = kind == chosen, onClick = null) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OverButton(TIANDITU + kind in sources) { onOver(TIANDITU + kind, "") }
+                            RadioButton(selected = TIANDITU + kind in sources, onClick = null)
+                        }
+                    },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.fillMaxWidth().clickable { onPick(kind) },
                 )
@@ -87,7 +94,8 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (map.keyed) IconButton(onClick = { changingKey = map }) { Icon(Icons.Rounded.Key, stringResource(R.string.map_key_change)) }
                             IconButton(onClick = { removing = map }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
-                            RadioButton(selected = map.kind == chosen, onClick = null)
+                            OverButton(map.kind in sources) { onOver(map.kind, map.name) }
+                            RadioButton(selected = map.kind in sources, onClick = null)
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -166,11 +174,17 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
                     removing = null
                     scope.launch {
                         val removed = graph.invoke(MapSourceActions.REMOVE, buildJsonObject { put("id", map.id) })
-                        if (removed !is Outcome.Done) failure = failures.of(removed)
+                        if (removed !is Outcome.Done) failure = failures.of(removed) else shown.firstOrNull { it.source == map.kind }?.let(onGone)
                     }
                 }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+// Puts a map over those that show, for one not among them.
+@Composable
+private fun OverButton(there: Boolean, onClick: () -> Unit) {
+    if (!there) IconButton(onClick = onClick) { Icon(Icons.Rounded.LibraryAdd, stringResource(R.string.basemap_over)) }
 }

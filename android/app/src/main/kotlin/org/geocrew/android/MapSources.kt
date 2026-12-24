@@ -34,9 +34,6 @@ object MapStyles {
         "https://t@N@.tianditu.gov.cn/@L@_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=@L@&STYLE=default" +
             "&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=@TK@"
 
-    private fun tiles(layer: String, key: String) =
-        (0..7).joinToString(",") { "\"" + TILE.replace("@N@", "$it").replace("@L@", layer).replace("@TK@", key) + "\"" }
-
     /**
      * The Tianditu maps a project can show under its layers, each a base and
      * its labels: imagery (img, cia), the vector map (vec, cva) and terrain
@@ -48,20 +45,14 @@ object MapStyles {
         TERRAIN("ter", "cta", 14),
     }
 
-    /** Every Tianditu map with its labels, all hidden: the map shows the chosen one (layers base-img, labels-img, ...). */
-    fun tianditu(key: String): String {
-        val sources = Tianditu.entries.flatMap { t ->
-            listOf(
-                """"base-${t.base}":{"type":"raster","tiles":[${tiles(t.base, key)}],"tileSize":256,"maxzoom":${t.maxZoom}}""",
-                """"labels-${t.base}":{"type":"raster","tiles":[${tiles(t.labels, key)}],"tileSize":256,"maxzoom":${t.maxZoom}}""",
-            )
-        }
-        val layers = Tianditu.entries.map { t -> """{"id":"base-${t.base}","type":"raster","source":"base-${t.base}","layout":{"visibility":"none"}}""" } +
-            Tianditu.entries.map { t -> """{"id":"labels-${t.base}","type":"raster","source":"labels-${t.base}","layout":{"visibility":"none"}}""" }
-        return """{"version":8,"glyphs":"${Fonts.URL}","sources":{${sources.joinToString(",")}},""" +
-            """"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}},${layers.joinToString(",")}]}"""
+    /** One of Tianditu's maps or labels ([layer]: img, cia, vec ...) as the map shows it, with the user's [key]. */
+    internal fun tianditu(layer: String, key: String): ShownBase {
+        val zoom = entries(layer)?.maxZoom ?: 18
+        return ShownBase("$OWN_MAP-tianditu-$layer", (0..7).map { TILE.replace("@N@", "$it").replace("@L@", layer).replace("@TK@", key) }, 0f, zoom.toFloat(), 256, null, false, null)
     }
 
-    /** No basemap: until a key is entered. */
+    private fun entries(layer: String) = Tianditu.entries.firstOrNull { it.base == layer || it.labels == layer }
+
+    /** The style everything is put on: a plain ground. */
     const val BLANK = """{"version":8,"glyphs":"${Fonts.URL}","sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}}]}"""
 }

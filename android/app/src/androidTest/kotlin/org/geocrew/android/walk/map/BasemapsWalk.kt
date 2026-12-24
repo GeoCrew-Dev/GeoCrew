@@ -158,6 +158,48 @@ class BasemapsWalk : Walk() {
         check(File(projects, "maps/shapes.mbtiles").isFile) { "the file itself stays" }
     }
 
+    @Test
+    fun severalAtOnce() {
+        start()
+        mbtiles("maps/green.mbtiles", "png", picture(GREEN))
+        mbtiles("maps/purple.mbtiles", "png", picture(PURPLE))
+        for (name in listOf("green", "purple")) {
+            toBasemaps()
+            tap(R.string.map_file_add)
+            tap(name)
+            tap(R.string.save)
+            gone(R.string.save)
+        }
+        seeOnMap(PURPLE, 105.0, 35.0)
+        toBasemaps()
+        shot("sheet")
+        tap(R.string.basemap_over, beside = "green")
+        gone(R.string.map_file_add)
+        seeOnMap(GREEN, 105.0, 35.0)
+
+        tap(R.string.map_menu)
+        tap(R.string.map_layers)
+        tap(R.string.files_more, beside = "purple")
+        shot("menu")
+        tap(R.string.move_up)
+        back()
+        seeOnMap(PURPLE, 105.0, 35.0)
+        tap(R.string.map_menu)
+        tap(R.string.map_layers)
+        tap(R.string.files_more, beside = "purple")
+        tap(R.string.raster_remove)
+        gone("purple")
+        shot("one")
+        // It is so when the project is opened again.
+        back()
+        seeOnMap(GREEN, 105.0, 35.0)
+        act(Workspace.CLOSE)
+        open()
+        tap(project)
+        see(R.string.map_menu)
+        seeOnMap(GREEN, 105.0, 35.0)
+    }
+
     /** What a map service or a provider answers, by a word in the address asked. */
     private fun answers(vararg said: Pair<String, Pair<Int, String>>) {
         graph.mapNet = object : MapNet {

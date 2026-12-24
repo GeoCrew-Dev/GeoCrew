@@ -57,7 +57,8 @@ fun mapEditTexts() = MapEditTexts(
  * ([invoke], ADR 0010), then the map's layers ([data]) are read again. A
  * failure is said in a dialog, what was done in the [snackbar]. [history] says
  * whether there is a step to undo and one to redo; [editorsShown] and
- * [sharingPosition] what the user chose for a project, by its id.
+ * [sharingPosition] what the user chose for a project, by its id. [adopt] moves the basemap an earlier version kept in
+ * the settings into the project, and answers the project as it then is; null when there was none.
  */
 internal class MapEdits(
     private val invoke: suspend (String, JsonObject) -> Outcome,
@@ -71,6 +72,7 @@ internal class MapEdits(
     private val snackbar: SnackbarHostState,
     private val texts: FailureTexts,
     private val words: MapEditTexts,
+    private val adopt: suspend (String) -> JsonObject? = { null },
 ) {
     /** Runs [block] unless another operation runs ([MapProject.busy]): then it does not. */
     fun once(block: suspend () -> Unit) = scope.launch {
@@ -159,7 +161,9 @@ internal class MapEdits(
         team.sharing = team.linked && data.id?.let(sharingPosition) == true
         data.layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         data.groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
-        data.basemaps = listedBasemaps(about)
+        // What an earlier version kept in the settings goes into the project first, so that no other map flashes up.
+        val id = about.text("id")
+        data.basemaps = listedBasemaps(id?.let { adopt(it) } ?: about)
         data.rasters = listedRasters(about)
         val kinds = HashMap<String, String>()
         for (l in data.layers) {
@@ -171,6 +175,14 @@ internal class MapEdits(
         }
         data.projected = kinds
         reload()
+    }
+
+    /** Changes the project's basemaps by [action]; only they are read again. */
+    suspend fun basemaps(action: String, params: JsonObject) {
+        when (val done = invoke(action, params)) {
+            is Outcome.Done -> data.basemaps = listedBasemaps(done.output.jsonObject)
+            else -> data.failure = texts.of(done)
+        }
     }
 
     /** Makes a layer by [action], then shows the project with it: the project as it is now, or null, said why. */

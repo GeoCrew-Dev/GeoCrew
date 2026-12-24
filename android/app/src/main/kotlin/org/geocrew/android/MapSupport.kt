@@ -244,16 +244,16 @@ internal fun share(context: Context, file: File, title: String) = shareAll(conte
  * The map as it is now, at full size, as a PNG in [dir] named after [project]
  * and the time, like the exports, with [attribution] (the basemap's credit) in
  * its corner; null when MapLibre gives no picture or it cannot be written.
- * Without the basemap when it is not to be kept ([withBasemap]).
+ * Without the user's maps [without] (their ids), of which no picture is to be kept.
  */
-internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float, withBasemap: Boolean = true): File? {
-    val shot = pictureOf(map, withBasemap) ?: return null
+internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float, without: List<String> = emptyList()): File? {
+    val shot = pictureOf(map, without) ?: return null
     return withContext(Dispatchers.IO) { runCatching { writeScreenshot(shot, dir, project, attribution, density) }.getOrNull() }
 }
 
-/** The map as it is now; without the user's own basemap when its provider lets no picture of it be kept. */
-private suspend fun pictureOf(map: MapLibreMap, withBasemap: Boolean): Bitmap? {
-    val hidden = if (withBasemap) emptyList() else map.style?.layers.orEmpty().filter { it.id.startsWith(OWN_MAP) && it.visibility.value == Property.VISIBLE }
+/** The map as it is now, without the user's maps [without]: their providers let no picture of them be kept. */
+private suspend fun pictureOf(map: MapLibreMap, without: List<String>): Bitmap? {
+    val hidden = map.style?.layers.orEmpty().filter { l -> without.any { l.id.startsWith("$OWN_MAP-$it-") } && l.visibility.value == Property.VISIBLE }
     try {
         for (layer in hidden) layer.setProperties(PropertyFactory.visibility(Property.NONE))
         if (hidden.isNotEmpty()) delay(HIDE_MS)
@@ -303,8 +303,8 @@ internal fun writeExport(dir: File, name: String, extension: String, write: (jav
 }
 
 /** Keeps a small picture of the map as it is, for the project's card on the home screen. */
-internal suspend fun saveThumbnail(map: MapLibreMap, file: File, withBasemap: Boolean = true) {
-    val shot = pictureOf(map, withBasemap) ?: return
+internal suspend fun saveThumbnail(map: MapLibreMap, file: File, without: List<String> = emptyList()) {
+    val shot = pictureOf(map, without) ?: return
     withContext(Dispatchers.IO) {
         val width = 640
         val small = shot.scale(width, (width.toFloat() * shot.height / shot.width).toInt())

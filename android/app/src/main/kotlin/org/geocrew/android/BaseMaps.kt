@@ -21,6 +21,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.Source
 import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.VectorSource
 
@@ -102,45 +103,51 @@ internal object BaseFiles {
 internal const val OWN_MAP = "own-map"
 
 /**
- * Has the map show [base] under everything of the project's, [opacity] opaque
- * and [visible] or not; none with null. Its tiles are asked for anew only when
- * it is another one.
+ * Has the map show [bases] under everything of the project's, the first at the
+ * bottom, each shown or not and as opaque as said; no others. The tiles of one
+ * are asked for anew only when it is another one, not when it is moved.
  */
-internal fun showBase(style: Style, base: ShownBase?, visible: Boolean, opacity: Float) {
-    fun of(id: String) = base != null && (id == base.id || id.startsWith(base.id + "/"))
-    for (layer in style.layers.filter { it.id.startsWith(OWN_MAP) && !of(it.id) }) style.removeLayer(layer)
-    for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id != base?.id }) style.removeSource(source)
-    if (base == null) return
-    if (style.getSource(base.id) == null) {
-        val tiles = TileSet("2.2.0", *base.tiles.toTypedArray()).apply {
-            setMinZoom(base.minZoom)
-            setMaxZoom(base.maxZoom)
-            base.bounds?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
-            if (base.fromSouth) scheme = "tms"
-        }
-        style.addSource(if (base.rules == null) RasterSource(base.id, tiles, base.tileSize) else VectorSource(base.id, tiles))
-    }
-    val shown = PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
-    if (base.rules == null) {
-        val layer = style.getLayer(base.id) ?: RasterLayer(base.id, base.id).also { style.addLayerAbove(it, "bg") }
-        layer.setProperties(shown, PropertyFactory.rasterOpacity(opacity))
-        return
-    }
+internal fun showBases(style: Style, bases: List<Triple<ShownBase, Boolean, Float>>) {
+    val wanted = bases.flatMap { (base, _, _) -> layerIds(base) }
+    val there = style.layers.map { it.id }.filter { it.startsWith(OWN_MAP) }
+    // In another order, or with one in between: all its layers go and come back in place; the sources, and so the tiles, stay.
+    val keep = there.filter { it in wanted }.takeIf { it == wanted }.orEmpty().toSet()
+    for (id in there) if (id !in keep) style.removeLayer(id)
+    val sources = bases.map { it.first.id }.toSet()
+    for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id !in sources }) style.removeSource(source)
     var below = "bg"
-    for ((i, rule) in base.rules.withIndex()) {
-        val id = "${base.id}/$i"
-        val layer = style.getLayer(id) ?: vectorLayer(id, base.id, rule, base.names).also { style.addLayerAbove(it, below) }
-        below = id
-        layer.setProperties(
-            shown,
-            when (rule.shape) {
-                VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
-                VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
-                VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
-                VectorStyle.Shape.NAME -> PropertyFactory.textOpacity(rule.opacity * opacity)
-            },
-        )
+    for ((base, visible, opacity) in bases) {
+        if (style.getSource(base.id) == null) style.addSource(sourceOf(base))
+        val shown = PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
+        for ((i, id) in layerIds(base).withIndex()) {
+            val rule = base.rules?.get(i)
+            val layer = style.getLayer(id) ?: (if (rule == null) RasterLayer(id, base.id) else vectorLayer(id, base.id, rule, base.names)).also { style.addLayerAbove(it, below) }
+            below = id
+            layer.setProperties(
+                shown,
+                when (rule?.shape) {
+                    null -> PropertyFactory.rasterOpacity(opacity)
+                    VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
+                    VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
+                    VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
+                    VectorStyle.Shape.NAME -> PropertyFactory.textOpacity(rule.opacity * opacity)
+                },
+            )
+        }
     }
+}
+
+/** The map's layers that draw [base], bottom first. */
+internal fun layerIds(base: ShownBase): List<String> = base.rules?.indices?.map { "${base.id}/$it" } ?: listOf(base.id)
+
+private fun sourceOf(base: ShownBase): Source {
+    val tiles = TileSet("2.2.0", *base.tiles.toTypedArray()).apply {
+        setMinZoom(base.minZoom)
+        setMaxZoom(base.maxZoom)
+        base.bounds?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
+        if (base.fromSouth) scheme = "tms"
+    }
+    return if (base.rules == null) RasterSource(base.id, tiles, base.tileSize) else VectorSource(base.id, tiles)
 }
 
 // The layer that draws [rule] from the vector tiles of [source].

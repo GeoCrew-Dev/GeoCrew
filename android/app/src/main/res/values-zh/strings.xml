@@ -278,7 +278,7 @@
     <string name="own_map_credit_hint">写在地图右下角，按提供方的要求写</string>
     <string name="own_map_about">只记在这台手机上，不会同步给队友。先看清提供方让不让这样用。国内有的地图加过偏，会和你的点差几百米，同勘不会帮你纠正。</string>
     <string name="own_map_remove">删除底图「%1$s」？</string>
-    <string name="own_map_remove_body">只删掉这个地址，工程里的东西不动。用着它的工程换回天地图影像。</string>
+    <string name="own_map_remove_body">只删掉这个地址，工程里的东西不动。别的工程用着它的，也不再显示它。</string>
     <string name="my_position">我的位置</string>
     <string name="position_accuracy">精度 ±%1$s m</string>
     <string name="no_fix">没有定到位置</string>

@@ -56,5 +56,11 @@
     <string name="map_file_grid">This file\'s coordinate system can\'t be shown as a basemap yet</string>
     <string name="map_file_gone">The file isn\'t there any more, or can\'t be read</string>
     <string name="map_file_gone_shown">The file of basemap “%1$s” can\'t be found: it was moved, renamed or deleted. Put it back, or choose another basemap.</string>
-    <string name="map_file_remove_body">Only taken off this list. The file and your projects stay as they are. Projects that use it go back to Tianditu imagery.</string>
+    <string name="map_file_remove_body">Only taken off this list. The file and your projects stay as they are. Other projects that use it no longer show it.</string>
+    <string name="basemap_over">Put it over the others</string>
+    <string name="basemap_not_here">%1$s (not on this phone)</string>
+    <string name="ai_action_basemap_look">Show or fade a basemap</string>
+    <string name="ai_action_basemap_add">Put a basemap on top</string>
+    <string name="ai_action_basemap_move">Reorder basemaps</string>
+    <string name="ai_action_basemap_remove">Take a basemap off</string>
 </resources>

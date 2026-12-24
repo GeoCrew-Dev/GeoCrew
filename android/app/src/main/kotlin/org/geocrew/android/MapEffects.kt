@@ -58,7 +58,7 @@ internal class ShownMap {
 }
 
 /**
- * Sets the map up once: its place, its style ([tianditu] is the basemap's key),
+ * Sets the map up once: its place, its style,
  * what a tap does (a vertex while drawing, a point while measuring, else the
  * feature there, [onFeature]), the compass; and keeps where it was for the next visit.
  */
@@ -72,7 +72,6 @@ internal fun MapSetup(
     adding: PlacingState,
     draw: DrawingState,
     measuring: MeasuringState,
-    tianditu: String?,
     snapFeatures: () -> Map<String, JsonObject>,
     onFeature: (layer: String, fid: Long) -> Unit,
 ) {
@@ -136,7 +135,7 @@ internal fun MapSetup(
         mapView.addOnDidBecomeIdleListener { shown.drawn = true }
         // While a point is being placed, where the crosshair is.
         map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
-        map.setStyle(Style.Builder().fromJson(tianditu?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
+        map.setStyle(Style.Builder().fromJson(MapStyles.BLANK)) { style ->
             addMapLayers(style, map.cameraPosition.bearing)
             shown.styleLoads++
         }
@@ -167,7 +166,7 @@ internal fun MapSetup(
 /**
  * What the map shows, drawn again as it changes: the drawing or measurement in
  * hand, the rasters, the [track], the [phone] and where it points ([heading]),
- * the [basemap] chosen, and the layers' features with their names and marks.
+ * the basemaps, and the layers' features with their names and marks.
  */
 @Composable
 internal fun MapContents(
@@ -182,8 +181,7 @@ internal fun MapContents(
     edits: MapEdits,
     pictures: StylePictures,
     snapFeatures: () -> Map<String, JsonObject>,
-    basemap: String?,
-    ownMap: MapSource?,
+    tianditu: String?,
     track: Track?,
     phone: Location?,
     heading: Float?,
@@ -267,33 +265,27 @@ internal fun MapContents(
         if (graph.settings.rotationLocked) map.resetNorth()
     }
 
-    // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
-    // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
+    // The project's basemaps, over each other as it has them. Those in files are opened off the main thread; one that is not
+    // there any more is said once.
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
-    val keys = ownMap?.let { graph.ownMaps.keysOf(it.keyName) }.orEmpty()
-    // One in a file is opened off the main thread; one that is not there any more is said once.
-    var base by remember { mutableStateOf<ShownBase?>(null) }
-    LaunchedEffect(ownMap, keys) {
-        val opened = ownMap?.let { m -> withContext(Dispatchers.IO) { runCatching { graph.start(); baseOf(context, graph.root, m, keys) } } }
-        base = opened?.getOrNull()
-        if (ownMap != null && opened?.isFailure == true) onNoBase(ownMap)
-    }
-    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, base, basemapOff) {
-        val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        val display = data.basemaps.associateBy { it.id }
-        // The user's own map stands in the base's place, and has no labels of its own.
-        showBase(style, base, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
-        for (t in MapStyles.Tianditu.entries) {
-            for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
-                val layer = style.getLayer(layerId) ?: continue
-                val d = display[row]
-                val visible = t.base == basemap && (d?.visible ?: true) && !basemapOff
-                layer.setProperties(
-                    PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE),
-                    PropertyFactory.rasterOpacity(d?.opacity ?: 1f),
-                )
-            }
+    var bases by remember { mutableStateOf<Map<String, ShownBase>>(emptyMap()) }
+    val sources = data.basemaps.map { it.source }.toSet()
+    val own = graph.ownMaps.list.filter { it.kind in sources }
+    val keys = own.associate { it.id to graph.ownMaps.keysOf(it.keyName) }
+    val gone = remember { HashSet<String>() }
+    LaunchedEffect(sources, own, keys, tianditu) {
+        val opened = withContext(Dispatchers.IO) {
+            if (own.any { it.file != null }) runCatching { graph.start() }
+            own.associateWith { m -> runCatching { baseOf(context, graph.root, m, keys[m.id].orEmpty()) } }
         }
+        val theirs = tianditu?.let { key -> sources.filter { it.startsWith(TIANDITU) }.associateWith { MapStyles.tianditu(it.removePrefix(TIANDITU), key) } }.orEmpty()
+        bases = theirs + opened.mapNotNull { (m, base) -> base.getOrNull()?.let { m.kind to it } }
+        for ((m, base) in opened) if (base.isFailure) { if (gone.add(m.id)) onNoBase(m) } else gone -= m.id
+        gone.retainAll(own.map { it.id }.toSet())
+    }
+    LaunchedEffect(shown.styleLoads, data.basemaps, bases, basemapOff) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        showBases(style, data.basemaps.mapNotNull { b -> bases[b.source]?.let { Triple(it, b.visible && !basemapOff, b.opacity) } })
     }
 
     // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment

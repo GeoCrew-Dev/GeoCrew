@@ -598,7 +598,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
-            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers (img: imagery, cia: its annotation) and sets its opacity",
+            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers, by its id as project.current lists it (img: Tianditu's imagery, cia: its labels, until they are changed), and sets its opacity",
             Risk.EDIT, BASEMAP_PARAMS, """{"basemap": "img", "opacity": 0.6}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -1066,11 +1066,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
         }
         putJsonArray("basemaps") {
-            for ((id, display) in project.basemaps) {
+            // The one at the bottom first, as they are drawn.
+            for (basemap in project.basemaps.list.reversed()) {
                 addJsonObject {
-                    put("id", id)
-                    put("visible", display.visible)
-                    put("opacity", display.opacity)
+                    put("id", basemap.id)
+                    put("source", basemap.source)
+                    put("name", basemap.name)
+                    put("visible", basemap.visible)
+                    put("opacity", basemap.opacity)
                 }
             }
         }
@@ -1265,7 +1268,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val BASEMAP_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["basemap"],
-                "properties": {"basemap": {"enum": ["img", "cia"]}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
+                "properties": {"basemap": {"type": "string"}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
         )
         private val GROUP_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],

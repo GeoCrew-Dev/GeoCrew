@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import org.geocrew.core.project.maps.Credit as MapCredit
-import org.geocrew.core.project.maps.MapTiler
 import org.maplibre.android.geometry.LatLng
 
 /** The basemap's credit, readable on a dark basemap and on a light one: white, outlined in black, as a screenshot writes it. */
@@ -68,11 +67,11 @@ internal fun Credit(text: String, modifier: Modifier = Modifier) {
 /** Who the basemap is by, each opening its page when it has one, and its provider's logo where its terms ask for it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MapCredits(credit: List<MapCredit>, provider: String?, modifier: Modifier = Modifier) {
+internal fun MapCredits(credit: List<MapCredit>, byMapTiler: Boolean, modifier: Modifier = Modifier) {
     if (credit.isEmpty()) return
     val context = LocalContext.current
     FlowRow(modifier.widthIn(max = 320.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
-        if (provider == MapTiler.ID) MapTilerLogo(Modifier.size(width = 67.dp, height = 20.dp))
+        if (byMapTiler) MapTilerLogo(Modifier.size(width = 67.dp, height = 20.dp))
         for (one in credit) Credit(one.text, one.link?.let { link -> Modifier.clickable { openPage(context, link) } } ?: Modifier)
     }
 }
