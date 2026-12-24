@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { boxOf, mainBox } from './bounds.js'
+import { boxOf, join, mainBox } from './bounds.js'
 import { Drawing } from './drawing.js'
 import { drawable, placeOf } from './places.js'
-import { rowsOf } from './team.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
 maplibregl.setWorkerUrl(workerUrl)
@@ -14,8 +13,8 @@ maplibregl.setWorkerUrl(workerUrl)
 export const FRESH_MS = 10000
 
 // The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
-// layers, the top one first, with their [styles] by id; [onZoom] hears the whole zoom levels the map comes to.
-export function MapView({ team, version, shown, styles, visible, fresh, picked, positions, names, focus, onPick, onZoom }) {
+// layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the map comes to.
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom }) {
   const box = useRef(null)
   const map = useRef(null)
   const drawing = useRef(null)
@@ -56,20 +55,20 @@ export function MapView({ team, version, shown, styles, visible, fresh, picked, 
 
   useEffect(() => {
     if (!ready) return
-    drawing.current.update(team, shown, styles, visible)
+    drawing.current.update(shown, styles, rows, visible)
     if (fitted.current) return
-    const all = mainBox(shown.filter(drawable).flatMap((l) => rowsOf(team, l.id).map((r) => boxOf(placeOf(l, r)))))
+    const all = mainBox(shown.filter(drawable).flatMap((l) => rows[l.id].map((r) => boxOf(placeOf(l, r)))))
     if (!all) return
     fitted.current = true
     map.current.fitBounds(all, { padding: Math.min(60, roomAround(box.current)), maxZoom: 15, duration: 0 })
-  }, [ready, team, version, visible])
+  }, [ready, version, visible, ...drawnOf(shown, rows)])
 
   useEffect(() => {
     if (!ready) return
     const now = Date.now()
-    drawing.current.mark('fresh', team, Object.keys(fresh).filter((id) => fresh[id] > now), styles, visible)
-    drawing.current.mark('picked', team, picked ? [picked] : [], styles, visible)
-  }, [ready, team, version, visible, fresh, picked])
+    drawing.current.mark('fresh', team, fresh.filter((id) => until[id] > now), styles, visible)
+    drawing.current.mark('picked', team, picks, styles, visible)
+  }, [ready, team, version, visible, fresh.join(), picks.join()])
 
   // Teammates where they last shared their position (protocol v1 10.3), with their names.
   useEffect(() => {
@@ -96,11 +95,14 @@ export function MapView({ team, version, shown, styles, visible, fresh, picked, 
     }
   }, [positions, names])
 
-  // A row chosen in the table: shown on the map.
+  // Rows chosen in the table: shown on the map, all of them.
   useEffect(() => {
-    const r = focus && team.rows[focus.row]
-    const l = r && team.layers[r.layer]
-    const b = l && drawable(l) && boxOf(placeOf(l, r))
+    const boxes = (focus?.rows ?? []).map((id) => {
+      const r = team.rows[id]
+      const l = r && team.layers[r.layer]
+      return l && drawable(l) ? boxOf(placeOf(l, r)) : null
+    })
+    const b = boxes.reduce(join, null)
     if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17 })
   }, [focus])
 
@@ -111,4 +113,12 @@ export function MapView({ team, version, shown, styles, visible, fresh, picked, 
 // and MapLibre then does not move at all.
 function roomAround(el) {
   return Math.min(120, Math.min(el.clientWidth, el.clientHeight) / 4)
+}
+
+// What of [rows] the map has to be drawn again for: a list of one length, as an effect's needs to be.
+function drawnOf(shown, rows) {
+  const seen = useRef({ list: [], turn: 0 })
+  const list = shown.map((l) => rows[l.id])
+  if (list.length !== seen.current.list.length || list.some((r, i) => r !== seen.current.list[i])) seen.current = { list, turn: seen.current.turn + 1 }
+  return [seen.current.turn]
 }

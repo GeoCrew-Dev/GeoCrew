@@ -47,7 +47,26 @@ Small text under a layer:
 
 ## Table
 
-Click **Table** beside a layer to list its rows under the map. Click a row and the map goes there; a row without a position leaves the map where it is. The last column is **Collected by**.
+Click **Table** beside a layer to list its rows under the map; the last two columns are **Collected by** and **Collected at**. Choose another layer at the top left. Tens of thousands of rows, or a hundred thousand, scroll as well.
+
+- **See it on the map**: click a row; its feature is ringed and the map goes there. A row without a position leaves the map where it is. Double-click a row, or press Enter on it, to open all its fields.
+- **Choose several**: hold Shift and click another row to choose all between them, and the map zooms to show them; hold Ctrl (⌘ on a Mac) to add or take away one at a time.
+- **With the keyboard**: click the table, then use ↑ ↓, PageUp, PageDown, Home and End.
+- **Sort**: click a column's name for smallest first, again for largest first, a third time for no order. Hold Shift and click another column to sort by it too; the 1 and 2 beside the names say which counts first. Empty ones always come last.
+- **Search**: type in **Search this table**; rows with the text in any column stay. With several words, a row needs them all.
+- **Filter a column**: click the funnel beside its name. For numbers give the least and the most; for text, what it contains, or tick some of its values; or **Only the empty ones**.
+- After a search or a filter, tick **Only these on the map** and the map shows of this layer only what the table does. **Clear** goes back to all, and so does closing the table.
+
+## By person and by time
+
+Click **Filter** on the left:
+
+- click names to see only what those people collected;
+- click **Today**, **Yesterday** or **Last 7 days**, or **Choose days** for a first and a last day.
+
+The map and the tables follow together, and a layer then says "3 of 64". **Show all** ends it. Unticking a layer on the map closes its table as well.
+
+**Collected at** is the earliest time any of the row's fields was filled in; if every field has been changed since, it is the time of a change. Days are those of your computer's time zone.
 
 ## Members
 

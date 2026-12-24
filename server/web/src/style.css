@@ -239,27 +239,84 @@ button.link {
   display: flex;
   flex-direction: column;
 }
+.table .card-head {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.table .card-head .close {
+  margin-left: auto;
+}
 .table .scroll {
   overflow: auto;
   flex: 1;
   margin-top: 8px;
+  overflow-anchor: none;
+}
+.table .scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .table table {
-  border-collapse: collapse;
-  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  min-width: 100%;
   font-size: 0.9rem;
 }
 .table th,
 .table td {
+  box-sizing: border-box;
+  height: 33px;
   text-align: left;
-  padding: 6px 10px;
+  padding: 0 10px;
   border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table .gap td {
+  height: auto;
+  border: none;
+  padding: 0;
 }
 .table th {
   position: sticky;
   top: 0;
   background: var(--bg);
+  z-index: 1;
+}
+.table .head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.table .sort,
+.table .ask {
+  background: none;
+  color: inherit;
+  padding: 4px;
+  border-radius: 6px;
+}
+.table .sort {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 0;
+  font-weight: 600;
+}
+.table .ask {
+  flex: none;
+  line-height: 0;
+  color: var(--muted);
+  opacity: 0.5;
+}
+.table .ask:hover,
+.table .ask:focus-visible {
+  opacity: 1;
+}
+.table .ask.on {
+  color: var(--accent);
+  opacity: 1;
 }
 .table tbody tr {
   cursor: pointer;
@@ -267,8 +324,110 @@ button.link {
 .table tbody tr.picked {
   background: color-mix(in srgb, var(--accent) 22%, var(--bg));
 }
-.table tbody tr:hover:not(.picked) {
+.table tbody tr:hover:not(.picked):not(.gap) {
   background: var(--card);
+}
+/* In sight however far the table is scrolled sideways. */
+.table .nothing {
+  position: sticky;
+  left: 0;
+  text-align: center;
+}
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-box {
+  position: fixed;
+  z-index: 5;
+  width: 260px;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
+  border-radius: 12px;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+}
+.ask-box input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+}
+.values {
+  max-height: 180px;
+  overflow: auto;
+}
+.values .check {
+  padding: 3px 0;
+}
+.values .muted {
+  margin-left: auto;
+}
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pair input {
+  flex: 1;
+  min-width: 0;
+}
+.pair.end {
+  justify-content: flex-end;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+input:not([type='checkbox']),
+select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  border-radius: 8px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+}
+.table select {
+  max-width: 180px;
+  font-weight: 600;
+}
+.box summary {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 12px 0 4px;
+  cursor: pointer;
+}
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 4px 12px;
+  font-size: 0.9rem;
+  background: none;
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  overflow-wrap: anywhere;
+}
+.chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 .teammate {
   display: flex;
@@ -325,6 +484,16 @@ button.link {
   .table {
     grid-column: 1;
     padding: 8px 12px 0;
+  }
+  .table .card-head .close {
+    order: -1;
+  }
+  .table .card-head select,
+  .table .card-head .count {
+    order: -2;
+  }
+  .table .card-head input[type='search'] {
+    flex: 1 1 60%;
   }
   .card {
     left: 12px;

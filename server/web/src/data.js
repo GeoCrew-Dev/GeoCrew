@@ -2,11 +2,13 @@ import { api } from './api.js'
 import { applyChanges } from './team.js'
 
 // Brings [team] up to date: every change since its seq, page after page. Returns the ids of rows that came in.
-export async function pull(ws, team) {
+// [onPage] hears how many came after each page.
+export async function pull(ws, team, onPage) {
   const came = []
   for (;;) {
     const { data } = await api('GET', `/api/v1/workspaces/${ws}/changes?since=${team.seq}&limit=1000`)
     came.push(...applyChanges(team, data))
+    onPage?.(came.length)
     if (!data.more) return came
   }
 }

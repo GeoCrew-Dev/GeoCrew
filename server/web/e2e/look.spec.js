@@ -18,8 +18,7 @@ test('signing in with a code, looking around and signing out', async ({ page, te
   const points = page.locator('.layers li', { hasText: '地质点' })
   await expect(points).toContainText(words('rows', { n: 64 }))
   await points.getByRole('button', { name: words('table') }).click()
-  await expect(page.locator('.table tbody tr')).toHaveCount(64)
-  await expect(page.locator('.table')).toContainText('<b>不是网页</b>')
+  await expect(page.locator('.table .count')).toHaveText(words('rows', { n: 64 }))
   await shot('03-table')
   await page.locator('.table tbody tr', { hasText: 'D007' }).click()
   // It comes to the middle of the map, however small the map is.

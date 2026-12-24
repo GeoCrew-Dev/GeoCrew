@@ -4,7 +4,6 @@ import { anchorsOf } from './labels.js'
 import { attitudeName, attitudeReach, pictureOf, RIM, shapeName } from './pictures.js'
 import { drawable, placeOf } from './places.js'
 import { attitudeOf, css, haloOf, labelText, lookOf, rightOf } from './style.js'
-import { rowsOf, stampOf } from './team.js'
 
 // What is drawn goes under the first of these that comes after it.
 const SHELVES = ['areas', 'lines', 'marked', 'points', 'symbols', 'labels']
@@ -39,16 +38,16 @@ export class Drawing {
     map.on('rotate', () => this.turn())
   }
 
-  // Brings the map up to [team]: [shown] are its layers, the top one first, with their [styles] by id; those whose
-  // [visible] is false are hidden.
-  update(team, shown, styles, visible) {
+  // Brings the map up to date: [shown] are the team's layers, the top one first, with their [styles] by id and the [rows]
+  // of each to draw, the same array as before when they are the same; those whose [visible] is false are hidden.
+  update(shown, styles, rows, visible) {
     const drawn = shown.filter(drawable)
     for (const layer of drawn) {
-      const stamp = stampOf(team, layer.id)
+      const own = rows[layer.id]
       const style = styles[layer.id]
       const was = this.done[layer.id]
-      if (was?.stamp !== stamp || was.style !== style) {
-        const { features, labels, symbols } = featuresOf(team, layer, style)
+      if (was?.rows !== own || was.style !== style) {
+        const { features, labels, symbols } = featuresOf(layer, own, style)
         this.source(`layer-${layer.id}`, features)
         this.source(`labels-${layer.id}`, labels)
         this.source(`symbols-${layer.id}`, symbols)
@@ -57,7 +56,7 @@ export class Drawing {
           this.add(layer.id, style)
           this.order = ''
         }
-        this.done[layer.id] = { stamp, style }
+        this.done[layer.id] = { rows: own, style }
       }
       const visibility = visible[layer.id] === false ? 'none' : 'visible'
       for (const id of this.layersOf(layer.id)) if (this.map.getLayoutProperty(id, 'visibility') !== visibility) this.map.setLayoutProperty(id, 'visibility', visibility)
@@ -166,9 +165,9 @@ export class Drawing {
 
 // What a layer puts on the map: its rows in their colours and sizes, the labels of its lines and areas, and the attitude
 // symbols, as features.
-function featuresOf(team, layer, style) {
+function featuresOf(layer, rows, style) {
   const [features, labels, symbols] = [[], [], []]
-  for (const row of rowsOf(team, layer.id)) {
+  for (const row of rows) {
     const geometry = placeOf(layer, row)
     if (!geometry) continue
     const { color, size, width } = lookOf(style, style.classOf(row.fields))
