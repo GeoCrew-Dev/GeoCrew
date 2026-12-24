@@ -73,6 +73,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode ?: 1
         versionName = appVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
         buildConfigField("boolean", "CHECK_UPDATES", (!forStore).toString())
     }
@@ -149,4 +150,14 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.activity.compose)
     debugImplementation(libs.compose.ui.tooling)
+    // Walks through the app on an emulator (ADR 0016).
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    constraints {
+        androidTestImplementation("androidx.test.espresso:espresso-core:${libs.versions.espresso.get()}") {
+            because("Compose's tests ask for an older one, which stops on Android 16")
+        }
+    }
 }
