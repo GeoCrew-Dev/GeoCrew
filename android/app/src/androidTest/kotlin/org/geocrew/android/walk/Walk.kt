@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -16,10 +17,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
@@ -178,6 +181,28 @@ abstract class Walk {
     }
 
     fun type(@StringRes label: Int, text: String, nth: Int? = null) = type(words(label), text, nth)
+
+    /** Taps the picture tagged [tag] (a figure drawn by the app) [x] and [y] of its width from its upper left corner, scrolling to it if it must. */
+    fun tapPicture(tag: String, x: Double, y: Double) {
+        steps += "tap $tag at $x, $y"
+        until("the $tag to tap") { nodes(hasTestTag(tag)).any(::inFront) }
+        val node = compose.onNode(hasTestTag(tag))
+        runCatching { node.performScrollTo() }
+        settle()
+        node.performTouchInput { click(Offset((width * x).toFloat(), (width * y).toFloat())) }
+        settle()
+    }
+
+    /** The first words on the screen that [pattern] fits whole: for those with a number in them that the walk does not work out itself. */
+    fun said(pattern: Regex): String {
+        var found: String? = null
+        until("words like $pattern") {
+            found = nodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), unmerged = true).filter(::inFront)
+                .flatMap { it.config[SemanticsProperties.Text] }.map { it.text }.firstOrNull(pattern::matches)
+            found != null
+        }
+        return found!!
+    }
 
     /** The phone's back: puts the keyboard down when it is up, else what the app makes of it. */
     fun back() {

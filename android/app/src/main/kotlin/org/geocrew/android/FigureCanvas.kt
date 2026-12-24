@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -161,6 +162,7 @@ internal fun FigureView(figure: Figure, says: String, picked: Set<Long>, onTap: 
     DrawCanvas(
         modifier.fillMaxWidth().aspectRatio((figure.width / figure.height).toFloat())
             .onSizeChanged { size = it }
+            .testTag(FIGURE_TAG)
             .semantics { contentDescription = says }
             .pointerInput(figure) {
                 detectTapGestures { at ->
@@ -186,6 +188,9 @@ internal fun FigureView(figure: Figure, says: String, picked: Set<Long>, onTap: 
         }
     }
 }
+
+/** What the walks through the app find a figure by. */
+internal const val FIGURE_TAG = "figure"
 
 // How far from a mark a finger may be.
 private val FINGER = 16.dp
