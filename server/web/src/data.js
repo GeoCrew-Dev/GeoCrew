@@ -1,13 +1,6 @@
 import { api } from './api.js'
 import { applyChanges } from './team.js'
 
-// Coordinate systems whose coordinates are longitude and latitude, which the web map draws as they are.
-const LONLAT = new Set(['EPSG:4326', 'EPSG:4490', 'EPSG:4610', 'EPSG:4214', 'EPSG:4269', 'EPSG:4258', 'OGC:CRS84'])
-
-export function drawable(layer) {
-  return LONLAT.has(String(layer.crs || '').toUpperCase())
-}
-
 // Brings [team] up to date: every change since its seq, page after page. Returns the ids of rows that came in.
 export async function pull(ws, team) {
   const came = []

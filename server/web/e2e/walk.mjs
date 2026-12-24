@@ -66,12 +66,31 @@ export async function drawnRows(page, layer) {
   }, layer)
 }
 
-// Where on the page the map shows a longitude and latitude.
+// Where on the page the map shows a longitude and latitude, once it stands still.
 export async function spot(page, lngLat) {
+  await settle(page)
   return page.evaluate((at) => {
     const box = document.querySelector('.map')
     const p = box.map.project(at)
     const r = box.getBoundingClientRect()
     return { x: r.left + p.x, y: r.top + p.y }
   }, lngLat)
+}
+
+// Checks that the page shows [colour] (#rrggbb) at a longitude and latitude, give or take a softened edge.
+export async function expectColour(page, lngLat, colour, what) {
+  const got = await colourAt(page, await spot(page, lngLat))
+  const want = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16))
+  expect(Math.max(...got.map((v, i) => Math.abs(v - want[i]))), `${what}: rgb(${got}) for ${colour}`).toBeLessThan(24)
+}
+
+// The colour of the page at [x, y], as [r, g, b]: what is really there to see.
+export async function colourAt(page, { x, y }) {
+  const png = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+    const canvas = new OffscreenCanvas(1, 1)
+    canvas.getContext('2d').drawImage(bitmap, 0, 0)
+    return [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data.slice(0, 3)]
+  }, png.toString('base64'))
 }

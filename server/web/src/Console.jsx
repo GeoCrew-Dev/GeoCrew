@@ -1,9 +1,10 @@
 import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
-import { drawable, follow, members, pull } from './data.js'
+import { follow, members, pull } from './data.js'
 import { t } from './i18n.js'
 import { colorOf, FRESH_MS, MapView } from './MapView.jsx'
+import { crsName, drawable, offEarth } from './places.js'
 import { countOf, emptyTeam, layersOf, rowsOf } from './team.js'
 
 // The console, read-only (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and
@@ -102,6 +103,7 @@ export function Console({ session, onSignedOut }) {
 
   const { layers, rows } = team.current
   const shown = layersOf(team.current)
+  const off = (l) => offEarth(l, rowsOf(team.current, l.id))
   const pickedRow = picked && rows[picked]
 
   return (
@@ -119,13 +121,14 @@ export function Console({ session, onSignedOut }) {
           {shown.map((l, i) => (
             <li key={l.id}>
               <label>
-                {l.geometry !== 'None' && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => setVisible({ ...visible, [l.id]: e.currentTarget.checked })} />}
-                {l.geometry !== 'None' && <span class="swatch" style={{ background: colorOf(l, i) }} />}
+                {drawable(l) && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => setVisible({ ...visible, [l.id]: e.currentTarget.checked })} />}
+                {drawable(l) && <span class="swatch" style={{ background: colorOf(l, i) }} />}
                 <span class="name">{l.name || t('unnamed')}</span>
               </label>
               <span class="muted">{t('rows', { n: countOf(team.current, l.id) })}</span>
               <button class="link" onClick={() => setTable(l.id)}>{t('table')}</button>
-              {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: l.crs })}</p>}
+              {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: crsName(l.crs) })}</p>}
+              {off(l) > 0 && <p class="muted small">{t('offEarth', { n: off(l) })}</p>}
             </li>
           ))}
         </ul>

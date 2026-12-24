@@ -20,7 +20,8 @@ export const zh = {
   loading: '正在读取…',
   noLayers: '还没有图层',
   unnamed: '未命名',
-  notDrawn: '坐标系 {crs} 的图层网页上还画不出来',
+  notDrawn: '网页不认识它的坐标系（{crs}），地图上不画；手机上能看',
+  offEarth: '{n} 条的位置不在地球上，地图上没有画：多半是坐标填错了',
   collectedBy: '采集人',
   offline: '连不上服务器，正在重试',
 }
@@ -46,7 +47,9 @@ export const en = {
   loading: 'Loading…',
   noLayers: 'No layers yet',
   unnamed: 'Unnamed',
-  notDrawn: 'Layers in {crs} cannot be drawn on the web map yet',
+  notDrawn: 'Its coordinate system ({crs}) is not known here, so the map leaves it out; the phone shows it',
+  offEarth: '{n} rows are not on the earth, so the map leaves them out: their coordinates are probably wrong',
+  offEarth_one: '{n} row is not on the earth, so the map leaves it out: its coordinates are probably wrong',
   collectedBy: 'Collected by',
   offline: 'Cannot reach the server; trying again',
 }

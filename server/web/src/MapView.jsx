@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { boxOf, mainBox } from './bounds.js'
-import { drawable } from './data.js'
+import { drawable, placeOf } from './places.js'
 import { rowsOf } from './team.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
@@ -60,8 +60,8 @@ export function MapView({ team, version, shown, visible, fresh, positions, names
         drawn.push(l)
         const now = Date.now()
         const features = rowsOf(team, l.id)
-          .filter((r) => r.fields.geom)
-          .map((r) => ({ type: 'Feature', id: undefined, geometry: r.fields.geom, properties: { row: r.id, fresh: (fresh[r.id] || 0) > now ? 1 : 0 } }))
+          .filter((r) => placeOf(l, r))
+          .map((r) => ({ type: 'Feature', geometry: placeOf(l, r), properties: { row: r.id, fresh: (fresh[r.id] || 0) > now ? 1 : 0 } }))
         if (!fitted.current) for (const f of features) boxes.push(boxOf(f.geometry))
         const data = { type: 'FeatureCollection', features }
         const src = `layer-${l.id}`
@@ -134,8 +134,8 @@ export function MapView({ team, version, shown, visible, fresh, positions, names
   // A row chosen in the table: shown on the map.
   useEffect(() => {
     const r = focus && team.rows[focus]
-    if (!r || !drawable(team.layers[r.layer] || {})) return
-    const b = boxOf(r.fields.geom)
+    const l = r && team.layers[r.layer]
+    const b = l && drawable(l) && boxOf(placeOf(l, r))
     if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17 })
   }, [focus])
 
