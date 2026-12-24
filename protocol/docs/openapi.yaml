@@ -2214,6 +2214,106 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/reviews:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListReviews
+      summary: The layers under review, and the reviews that changed after a seq, of the rows the caller sees (v1 15.4)
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: The seq the last page gave; none for the start }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 } }
+      responses:
+        "200":
+          description: Reviews, oldest change first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers, reviews, seq, more]
+                properties:
+                  layers: { type: array, items: { type: string }, description: All layers under review the caller sees }
+                  reviews: { type: array, items: { $ref: "#/components/schemas/V1Review" } }
+                  seq: { type: integer, format: int64, description: The next after }
+                  more: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1Review
+      summary: Pass or return rows, or take that back (review; v1 15.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state, base_seq, rows]
+              properties:
+                state: { type: string, enum: [passed, returned, pending] }
+                note: { type: string, maxLength: 2000, description: "Required to return a row; not with pending" }
+                base_seq: { type: integer, format: int64, description: "How far the caller has pulled (v1 8.2)" }
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { $ref: "#/components/schemas/V1ReviewRow" }
+      responses:
+        "200":
+          description: What was marked, and what was not
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reviews, refused, seq]
+                properties:
+                  reviews: { type: array, items: { $ref: "#/components/schemas/V1Review" } }
+                  refused:
+                    type: array
+                    items:
+                      type: object
+                      required: [layer, row, error]
+                      properties:
+                        layer: { type: string }
+                        row: { type: string }
+                        error: { type: string, enum: [unknown_row, not_reviewed, changed] }
+                  seq: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/reviews/layers/{layer}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: layer, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1SetReviewLayer
+      summary: Put a layer under review, or no longer (the leader; v1 15.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: The layers under review now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers]
+                properties:
+                  layers: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/tasks:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -3223,6 +3323,33 @@ components:
               at: { type: [string, "null"], format: date-time, description: When they last reported }
               note: { type: string }
               files: { type: array, items: { $ref: "#/components/schemas/V1MessageFile" } }
+
+    V1ReviewRow:
+      type: object
+      required: [layer, row]
+      properties:
+        layer: { type: string }
+        row: { type: string }
+
+    V1Review:
+      type: object
+      required: [layer, row, seq, state, verdict]
+      properties:
+        layer: { type: string }
+        row: { type: string }
+        seq: { type: integer, format: int64 }
+        state: { type: string, enum: [pending, passed, returned], description: "As it is now; a row without a review is pending" }
+        verdict:
+          description: "What the last reviewer said; kept when the row has changed since"
+          oneOf:
+            - type: object
+              required: [state, note, by, at]
+              properties:
+                state: { type: string, enum: [passed, returned] }
+                note: { type: string }
+                by: { type: string }
+                at: { type: string, format: date-time }
+            - { type: "null" }
 
     V1AI:
       type: object
