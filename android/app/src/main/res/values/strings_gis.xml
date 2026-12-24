@@ -192,6 +192,7 @@
     <string name="place_nowhere">With this system it is nowhere on the earth. Try another.</string>
     <string name="place_empty">Nothing in it has coordinates, so any will do.</string>
     <string name="place_degrees">The file has longitudes and latitudes.</string>
+    <string name="place_zoned_or_web">Eastings such as %1$s can be either: a web map\'s (Web Mercator), or a %3$d-degree zone, number %2$d, central meridian %4$d°E. See on the map which is right.</string>
     <string name="place_zoned">The easting is %1$s. The %2$d in front is the number of a %3$d-degree zone, with central meridian %4$d°E.</string>
     <string name="place_unzoned">The easting is %1$s, with no zone number in front, so the central meridian cannot be told.</string>
     <string name="place_mercator">The coordinates look like those of online maps (Web Mercator).</string>
@@ -238,6 +239,10 @@
     <string name="half_drop">Discard it</string>
     <string name="half_layer_gone">That layer is not there any more. Put it into another layer, or copy what you wrote.</string>
     <string name="half_feature_gone">That feature is not there any more; a teammate may have deleted it. You can copy what you wrote.</string>
+    <string name="half_layer_big">That layer has grown too big to be shown, so its features can\'t be opened now. Set a filter on it first; you can copy what you wrote.</string>
+    <string name="half_shape_changed">Its shape has been changed since, maybe by a teammate. If you go on and finish, yours takes its place.</string>
+    <string name="half_overtaken">This was “%1$s” when you typed; it is “%2$s” now. Saving puts yours in its place.</string>
+    <string name="half_empty">empty</string>
     <string name="half_copy">Copy what I wrote</string>
     <string name="half_other_layer">Put into another layer</string>
     <string name="half_pick_layer">Into which layer</string>
@@ -251,6 +256,10 @@
     <plurals name="import_rows">
         <item quantity="one">%1$d row in all. Tap its name on the layers page to see it.</item>
         <item quantity="other">%1$d rows in all. Tap its name on the layers page to see them.</item>
+    </plurals>
+    <plurals name="import_unnamed">
+        <item quantity="one">The first row is values, not column names, so the columns are called 1, 2, 3… Rename them under ⋮ → Fields on the layers page.</item>
+        <item quantity="other">In %1$d tables the first row is values, not column names, so the columns are called 1, 2, 3… Rename them under ⋮ → Fields on the layers page.</item>
     </plurals>
     <string name="ai_action_layer_tables">Look at the tables in a file</string>
     <string name="table_add_row">Add a row</string>

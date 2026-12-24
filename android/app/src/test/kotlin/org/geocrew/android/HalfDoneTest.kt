@@ -25,13 +25,25 @@ class HalfDoneTest {
 
     @Test
     fun aWordAPhotoAndACoordinateAreEachSomething() {
-        assertEquals(FormDraft.Typed(mapOf("描述" to "灰")), unsavedIn(opened.copy(texts = opened.texts + ("描述" to "灰")), opened))
-        assertEquals(FormDraft.Typed(mapOf("点名" to "")), unsavedIn(opened.copy(texts = opened.texts + ("点名" to "")), opened), "emptied counts")
+        assertEquals(FormDraft.Typed(mapOf("描述" to "灰"), was = mapOf("描述" to "")), unsavedIn(opened.copy(texts = opened.texts + ("描述" to "灰")), opened))
+        assertEquals(FormDraft.Typed(mapOf("点名" to ""), was = mapOf("点名" to "D008")), unsavedIn(opened.copy(texts = opened.texts + ("点名" to "")), opened), "emptied counts")
         assertEquals(FormDraft.Typed(latitude = "34.1"), unsavedIn(opened.copy(latitude = "34.1"), opened))
         assertEquals(FormDraft.Typed(easting = "569290"), unsavedIn(opened.copy(byXY = true, easting = "569290"), opened))
         val photo = JsonObject(mapOf("file" to JsonPrimitive("ab")))
         assertEquals(FormDraft.Typed(files = listOf(photo)), unsavedIn(opened.copy(files = listOf(photo)), opened))
-        assertEquals(FormDraft.Typed(files = emptyList()), unsavedIn(opened, opened.copy(files = listOf(photo))), "one taken away")
+        assertEquals(FormDraft.Typed(files = emptyList(), filesWere = listOf("ab")), unsavedIn(opened, opened.copy(files = listOf(photo))), "one taken away")
+    }
+
+    /** What was gone on with is for the feature it was typed for, and for no other. */
+    @Test
+    fun anotherFeatureDoesNotGetTheWordsOfTheFirst() {
+        val half = HalfDone()
+        val words = FormDraft.Typed(mapOf("描述" to "灰岩"))
+        half.again = Triple("露头", 7L, words)
+        assertEquals(words, half.againFor("露头", 7))
+        assertNull(half.againFor("露头", 8))
+        assertNull(half.againFor("露头", null))
+        assertNull(half.againFor("断层", 7))
     }
 
     private val data = MapProject().apply {

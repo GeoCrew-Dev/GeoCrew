@@ -8,7 +8,6 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.zip.ZipException
-import java.util.zip.ZipFile
 import javax.xml.parsers.SAXParserFactory
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -24,7 +23,7 @@ import org.xml.sax.helpers.DefaultHandler
  */
 internal object Workbook {
     fun read(file: File): List<Table?> = try {
-        ZipFile(file).use { zip -> Reader(zip).sheets() }
+        ZipReader(file).use { zip -> Reader(zip).sheets() }
     } catch (e: ZipException) {
         // One with a password is no zip: Office's older container, which begins so.
         val begins = file.inputStream().use { s -> ByteArray(4).also { s.read(it) } }
@@ -33,7 +32,9 @@ internal object Workbook {
         throw (e.exception as? IOException) ?: Tables.Unreadable(Tables.Problem.NOT_TABLE)
     }
 
-    private class Reader(private val zip: ZipFile) {
+    private class Reader(private val zip: ZipReader) {
+        // Some programs write the names with a slash before them, or the other way round.
+        private val parts = zip.entries.associateBy { it.name.replace('\\', '/').removePrefix("/").lowercase() }
         private var left = Tables.MOST_BYTES * 5 // XML says a value in many letters
 
         private var from1904 = false
@@ -142,7 +143,7 @@ internal object Workbook {
 
         // Goes through [path], if it is there.
         private fun parse(path: String, ended: (String) -> Unit = {}, chars: (String) -> Unit = {}, started: (String, Attributes) -> Unit): Boolean {
-            val entry = zip.getEntry(path) ?: return false
+            val entry = parts[path.lowercase()] ?: return false
             val handler = object : DefaultHandler() {
                 override fun startElement(uri: String?, local: String?, q: String, a: Attributes) = started(q.substringAfter(':'), a)
                 override fun endElement(uri: String?, local: String?, q: String) = ended(q.substringAfter(':'))
@@ -151,7 +152,7 @@ internal object Workbook {
                 // Nothing outside the file is read, whatever it names.
                 override fun resolveEntity(publicId: String?, systemId: String?): InputSource = InputSource(java.io.StringReader(""))
             }
-            zip.getInputStream(entry).use { SAXParserFactory.newInstance().newSAXParser().parse(counted(it), handler) }
+            zip.open(entry).use { SAXParserFactory.newInstance().newSAXParser().parse(counted(it), handler) }
             return true
         }
 

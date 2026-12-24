@@ -8,9 +8,10 @@ import java.nio.charset.Charset
  * A table read from a file, all of it as text: [columns] each have a name of
  * their own, and [rows] a cell for each, null where there is nothing.
  * [words] are the columns the file itself says hold text, numbers or not, and
- * [above] is how many rows stood over the header, a title usually.
+ * [above] is how many rows stood over the header, a title usually. Without
+ * a header (not [headed]) the columns go by their numbers.
  */
-class Table(val name: String, val columns: List<String>, val rows: List<List<String?>>, val words: Set<Int> = emptySet(), val above: Int = 0)
+class Table(val name: String, val columns: List<String>, val rows: List<List<String?>>, val words: Set<Int> = emptySet(), val above: Int = 0, val headed: Boolean = true)
 
 /** Tables from the files people keep them in (ADR 0004): CSV and other separated text, Excel workbooks and DBF. */
 object Tables {
@@ -36,19 +37,30 @@ object Tables {
 
     /**
      * [rows] as a table: the header is the first row that is about as full as
-     * the fullest of the first ones, as a title over it fills one cell. Null
-     * when there is no header, or nothing under it.
+     * the fullest of the first ones, as a title over it fills one cell. One
+     * that is itself a row of values, as instruments write them, stays one.
+     * Null when there is nothing in it, or nothing under a header.
      */
     internal fun ofRows(name: String, rows: List<List<String?>>): Table? {
         val clean = rows.map { row -> row.map { cell -> cell?.takeIf { it.isNotBlank() } } }
         val most = clean.take(LOOKED_AT).maxOfOrNull { row -> row.count { it != null } } ?: return null
         val at = clean.indexOfFirst { row -> row.count { it != null }.let { it > 0 && it * 2 >= most } }
         if (at < 0 || most == 0) return null
-        val body = clean.drop(at + 1).filter { row -> row.any { it != null } }
+        val headed = !ofValues(clean[at])
+        val head = if (headed) clean[at] else emptyList()
+        val body = clean.drop(if (headed) at + 1 else at).filter { row -> row.any { it != null } }
         // A column with nothing in it, the header neither, is a cell someone once touched.
-        val width = maxOf(clean[at].indexOfLast { it != null }, body.maxOfOrNull { row -> row.indexOfLast { it != null } } ?: -1) + 1
-        val used = (0 until width).filter { i -> clean[at].getOrNull(i) != null || body.any { it.getOrNull(i) != null } }
-        return Table(name, names(used.map { clean[at].getOrNull(it) }), body.map { row -> used.map(row::getOrNull) }, above = clean.take(at).count { row -> row.any { it != null } })
+        val width = maxOf(head.indexOfLast { it != null }, body.maxOfOrNull { row -> row.indexOfLast { it != null } } ?: -1) + 1
+        val used = (0 until width).filter { i -> head.getOrNull(i) != null || body.any { it.getOrNull(i) != null } }
+        return Table(name, names(used.map { head.getOrNull(it) }), body.map { row -> used.map(row::getOrNull) }, above = clean.take(at).count { row -> row.any { it != null } }, headed = headed)
+    }
+
+    // Whether [row], where a header should be, is of values: half of it or more numbers. Years, each once, are names all the same.
+    private fun ofValues(row: List<String?>): Boolean {
+        val cells = row.filterNotNull()
+        val numbers = cells.mapNotNull { it.replace(",", "").toDoubleOrNull() }
+        val years = numbers.all { it % 1.0 == 0.0 && it in 1900.0..2100.0 } && numbers.distinct().size == numbers.size
+        return numbers.isNotEmpty() && numbers.size * 2 >= cells.size && !years
     }
 
     // A name for each column: its header on one line, or its number, none like another.

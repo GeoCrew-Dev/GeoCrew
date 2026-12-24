@@ -236,7 +236,7 @@ fun FeatureForm(
     var picking by remember { mutableStateOf<FormField?>(null) }
     var locating by remember { mutableStateOf(false) }
     var accuracy by remember { mutableStateOf<Float?>(null) }
-    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let { addAll(before?.files ?: it) } } }
+    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let { addAll(before?.filesOver(it) ?: it) } } }
     var adding by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<JsonObject?>(null) }
     // A photo shown by its thumbnail, its original not here: why.
@@ -376,6 +376,8 @@ fun FeatureForm(
 
     val now = FormNow(texts.toMap(), longitude, latitude, easting, northing, byXY, attachments?.let { files.toList() })
     val unsaved = unsavedIn(now, FormNow(opened, start?.first.orEmpty(), start?.second.orEmpty(), startXY?.first.orEmpty(), startXY?.second.orEmpty(), byXY, attachments))
+    // Fields somebody has changed since this was typed into them: what they have now.
+    val overtaken = remember(before, properties) { before?.overtaken(original).orEmpty() }
     val homeless = remember(before, fields) { before?.homeless(fields.map { it.name }).orEmpty() }
     LaunchedEffect(unsaved, homeless) { onTyped?.invoke(if (homeless.isEmpty()) unsaved else (unsaved ?: FormDraft.Typed()).let { it.copy(texts = homeless + it.texts) }) }
     var leaving by remember { mutableStateOf(false) }
@@ -468,7 +470,7 @@ fun FeatureForm(
                             // The attitude, a field of its own kind: dip direction and dip side by side, measured with the phone.
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (part in listOf(attitude.dipDirection, attitude.dip)) {
-                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text())
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text() ?: overtakenText(part.name, before, overtaken, texts))
                                 }
                                 FilledTonalIconButton(onClick = { measuring = true }) { Icon(Icons.Rounded.Explore, stringResource(R.string.clino_title)) }
                             }
@@ -479,13 +481,13 @@ fun FeatureForm(
                             // The lineation likewise: trend and plunge side by side, measured with the phone.
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (part in listOf(lineation.trend, lineation.plunge)) {
-                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text())
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text() ?: overtakenText(part.name, before, overtaken, texts))
                                 }
                                 FilledTonalIconButton(onClick = { measuringLine = true }) { Icon(Icons.Rounded.Straighten, stringResource(R.string.clino_line_title)) }
                             }
                             continue
                         }
-                        FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field }, said = said(field.name)?.text())
+                        FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field }, said = said(field.name)?.text() ?: overtakenText(field.name, before, overtaken, texts))
                     }
                     if (attachments != null) {
                         FormHeader(stringResource(R.string.attachments))
@@ -905,6 +907,14 @@ private fun degrees(value: Double): String = BigDecimal.valueOf(value).setScale(
 
 /** A value as a form keeps it: its text, empty for none. */
 internal fun fieldText(value: JsonElement?): String = (value as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull.orEmpty()
+
+// Said under a field that has got another value since its text was typed, for as long as that text is still what is to be saved.
+@Composable
+private fun overtakenText(field: String, before: FormDraft.Typed?, overtaken: Map<String, String>, texts: Map<String, String>): String? {
+    val now = overtaken[field]?.takeIf { texts[field] == before?.texts?.get(field) } ?: return null
+    val empty = stringResource(R.string.half_empty)
+    return stringResource(R.string.half_overtaken, before?.was?.get(field).orEmpty().ifEmpty { empty }, now.ifEmpty { empty })
+}
 
 /** What is wrong with the text for [field]: not of its type, or out of its range; null when nothing is. */
 internal fun valueProblem(field: FormField, text: String): ValueProblem? {

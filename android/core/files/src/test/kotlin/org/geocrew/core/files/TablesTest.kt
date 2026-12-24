@@ -57,6 +57,32 @@ class TablesTest {
         assertEquals(emptyList(), csv("孔号,深度\n").rows)
     }
 
+    /** What an instrument writes, values from the first line on: none of them is lost to being taken for a header. */
+    @Test
+    fun aTableWithoutAHeaderKeepsItsFirstRow() {
+        val table = csv("ZK1,12.5,2.6\nZK2,30,2.7\n")
+        assertEquals(false, table.headed)
+        assertEquals(listOf("1", "2", "3"), table.columns)
+        assertEquals(listOf(listOf("ZK1", "12.5", "2.6"), listOf("ZK2", "30", "2.7")), table.rows)
+        // One row alone is a table too, then.
+        assertEquals(1, csv("1,108.75,34.02\n").rows.size)
+        // Years are what columns are called, and so is a word with a number in it.
+        assertEquals(listOf("矿区", "2021", "2022"), csv("矿区,2021,2022\n甲,3,4\n").columns)
+        assertEquals(true, csv("孔号,0-10m,10-20m\nZK1,3,4\n").headed)
+    }
+
+    /** As some programs write a workbook: its parts under names with a slash before them, or in capitals. */
+    @Test
+    fun aWorkbookWithSlashesBeforeItsNamesIsRead() {
+        val book = zip(
+            "/[Content_Types].xml" to "<Types/>",
+            "/xl/workbook.xml" to """<workbook xmlns:r="x"><sheets><sheet name="甲" sheetId="1" r:id="r1"/></sheets></workbook>""",
+            "/xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="r1" Target="worksheets/Sheet1.xml"/></Relationships>""",
+            "/xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>孔号</t></is></c></row><row><c r="A2" t="inlineStr"><is><t>ZK1</t></is></c></row></sheetData></worksheet>""",
+        )
+        assertEquals(listOf(listOf<String?>("ZK1")), Tables.of(file("甲.xlsx", book)).single().rows)
+    }
+
     private fun zip(vararg entries: Pair<String, String>) = ByteArrayOutputStream().also { out ->
         ZipOutputStream(out).use { z -> for ((name, text) in entries) { z.putNextEntry(ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() } }
     }.toByteArray()

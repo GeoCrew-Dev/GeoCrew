@@ -183,6 +183,7 @@
     <string name="place_nowhere">按这个坐标系，落不到地球上。换一个试试。</string>
     <string name="place_empty">里面的要素都没有坐标，选哪个都行。</string>
     <string name="place_degrees">文件里的坐标是经纬度。</string>
+    <string name="place_zoned_or_web">横坐标是 %1$s，两种都可能：网上地图用的（Web 墨卡托），或者 %3$d 度带、带号 %2$d、中央经线 %4$d°E。看地图上哪个对。</string>
     <string name="place_zoned">横坐标是 %1$s，开头的 %2$d 是 %3$d 度带的带号，中央经线 %4$d°E。</string>
     <string name="place_unzoned">横坐标是 %1$s，前面没有带号，看不出中央经线。</string>
     <string name="place_mercator">坐标像是网上地图用的（Web 墨卡托）。</string>
@@ -227,6 +228,10 @@
     <string name="half_drop">不要了</string>
     <string name="half_layer_gone">这个图层已经不在了。可以放到别的图层，或者把写过的字复制下来。</string>
     <string name="half_feature_gone">这个要素已经不在了（可能是队友删的）。写过的字可以复制下来。</string>
+    <string name="half_layer_big">这个图层现在太大，没有显示，里面的要素暂时打不开。先给它设个筛选；写的字可以先复制下来。</string>
+    <string name="half_shape_changed">它的形状后来被改过，可能是队友改的。接着画完，会换成你画的。</string>
+    <string name="half_overtaken">你写的时候这里是「%1$s」，现在是「%2$s」。保存会换成你写的。</string>
+    <string name="half_empty">空的</string>
     <string name="half_copy">复制写过的字</string>
     <string name="half_other_layer">放到别的图层</string>
     <string name="half_pick_layer">放到哪个图层</string>
@@ -238,6 +243,9 @@
     </plurals>
     <plurals name="import_rows">
         <item quantity="other">一共 %1$d 行，在图层页里点它的名字就能看。</item>
+    </plurals>
+    <plurals name="import_unnamed">
+        <item quantity="other">第一行就是数据，没有列名，列名先叫 1、2、3……。到图层页的 ⋮ →「字段」里可以改名。</item>
     </plurals>
     <string name="ai_action_layer_tables">看文件里有哪些表</string>
     <string name="table_add_row">加一行</string>

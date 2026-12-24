@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -158,6 +159,9 @@ private fun FeatureForms(
     val context = LocalContext.current
     val syncFailures = syncTexts()
     val missingFileText = stringResource(R.string.attachment_missing)
+    // What was gone on with is the form's now: the next one that opens has nothing of it.
+    val open = draw.draft?.layer ?: adding.draft?.layer ?: form.selected
+    if (open != null) DisposableEffect(open) { onDispose { form.half.again = null } }
     draw.draft?.let { d ->
         val shape = remember(d) { shapeGeoJson(d.vertices.map { it.longitude to it.latitude }, d.area) }
         // What the form fills in for a new one is worked out first: the form opens with it.
@@ -172,7 +176,8 @@ private fun FeatureForms(
             isNew = true,
             onDismiss = {
                 draw.draft = null
-                draw.drawing = d
+                // One gone on with from before is still not saved: leaving it asks.
+                if (draw.history.isEmpty()) draw.goOn(d) else draw.drawing = d
             },
             onSave = { values, _, files ->
                 draw.draft = null
@@ -181,7 +186,7 @@ private fun FeatureForms(
             onDelete = null,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
-            typed = form.half.again,
+            typed = form.half.againFor(d.layer, null),
             onTyped = { form.half.typed = it },
         )
     }
@@ -204,7 +209,7 @@ private fun FeatureForms(
             locate = locate,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
-            typed = form.half.again,
+            typed = form.half.againFor(d.layer, null),
             onTyped = { form.half.typed = it },
         )
     }
@@ -266,6 +271,7 @@ private fun FeatureForms(
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {
                         form.selected = null
+                        shapeMark(feature)?.let { form.half.began = Triple(layer, fid, it) }
                         adds.startDrawing(layer, area)
                         draw.drawing = Drawing(layer, area, vertices, fid)
                     }
@@ -278,7 +284,7 @@ private fun FeatureForms(
                 attachments = form.files,
                 importFile = { importAttachment(context, graph, it) },
                 fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
-                typed = form.half.again,
+                typed = form.half.againFor(layer, fid),
                 onTyped = { form.half.typed = it },
             )
         }
