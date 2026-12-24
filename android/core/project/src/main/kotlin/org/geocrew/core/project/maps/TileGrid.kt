@@ -8,6 +8,7 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sqrt
 import kotlinx.serialization.json.JsonArray
@@ -89,6 +90,25 @@ data class TileGrid(val crs: MapCrs, val levels: List<Level>) {
             }
             return of(crs, levels)
         }
+
+        /**
+         * [grid] with its pixels as large as they are. WMTS has a pixel be 0.28 mm where it says a level's scale, but some
+         * services (Tianditu for one) reckon 96 to the inch: taken by the book their tiles would come out 6 % too big. A grid
+         * whose levels halve the whole world only when read so is one of those. Scales are often rounded, too; such a
+         * grid's pixels are put right to the last digit.
+         */
+        fun exact(grid: TileGrid): TileGrid {
+            val world = if (grid.crs.geographic) 360.0 else if (grid.crs == MapCrs.MERCATOR) 2 * PI * MapCrs.RADIUS else return grid
+            fun halving(factor: Double): List<Level>? = grid.levels.map { l ->
+                val part = world / l.width
+                val exact = part / 2.0.pow(round(ln(part / (l.pixel * factor)) / ln(2.0)))
+                l.copy(pixel = exact).takeIf { abs(l.pixel * factor / exact - 1) < 1e-3 } ?: return null
+            }
+            return grid.copy(levels = halving(1.0) ?: halving(INCH_96) ?: grid.levels)
+        }
+
+        // A pixel at 96 to the inch in pixels of 0.28 mm.
+        private const val INCH_96 = 25.4 / 96 / 0.28
 
         /**
          * What a level's name is made of when [grid] is Web Mercator's own grid of 256-pixel tiles, its levels named after

@@ -11,13 +11,15 @@ import kotlin.math.min
 /**
  * The map's tile [x], [y] at zoom [z] (Web Mercator, [size] pixels a side) as
  * it lies in another system: where each of its pixels is there, worked out at
- * every [STEP]th and evenly between, which is right to a small part of a pixel.
+ * every [step]th and evenly between, which is right to a small part of a pixel.
  */
 class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
     /** A box in the system's units. */
     data class Box(val west: Double, val south: Double, val east: Double, val north: Double)
 
-    private val side = size / STEP + 1
+    // Far out, a tile bends more from one of them to the next.
+    private val step = if (z < 5) 2 else 16
+    private val side = size / step + 1
     private val easts = DoubleArray(side * side)
     private val norths = DoubleArray(side * side)
 
@@ -32,8 +34,8 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
         val tile = world / (1L shl z)
         val at = DoubleArray(2)
         for (row in 0 until side) for (column in 0 until side) {
-            val mx = -world / 2 + (x + column.toDouble() * STEP / size) * tile
-            val my = world / 2 - (y + row.toDouble() * STEP / size) * tile
+            val mx = -world / 2 + (x + column.toDouble() * step / size) * tile
+            val my = world / 2 - (y + row.toDouble() * step / size) * tile
             crs.of(MapCrs.longitude(mx), MapCrs.latitude(my), at)
             easts[row * side + column] = at[0]
             norths[row * side + column] = at[1]
@@ -45,7 +47,7 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
             if (column + 1 < side) least = min(least, hypot(easts[i + 1] - easts[i], norths[i + 1] - norths[i]))
             if (row + 1 < side) least = min(least, hypot(easts[i + side] - easts[i], norths[i + side] - norths[i]))
         }
-        pixel = least / STEP
+        pixel = least / step
     }
 
     /**
@@ -59,11 +61,11 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
         val out = IntArray(size * size)
         var any = 0
         for (row in 0 until size) {
-            val cellRow = min(row / STEP, side - 2)
-            val v = (row + 0.5 - cellRow * STEP) / STEP
+            val cellRow = min(row / step, side - 2)
+            val v = (row + 0.5 - cellRow * step) / step
             for (column in 0 until size) {
-                val cell = min(column / STEP, side - 2)
-                val u = (column + 0.5 - cell * STEP) / STEP
+                val cell = min(column / step, side - 2)
+                val u = (column + 0.5 - cell * step) / step
                 val i = cellRow * side + cell
                 val east = mix(easts, i, u, v)
                 val north = mix(norths, i, u, v)
@@ -74,6 +76,15 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
             }
         }
         return if (any ushr 24 == 0) null else out
+    }
+
+    /** Where the middle of the pixel in [column] and [row] is: east, north. */
+    internal fun at(column: Int, row: Int): Pair<Double, Double> {
+        val cell = min(column / step, side - 2)
+        val cellRow = min(row / step, side - 2)
+        val u = (column + 0.5 - cell * step) / step
+        val v = (row + 0.5 - cellRow * step) / step
+        return mix(easts, cellRow * side + cell, u, v) to mix(norths, cellRow * side + cell, u, v)
     }
 
     private fun mix(of: DoubleArray, i: Int, u: Double, v: Double): Double =
@@ -113,8 +124,6 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
     }
 
     private companion object {
-        const val STEP = 16
-
         /** The most pixels a side asked of a server: its own limit is often 2048 or 4096. */
         const val MOST_PIXELS = 1024
     }
