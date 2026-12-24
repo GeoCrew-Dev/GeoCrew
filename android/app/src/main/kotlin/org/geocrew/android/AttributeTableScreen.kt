@@ -183,8 +183,11 @@ private val CONDITION = Regex("""([^:=<>《》≤≥]+?)\s*([<>《》]=|[:=<>《
 private fun folded(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
 
 /** The rows of a table as they are shown: which of [rows] in what order and groups, under the heads of [fields], how wide each column is for what is in it ([natural]), and what their numbers come to. */
-private class Arranged(val rows: List<TableRow>, val fields: List<FormField>, val natural: List<Dp>, val table: TableLines, val group: String?, val totals: GridTotals?, val groupTotals: List<GridTotals>) {
+private class Arranged(val rows: List<TableRow>, val fields: List<FormField>, val natural: List<Dp>, val table: TableLines, val group: String?, val totals: GridTotals?, val groupTotals: List<GridTotals>, val order: Any) {
     val fids: List<Long> = table.rows.map { rows[it].fid }
+
+    /** What the groups have in common: as many as rows when no two are alike, so worked out once. */
+    val groupTexts: Set<String> = table.groups.mapTo(HashSet()) { it.text }
 }
 
 /**
@@ -210,6 +213,7 @@ private fun arranged(rows: List<TableRow>, fields: List<FormField>, natural: Lis
         rows, fields, natural, table, group,
         if (look.totals) totals(0, table.rows.size) else null,
         if (look.totals) table.groups.map { totals(it.from, it.to) } else emptyList(),
+        look.sorts to group,
     )
 }
 
@@ -234,6 +238,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // How wide each column is for what is in it.
     var natural by remember { mutableStateOf<List<Dp>>(emptyList()) }
     var look by remember { mutableStateOf(TableLook()) }
+    // Whether that was read: a table that could not be read the first time is laid out as it was left once it can.
+    var laid by remember { mutableStateOf(false) }
     // The groups closed, by what they have in common.
     var closed by remember { mutableStateOf<Set<String>>(emptySet()) }
     var columnsOpen by rememberSaveable { mutableStateOf(false) }
@@ -316,7 +322,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
         val read = shownFields(collection)
         // Laid out as it was left. While it is open here nothing else changes that.
-        if (rows == null) look = TableLook.of(((graph.invoke(TableActions.LOOK, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("look"))
+        if (!laid) look = TableLook.of(((graph.invoke(TableActions.LOOK, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("look"))
+        laid = true
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
         // A table of records says beside each whose it is, in a column called as the layer they are under.
         val owners = ((graph.invoke(ChildActions.OWNERS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.let(::recordOwners)
@@ -485,7 +492,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // What is done with a column, from its head.
     fun menuOf(c: GridColumn): List<MoreItem?> {
         val sorted = look.sorts.firstOrNull { it.column == c.name }
-        val wide = c.width.value.toInt()
+        // Its own width, not with what the last column of a narrow table gets besides.
+        val wide = look.widths[c.name] ?: now?.natural?.getOrNull(c.place)?.value?.toInt() ?: c.width.value.toInt()
         fun wider(by: Int) = lay(look.copy(widths = look.widths + (c.name to (wide + by).coerceIn(TableLook.WIDTHS))))
         return listOfNotNull(
             MoreItem(R.string.sorted_up, Icons.Rounded.ArrowUpward, checked = sorted?.ascending == true) { lay(look.copy(sorts = listOf(TableSort(c.name)))) },
@@ -575,7 +583,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                     MoreItem(R.string.table_columns, Icons.Rounded.ViewColumn) { columnsOpen = true },
                                     MoreItem(R.string.table_totals, Icons.Rounded.Functions, checked = look.totals) { lay(look.copy(totals = !look.totals)) },
                                 ) + if (now?.group == null) emptyList() else listOf(
-                                    now!!.table.groups.map { it.text }.toSet().let { all ->
+                                    now!!.groupTexts.let { all ->
                                         if (closed.containsAll(all)) MoreItem(R.string.table_open_all, Icons.Rounded.UnfoldMore) { closed = emptySet() } else MoreItem(R.string.table_close_all, Icons.Rounded.UnfoldLess) { closed = all }
                                     },
                                     MoreItem(R.string.table_ungroup, Icons.Rounded.AccountTree) { lay(look.copy(group = null)) },
@@ -609,6 +617,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 else -> TableGrid(
                     columns = { page -> gridColumns(table.fields.map(FormField::name), table.natural, look, page) },
                     table = table.table,
+                    order = table.order,
                     lines = remember(table, closed) { table.table.lines(closed, table.totals != null) },
                     cells = { table.rows[it].cells },
                     fid = { table.rows[it].fid },

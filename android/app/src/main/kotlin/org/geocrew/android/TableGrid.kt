@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,13 +96,15 @@ internal fun pinnedShift(scrolled: Int, pinned: Float, most: Float): Float = (sc
  * A tap on a head sorts ([onSort]), a long press opens its menu ([menu]), and
  * its right edge can be dragged ([onWidth], told when it is let go). [picked]
  * rows are marked. With [cellTap], a tap is on a cell and null for one that
- * takes none; without, it is on the row ([onRow], [onHold]).
+ * takes none; without, it is on the row ([onRow], [onHold]). Another [order]
+ * is shown from its first line, not from where the row that stood on top went.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TableGrid(
     columns: (page: Dp) -> List<GridColumn>,
     table: TableLines,
+    order: Any,
     lines: IntArray,
     cells: (row: Int) -> List<String>,
     fid: (row: Int) -> Long,
@@ -123,6 +127,12 @@ internal fun TableGrid(
         var dragged by remember { mutableStateOf<Pair<Int, Dp>?>(null) }
         val shown = columns(page).map { c -> dragged?.takeIf { it.first == c.place }?.let { c.copy(width = it.second) } ?: c }
         val scroll = rememberScrollState()
+        val list = rememberLazyListState()
+        var ordered by remember { mutableStateOf(order) }
+        LaunchedEffect(order) {
+            if (order != ordered) list.scrollToItem(0)
+            ordered = order
+        }
         val width = shown.fold(0.dp) { sum, c -> sum + c.width }
         val pin = Pin(scroll, shown.filter { it.pinned }.fold(0.dp) { sum, c -> sum + c.width }, page)
         Column(Modifier.fillMaxHeight().horizontalScroll(scroll)) {
@@ -136,7 +146,7 @@ internal fun TableGrid(
                     },
                 )
             }
-            LazyColumn(Modifier.width(width).weight(1f)) {
+            LazyColumn(Modifier.width(width).weight(1f), state = list) {
                 items(
                     count = lines.size,
                     key = { at -> lines[at].let { if (it >= 0) fid(table.rows[it]) else "group $it" } },
