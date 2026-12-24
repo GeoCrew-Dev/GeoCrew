@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -163,6 +164,19 @@ abstract class Walk {
     /** Holds a finger on what says [text]. */
     fun hold(text: String, beside: String? = null, nth: Int? = null) {
         reach(text, beside, nth).performTouchInput { longClick() }
+        settle()
+    }
+
+    /** Keeps a finger on what says [id] for [seconds], for a button that is held rather than tapped. */
+    fun hold(@StringRes id: Int, seconds: Int) {
+        val button = reach(words(id), null, null)
+        button.performTouchInput { down(center) }
+        val end = System.nanoTime() + seconds * 1_000_000_000L
+        while (System.nanoTime() < end) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(50)
+        }
+        compose.onRoot().performTouchInput { up() }
         settle()
     }
 
