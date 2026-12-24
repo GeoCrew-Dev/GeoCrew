@@ -53,6 +53,8 @@ internal object AndroidReportHands : ReportHands {
         }
     }
 
+    override fun code(text: String): List<BooleanArray>? = qrSquares(text)
+
     override fun photo(file: File, pixels: Int): Picture? {
         // Read very small first: whether it can be read at all, and its size once turned upright.
         val small = decoded(file, 64) ?: return null

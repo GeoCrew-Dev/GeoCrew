@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -62,6 +63,55 @@ interface ReportHands {
 
     /** The photo in [file], upright and at most [pixels] along its longer side; null when it cannot be read. */
     fun photo(file: File, pixels: Int): Picture?
+
+    /** The QR code of [text], rows of dark and light squares without a margin; null for a text too long for one. */
+    fun code(text: String): List<BooleanArray>?
+}
+
+/** Why nothing of [project] may be written to a file now: edits not saved, or a team whose data stays in the app; null for nothing against it. */
+internal fun Workspace.keptIn(project: Project): ActionResult.Failed? {
+    val modified = editing.layersBeingEdited.filter(editing::isModified)
+    if (modified.isNotEmpty()) return ActionResult.Failed("unsaved", "save or discard the edits of ${modified.joinToString()} first")
+    if (isOnline(project.name) && !exportable(project.name)) return ActionResult.Failed(Workspace.ONLINE_PROJECT, "this team's data does not leave the app")
+    return null
+}
+
+/** A value of a field of [type] as it is written down: dates in [zone], yes and no in words; null for none. */
+internal fun valueText(v: JsonElement?, type: FieldType, zone: ZoneId, zh: Boolean): String? {
+    val text = Values.text(v) ?: return null
+    return when (type) {
+        FieldType.BOOLEAN -> if (text == "true" || text == "1") (if (zh) "是" else "yes") else if (zh) "否" else "no"
+        FieldType.DATETIME -> momentOf(v, FieldType.DATETIME, zone)?.let { (d, t) -> "$d " + "%02d:%02d".format(Locale.ROOT, t!!.hour, t.minute) } ?: text
+        FieldType.REAL -> text.toDoubleOrNull()?.let { Numbers.significant(it, 12) } ?: text
+        else -> text
+    }
+}
+
+/** The day a date says, and the time, in [zone], one with a time does. */
+internal fun momentOf(v: JsonElement?, type: FieldType, zone: ZoneId): Pair<LocalDate, java.time.LocalTime?>? {
+    val text = Values.text(v) ?: return null
+    if (type == FieldType.DATE) return runCatching { LocalDate.parse(text.take(10).replace('/', '-')) }.getOrNull()?.let { it to null }
+    val at = runCatching { OffsetDateTime.parse(text).atZoneSameInstant(zone).toLocalDateTime() }.getOrNull() ?: runCatching { LocalDateTime.parse(text) }.getOrNull() ?: return null
+    return at.toLocalDate() to at.toLocalTime()
+}
+
+/** A new file in [folder] named after [project] and [title]. Written under another name first: one cut short, or stopped, never looks finished and is not left behind. */
+internal fun writtenReport(folder: File, project: String, title: String, extension: String, write: (OutputStream) -> Unit): File {
+    folder.mkdirs()
+    val base = "$project-$title".replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").take(60)
+    val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+    var out = File(folder, "$base-$stamp.$extension")
+    var n = 2
+    while (out.exists()) out = File(folder, "$base-$stamp-${n++}.$extension")
+    val part = File(folder, ".${out.name}.part")
+    try {
+        part.outputStream().buffered().use(write)
+        LongWork.last()
+        check(part.renameTo(out)) { "cannot name the report $out" }
+    } finally {
+        part.delete()
+    }
+    return out
 }
 
 /**
@@ -87,10 +137,8 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
 
     private fun notebook(p: JsonObject): ActionResult {
         val project = workspace.current ?: return ActionResult.Failed("no_project", "no project is open")
-        val modified = workspace.editing.layersBeingEdited.filter(workspace.editing::isModified)
-        if (modified.isNotEmpty()) return ActionResult.Failed("unsaved", "save or discard the edits of ${modified.joinToString()} first")
+        workspace.keptIn(project)?.let { return it }
         val online = workspace.isOnline(project.name)
-        if (online && !workspace.exportable(project.name)) return ActionResult.Failed(Workspace.ONLINE_PROJECT, "this team's data does not leave the app")
 
         val names = (p.getValue("layers") as JsonArray).map { it.jsonPrimitive.content }.distinct()
         val layers = names.map { n -> project.layers.firstOrNull { it.name == n } ?: return ActionResult.Failed(NO_LAYER, "the project has no layer $n") }
@@ -141,7 +189,7 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
                 }
             }
             val blocks = Notebook(records, NotebookOptions(across, (p["maps"] as? JsonPrimitive)?.booleanOrNull != false), zh, hands::picture).blocks(title, project.name)
-            val file = write(project.name, title, if (pdf) "pdf" else "docx") { out ->
+            val file = writtenReport(folder, project.name, title, if (pdf) "pdf" else "docx") { out ->
                 if (pdf) PdfReport.write(blocks, out, hands.glyphs(), title, look = LongWork::check) else Docx.write(blocks, out, title, look = LongWork::check)
             }
             ActionResult.Done(
@@ -186,7 +234,7 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
             val (pictures, others) = photos.partition { it.type.startsWith("image/") }
             val sources = pictures.map { source(project, it) }
             // The field's day and time; without one, when its first photo was taken.
-            val (day, time) = dated?.let { momentOf(f.properties[it.name], it.type) } ?: sources.firstNotNullOfOrNull { it.taken }?.atZone(zone())?.let { it.toLocalDate() to it.toLocalTime() } ?: (null to null)
+            val (day, time) = dated?.let { momentOf(f.properties[it.name], it.type, zone()) } ?: sources.firstNotNullOfOrNull { it.taken }?.atZone(zone())?.let { it.toLocalDate() to it.toLocalTime() } ?: (null to null)
             val shape = degrees[i]
             Read(day, sources) { read ->
                 NotebookRecord(
@@ -211,23 +259,8 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
                 val way = whole.dipDirection?.let(Numbers::significant)
                 return@mapNotNull (if (zh) "产状" else "Attitude") to if (way == null) (if (zh) "水平" else "level") else if (zh) "$way°∠$dip°" else "$way°/$dip°"
             }
-            val v = f.properties[n]
-            val text = Values.text(v) ?: return@mapNotNull null
-            n to when (fields.first { it.name == n }.type) {
-                FieldType.BOOLEAN -> if (text == "true" || text == "1") (if (zh) "是" else "yes") else if (zh) "否" else "no"
-                FieldType.DATETIME -> momentOf(v, FieldType.DATETIME)?.let { (d, t) -> "$d " + "%02d:%02d".format(Locale.ROOT, t!!.hour, t.minute) } ?: text
-                FieldType.REAL -> text.toDoubleOrNull()?.let { Numbers.significant(it, 12) } ?: text
-                else -> text
-            }
+            valueText(f.properties[n], fields.first { it.name == n }.type, zone(), zh)?.let { n to it }
         }
-    }
-
-    // The day a date says, and the time, where the phone is, one with a time does.
-    private fun momentOf(v: kotlinx.serialization.json.JsonElement?, type: FieldType): Pair<LocalDate, java.time.LocalTime?>? {
-        val text = Values.text(v) ?: return null
-        if (type == FieldType.DATE) return runCatching { LocalDate.parse(text.take(10).replace('/', '-')) }.getOrNull()?.let { it to null }
-        val at = runCatching { OffsetDateTime.parse(text).atZoneSameInstant(zone()).toLocalDateTime() }.getOrNull() ?: runCatching { LocalDateTime.parse(text) }.getOrNull() ?: return null
-        return at.toLocalDate() to at.toLocalTime()
     }
 
     private fun source(project: Project, a: Attachment): Source {
@@ -260,25 +293,6 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
             }
         }
         return out.toList()
-    }
-
-    // Written under another name first: a file cut short, or stopped, never looks finished and is not left behind.
-    private fun write(project: String, title: String, extension: String, write: (OutputStream) -> Unit): File {
-        folder.mkdirs()
-        val base = "$project-$title".replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").take(60)
-        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        var out = File(folder, "$base-$stamp.$extension")
-        var n = 2
-        while (out.exists()) out = File(folder, "$base-$stamp-${n++}.$extension")
-        val part = File(folder, ".${out.name}.part")
-        try {
-            part.outputStream().buffered().use(write)
-            LongWork.last()
-            check(part.renameTo(out)) { "cannot name the report $out" }
-        } finally {
-            part.delete()
-        }
-        return out
     }
 
     companion object {

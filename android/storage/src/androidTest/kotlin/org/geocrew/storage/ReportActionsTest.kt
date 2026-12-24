@@ -41,6 +41,8 @@ class ReportActionsTest : AnalysisBench("reports") {
     private val hands = object : ReportHands {
         override fun glyphs() = Glyphs { _, _ -> Glyph(1.0, listOf(listOf(Xy(0.0, 0.0), Xy(1.0, 0.0), Xy(1.0, -1.0)))) }
 
+        override fun code(text: String) = listOf(booleanArrayOf(true))
+
         override fun picture(figure: Figure) = Picture(10, 10, png = true) { byteArrayOf(1) }
 
         override fun photo(file: File, pixels: Int): Picture? {
