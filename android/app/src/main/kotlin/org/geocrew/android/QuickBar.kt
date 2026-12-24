@@ -136,7 +136,7 @@ internal fun StepsList(steps: List<Step>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         steps.forEachIndexed { i, s ->
             Text("${i + 1}. ${stepName(s)}")
-            paramsText(s.params).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            (ruleStepText(s.action, s.params) ?: paramsText(s.params)).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

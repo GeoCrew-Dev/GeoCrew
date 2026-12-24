@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -85,6 +86,7 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
     val settings = graph.ai
     val failures = failures()
     var clearing by rememberSaveable { mutableStateOf(false) }
+    var ruling by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { talk.show() }
     // What a button pressed on the map says is asked once the page has its conversation.
     LaunchedEffect(talk.toSay) {
@@ -102,6 +104,7 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
                         if (talk.turns.isNotEmpty()) IconButton(onClick = { clearing = true }) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.ai_clear)) }
+                        IconButton(onClick = { ruling = true }) { Icon(Icons.AutoMirrored.Rounded.Rule, stringResource(R.string.rules)) }
                         HelpButton(Help.ASSISTANT)
                     },
                 )
@@ -146,6 +149,7 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
             )
         }
         if (settings.asking) AiModelsDialog(settings)
+        if (ruling) RulesDialog(graph) { ruling = false }
     }
 }
 
@@ -224,7 +228,7 @@ private fun Reply(t: Turn, last: Boolean, talk: Assistant, where: String, onFeat
                 val r = t.ran.getOrNull(i)
                 val sign = if (t.state != Turn.State.DONE) "${i + 1}." else if (r == null) "–" else if (r.done) "✓" else "✗"
                 Text("$sign ${stepName(s)}" + (r?.said?.let { "：$it" } ?: ""), color = if (r?.done == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                paramsText(s.params).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                (ruleStepText(s.action, s.params) ?: paramsText(s.params)).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (t.state == Turn.State.WAITING && last) Row(Modifier.align(Alignment.End)) {
                 TextButton(onClick = { talk.decline() }) { Text(stringResource(R.string.cancel)) }

@@ -173,7 +173,7 @@ class Planner(
             "feature.add", "feature.values", "feature.delete", "layer.create", "layer.display", "layer.style",
             "map.show_all", "map.go_to", "map.measure", "track.start", "track.finish", "project.export", "sync.now", "app.undo",
             ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE, "tool.coordinates",
-            "data.query", "phone.read",
+            "data.query", "phone.read", "rule.add",
         )
 
         /** Actions that answer the user from what is on the phone. */
@@ -213,6 +213,7 @@ class Planner(
             You do not see the user's data. To answer a question about it (how many, which, the nearest, an average), call data__query: the app shows the answer itself.
             For where the phone is, its height, its heading or the air pressure, call phone__read: the app shows them too.
             Field names must be the project's own, as listed; when none fits, ask. Never make up or guess a figure.
+            When the user wants something to be so from now on, call rule__add with what they said; it is not done by remembering it.
             Keep any words to one or two short sentences, in the user's language.
         """.trimIndent()
     }

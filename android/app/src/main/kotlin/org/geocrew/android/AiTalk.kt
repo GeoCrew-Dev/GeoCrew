@@ -300,7 +300,7 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
                         }
                     },
                 )
-                val told = runBlocking { told(graph, where) }
+                val told = listOf(runBlocking { told(graph, where) }, graph.rules.told()).filter { it.isNotEmpty() }.joinToString("\n\n")
                 planner.plan(asked.said, graph.registry.specs(), told, before, stop) { words -> scope.launch { if (stopping === stop && !stop.stopped) writing = words } }.also {
                     if (t == null && config.stream && !client.streams) wholeOnly += host
                     // The team's use is counted by its server; the user's own here.

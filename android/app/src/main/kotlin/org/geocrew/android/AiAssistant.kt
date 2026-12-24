@@ -172,6 +172,10 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
 internal val ACTION_LABELS = mapOf(
     "data.query" to R.string.ai_action_data_query,
     PhoneReadings.ID to R.string.ai_action_phone_read,
+    RuleKeeper.ADD to R.string.ai_action_rule_add,
+    RuleKeeper.CHANGE to R.string.ai_action_rule_change,
+    RuleKeeper.DELETE to R.string.ai_action_rule_delete,
+    RuleKeeper.SET to R.string.ai_action_setting_set,
     "layer.create" to R.string.ai_action_layer_create,
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,

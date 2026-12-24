@@ -91,6 +91,8 @@ class AppGraph(private val app: Application) {
     /** The conversation with the assistant about the open project. */
     val assistant by lazy { Assistant(app, this) }
 
+    /** What the user wants to be so from now on. */
+    val rules = RuleKeeper(app, settings, open = { workspace?.current?.let { it.id to it.name } })
 
     /** The sample project, and what a newcomer tried on it. */
     val firstSteps = FirstSteps(app)
@@ -202,6 +204,7 @@ class AppGraph(private val app: Application) {
         org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
         registry.register(CoordinateTool)
         registry.register(PhoneReadings(app, aside = registry))
+        rules.actions.forEach(registry::register)
         registry.register(QuestionAction(ws, here = { lastLocation(app, maxAgeMs = 120_000)?.let { it.longitude to it.latitude } }))
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
@@ -242,6 +245,7 @@ class AppGraph(private val app: Application) {
         }
         workspaceRoot = folder
         workspace = ws
+        rules.begin()
         return ws
     }
 
@@ -276,6 +280,8 @@ class AppGraph(private val app: Application) {
             registry.invoke(Caller.USER, action, params).also {
                 if (it !is Outcome.Done) return@also
                 firstSteps.saw(workspace?.current?.id, action, params)
+                // Some rules hold in one project only.
+                if (action in OTHER_PROJECT) withContext(Dispatchers.Main) { rules.turn() }
             }
         }
 
@@ -346,6 +352,8 @@ class AppGraph(private val app: Application) {
     companion object {
         /** The code of an action that could not run because GeoCrew did not start. */
         const val START_FAILED = "start"
+
+        private val OTHER_PROJECT = setOf(Workspace.OPEN, Workspace.CREATE, Workspace.CLOSE)
 
         // How often a sync waiting for the one under way looks whether it is done.
         private const val SYNC_AGAIN_MS = 500L

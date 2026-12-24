@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Another day may have come while the app was away.
+        graph.rules.turn()
         resumed++
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +92,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var cacheReads by remember { mutableIntStateOf(0) }
     LaunchedEffect(cacheReads) { cacheUsed = withContext(Dispatchers.IO) { MapCache.used(context) } }
     val scope = rememberCoroutineScope()
+    var ruling by rememberSaveable { mutableStateOf(false) }
     var cacheFailed by remember { mutableStateOf(false) }
     var askLanguage by remember { mutableStateOf(false) }
     var askSnap by remember { mutableStateOf(false) }
@@ -255,6 +258,16 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     modifier = Modifier.clickable { graph.ai.asking = true },
                 )
             }
+            item {
+                val rules = graph.rules.rules
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.rules)) },
+                    supportingContent = { Text(if (rules.isEmpty()) stringResource(R.string.rules_about) else rules.joinToString(stringResource(R.string.list_separator)) { it.text }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.Rule, null) },
+                    modifier = Modifier.clickable { ruling = true },
+                )
+            }
             item { SectionHeader(stringResource(R.string.settings_storage)) }
             item {
                 ListItem(
@@ -414,6 +427,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
         )
     }
     if (graph.ai.asking) AiModelsDialog(graph.ai)
+    if (ruling) RulesDialog(graph) { ruling = false }
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {
             TiandituKey.write(context, it)

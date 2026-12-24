@@ -129,6 +129,22 @@ These do not go through the model and send nothing out, but still show a confirm
 
 Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set, **AI model service** opens for you to set one.
 
+## Rules
+
+To have something be so from now on, say so to the assistant: "from now on…". It writes what it would keep on the confirm card: which words, for all projects or this one only, until which day; it is kept only when you tap **Do it**. For example:
+
+- "Always use the dark theme"
+- "In this project, keep north up today"
+- "From now on, answer in one sentence"
+- "From now on, give every new layer a remarks field"
+
+There are two kinds:
+
+- **What GeoCrew has a setting for is kept as the setting**: the theme, colours from the wallpaper, lock rotation, snapping and its distance, how often and how far apart track points are, photos and recordings on Wi-Fi only. It holds without asking the model. When it ends, is off, or you open another project, the setting goes back to what it was. If you change that setting yourself, yours counts, and the rule is turned off.
+- **Anything else is kept as words for the assistant**, told to it each time you ask. Whether it keeps to them is still up to the model, and what it would do is still shown to you first.
+
+Tap **Rules** at the top right of the assistant, or **Settings** → **Rules**, to see them all: the switch turns one off for now, the bin deletes it, and tapping one lets you change its words, where it holds and until when. The plus at the top right adds words for the assistant yourself. There can be 50, kept on this phone.
+
 ## Using the team's model service
 
 Once the leader has set up a model service on the server, the assistant in a team project asks through the team's server, and members do not need their own key. The assistant shows **Using the team model service (service name)**.
