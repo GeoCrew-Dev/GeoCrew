@@ -58,6 +58,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # The team's server, for walks that need one; the app builds the LAN workspace's too.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Fetch GeoCrew-Native's AAR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,7 +72,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run the instrumented tests
+      - name: Run the instrumented tests and the walks through the app
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api-level }}
@@ -75,4 +80,18 @@ jobs:
           target: default
           disable-animations: true
           working-directory: android
-          script: ./gradlew :storage:connectedDebugAndroidTest
+          script: bash scripts/device-tests.sh
+      # What every walk saw, also of a walk that failed: looked at by whoever changed the screen.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-screenshots-api-${{ matrix.api-level }}
+          path: android/build/walks
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: device-test-reports-api-${{ matrix.api-level }}
+          path: android/*/build/reports/androidTests
+          retention-days: 14
