@@ -19,25 +19,47 @@ type DB = sqldb.DB
 // Open opens (or creates) the database at path and migrates it.
 // Use ":memory:" for tests.
 func Open(path string) (*DB, error) {
+	d, _, err := opened(path)
+	return d, err
+}
+
+// opened is Open, and the connection it writes on.
+func opened(path string) (*DB, *sql.DB, error) {
 	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	if path != ":memory:" {
 		dsn += "&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	// SQLite has a single writer; one connection keeps transactions simple and
-	// is plenty for field-team traffic. It also serialises every transaction,
+	// SQLite has a single writer; one connection to write on keeps transactions
+	// simple and is plenty for field-team traffic. It also serialises every transaction,
 	// so the dialect needs no row locks.
 	db.SetMaxOpenConns(1)
 	d, err := sqldb.New(context.Background(), db, dialect())
 	if err != nil {
 		db.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	return d, nil
+	if path == ":memory:" {
+		return d, db, nil // each connection would be a database of its own
+	}
+	// In WAL mode reading waits for no writer: a phone that pulls does not
+	// queue behind fifty that send what they collected in days offline.
+	read, err := sql.Open("sqlite", dsn+"&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	read.SetMaxOpenConns(readers)
+	read.SetMaxIdleConns(readers)
+	d.ReadFrom(read)
+	return d, db, nil
 }
+
+// readers is how many connections read at a time.
+const readers = 4
 
 func dialect() sqldb.Dialect {
 	return sqldb.Dialect{

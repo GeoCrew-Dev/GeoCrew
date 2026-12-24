@@ -62,7 +62,20 @@ func New(ctx context.Context, db *sql.DB, d Dialect) (*DB, error) {
 	return out, nil
 }
 
-func (d *DB) Close() error { return d.raw.Close() }
+// ReadFrom sends what is only read, outside a transaction, to db: the same
+// database, on connections of its own. An engine with one writer then keeps
+// nobody who reads waiting behind it. db is closed with the store.
+func (d *DB) ReadFrom(db *sql.DB) { d.db.read = db }
+
+func (d *DB) Close() error {
+	if d.db.read != nil {
+		if err := d.db.read.Close(); err != nil {
+			d.raw.Close()
+			return err
+		}
+	}
+	return d.raw.Close()
+}
 
 // Dialect names the engine behind this store.
 func (d *DB) Dialect() string { return d.dialect.Name }
@@ -126,7 +139,17 @@ func b2i(b bool) int {
 // reads like plain database/sql.
 type conn struct {
 	db       *sql.DB
+	read     *sql.DB // for what is only read, or nil to read on db (see [DB.ReadFrom])
 	numbered bool
+}
+
+// reads is where a query outside a transaction runs. One that writes and
+// returns something belongs in a transaction, or in ExecContext.
+func (c *conn) reads() *sql.DB {
+	if c.read != nil {
+		return c.read
+	}
+	return c.db
 }
 
 func (c *conn) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
@@ -134,11 +157,11 @@ func (c *conn) ExecContext(ctx context.Context, q string, args ...any) (sql.Resu
 }
 
 func (c *conn) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-	return c.db.QueryContext(ctx, rebind(q, c.numbered), args...)
+	return c.reads().QueryContext(ctx, rebind(q, c.numbered), args...)
 }
 
 func (c *conn) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
-	return c.db.QueryRowContext(ctx, rebind(q, c.numbered), args...)
+	return c.reads().QueryRowContext(ctx, rebind(q, c.numbered), args...)
 }
 
 func (c *conn) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
