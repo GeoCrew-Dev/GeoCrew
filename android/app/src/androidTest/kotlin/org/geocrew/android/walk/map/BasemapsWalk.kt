@@ -204,8 +204,7 @@ class BasemapsWalk : Walk() {
         seeOnMap(GREEN, 105.0, 35.0)
         act(Workspace.CLOSE)
         open()
-        tap(project)
-        see(R.string.map_menu)
+        open(project)
         seeOnMap(GREEN, 105.0, 35.0)
     }
 

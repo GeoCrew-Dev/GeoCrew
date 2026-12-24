@@ -115,9 +115,9 @@
     <string name="rtk_connecting">Connecting…</string>
     <string name="rtk_lost">Connection lost, trying again. Check that the receiver is on and close by</string>
     <string name="rtk_not_allowed">You haven\'t allowed the connection. Tap “Stop using it”, pick it again and tap Allow</string>
-    <string name="rtk_bluetooth_off">Bluetooth is off. Turn it on, tap “Stop using it”, then pick the receiver again</string>
+    <string name="rtk_bluetooth_off">Bluetooth is off. Turn it on and it will connect by itself</string>
     <string name="rtk_not_supported">This kind of receiver can\'t be connected yet</string>
-    <string name="rtk_gone">The receiver can\'t be found: the USB cable is unplugged or the Bluetooth pairing was removed. Tap “Stop using it”, then pick it again</string>
+    <string name="rtk_gone">The receiver can\'t be found. If the USB cable came loose, plug it in and it goes on by itself; if the Bluetooth pairing was removed, pair it again</string>
     <string name="rtk_silent">Connected, but nothing is coming. Check that NMEA output is on in the receiver</string>
     <string name="rtk_no_nmea">Data is coming, but it isn\'t NMEA. Set this port to NMEA output in the receiver\'s software</string>
     <string name="rtk_no_gga">No position is coming. Turn on GGA output in the receiver\'s software</string>
@@ -140,7 +140,7 @@
     <string name="rtk_frame_off">In China this is half a metre to a metre off CGCS2000, and GeoCrew doesn\'t convert it. For centimetres, switch to a CGCS2000 port or mountpoint</string>
     <string name="rtk_use">Use its position</string>
     <string name="rtk_pole">Antenna height (m)</string>
-    <string name="rtk_pole_hint">Measured from the ground to the antenna. Only affects heights</string>
+    <string name="rtk_pole_hint">Measured from the ground to the antenna, counted as you type. Only affects heights: tracks, and the ellipsoidal height under Position error and source. Leave it empty if the receiver\'s own software already has it</string>
     <string name="rtk_pole_wrong">Enter a number from 0 to 50</string>
     <string name="rtk_fixed_only">Only place points with a fixed solution</string>
     <string name="rtk_no_line">The receiver isn\'t connected, so there is no position. Check that it\'s on. To use the phone\'s position, tap “Stop using it” under Menu → Location → External receiver</string>
@@ -275,4 +275,11 @@
     <string name="replay_pause">Pause</string>
     <string name="replay_slider">Where in the track</string>
     <string name="replay_rate">%1$d times as fast, tap to change</string>
+    <string name="rtk_strip_none">The receiver has no position yet</string>
+    <string name="rtk_strip_lost">Receiver not connected, no position</string>
+    <string name="rtk_strip_refused">Corrections stopped, tap to see why</string>
+    <plurals name="rtk_strip_silent">
+        <item quantity="one">no corrections for %1$d second</item>
+        <item quantity="other">no corrections for %1$d seconds</item>
+    </plurals>
 </resources>

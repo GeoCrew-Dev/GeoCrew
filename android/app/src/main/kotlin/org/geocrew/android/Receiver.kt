@@ -41,6 +41,9 @@ data class ReceiverSettings(
     val user: String = "",
     val tls: Boolean = false,
 ) {
+    /** Whether [other] asks the same caster for the same user. */
+    fun sameAccount(other: ReceiverSettings) = host == other.host && port == other.port && user == other.user
+
     fun json(): JsonObject = buildJsonObject {
         put("on", on)
         kind?.let { put("kind", it.name) }
@@ -116,7 +119,7 @@ class Receiver(private val context: Context, private val dir: File) {
             status = now
             if (now.fixAt != last) {
                 last = now.fixAt
-                now.position(now.fixAt)?.toLocation(now.fixAt, s.pole)?.let { at -> for (l in listeners) l(at) }
+                now.position(now.fixAt)?.toLocation(now.fixAt, settings.pole)?.let { at -> for (l in listeners) l(at) }
             }
         }.also { it.start() }
     }
@@ -130,7 +133,8 @@ class Receiver(private val context: Context, private val dir: File) {
     /** Keeps [new]; connects anew when that is about the line or the corrections. */
     @Synchronized
     fun change(new: ReceiverSettings) {
-        val password = offered
+        // A password belongs to one account on one server: with another, the old one is not sent there, but forgotten.
+        val password = offered ?: "".takeIf { hasPassword && !new.sameAccount(settings) }
         offered = null
         if (password != null) {
             write(PASSWORD, password)
@@ -139,8 +143,8 @@ class Receiver(private val context: Context, private val dir: File) {
         val before = settings
         write(SETTINGS, new.json().toString())
         settings = new
-        // The frame and the rule for points are only of what is done with a position; the pole's length is put into it.
-        if (password != null || before.copy(frame = new.frame, fixedOnly = new.fixedOnly) != new) start()
+        // The frame, the pole and the rule for points are only of what is done with a position.
+        if (password != null || before.copy(frame = new.frame, fixedOnly = new.fixedOnly, pole = new.pole) != new) start()
         if (before.on != new.on) for (s in switched) s(new.on)
     }
 
@@ -161,8 +165,9 @@ class Receiver(private val context: Context, private val dir: File) {
         return { switched.remove(listener) }
     }
 
-    /** An account as typed on its page, to ask the caster what it offers: with the password kept when [password] is empty. */
-    fun account(host: String, port: Int, user: String, password: String, tls: Boolean) = NtripAccount(host, port, "", user, password.ifEmpty { password() }, tls)
+    /** An account as typed on its page, to ask the caster what it offers: with the password kept when [password] is empty, if it is this account's. */
+    fun account(host: String, port: Int, user: String, password: String, tls: Boolean) =
+        NtripAccount(host, port, "", user, password.ifEmpty { if (settings.host == host && settings.port == port && settings.user == user) password() else "" }, tls)
 
     private fun password(): String = File(dir, PASSWORD).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }.orEmpty()
 

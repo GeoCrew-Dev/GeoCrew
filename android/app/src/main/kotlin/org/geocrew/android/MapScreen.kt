@@ -604,6 +604,9 @@ fun MapScreen(
             val toolColumns = toolbar.chunked(perColumn).take(2)
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
                 MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { edits.save() })
+                if (graph.receiver.settings.on) {
+                    ReceiverStrip(graph.receiver, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size)) { open.receiver = true }
+                }
                 // Clear of the toolbar on the right.
                 MapToolPanels(
                     adding, draw, measuring, ownTrack,

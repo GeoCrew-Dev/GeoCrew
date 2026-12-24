@@ -95,6 +95,52 @@ class ReceiverRunnerTest {
     }
 
     @Test
+    fun aCablePulledOutAndPutBackGoesOnByItself() {
+        val lines = listOf(Line(), Line())
+        var n = 0
+        val there = java.util.concurrent.atomic.AtomicBoolean(true)
+        run { if (!there.get()) throw NoReceiver(NoReceiver.Why.GONE) else lines[n++] }
+        until("the line") { it.link == ReceiverStatus.Link.CONNECTED }
+        there.set(false)
+        lines[0].hangUp()
+        assertEquals(NoReceiver.Why.GONE, until("gone") { it.link == ReceiverStatus.Link.FAILED }.why)
+        said.clear()
+        Thread.sleep(200)
+        assertEquals(emptyList(), said.toList(), "looking again and again, it says nothing new")
+        there.set(true)
+        assertNull(until("the line again") { it.link == ReceiverStatus.Link.CONNECTED }.why)
+        lines[1].say(gga(9))
+        assertNotNull(until("a position") { it.fix != null })
+    }
+
+    @Test
+    fun aCasterThatGaveCorrectionsOnceIsTriedAgainWhateverItSaysMeanwhile() {
+        ServerSocket(0).use { server ->
+            fun answer(text: String) = server.accept().use { c ->
+                val lines = c.getInputStream().bufferedReader()
+                while (lines.readLine().isNotEmpty()) Unit
+                c.getOutputStream().apply { write(text.toByteArray()); flush() }
+            }
+            thread(isDaemon = true) {
+                runCatching {
+                    answer("ICY 200 OK\r\nfirst")
+                    // The base is off for a while: the list of streams in place of one; then the Wi-Fi's own page.
+                    answer("SOURCETABLE 200 OK\r\nServer: x\r\n\r\nENDSOURCETABLE\r\n")
+                    answer("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html>")
+                    while (true) answer("ICY 200 OK\r\nagain")
+                }
+            }
+            val line = Line()
+            run(NtripAccount("127.0.0.1", server.localPort, "A", "u", "p")) { line }
+            val got = StringBuilder()
+            val end = System.nanoTime() + 8_000_000_000
+            while ("again" !in got && System.nanoTime() < end) line.got.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)?.let(got::append)
+            assertTrue("first" in got && "again" in got, "got $got")
+            assertTrue(said.any { it.corrections.state == Corrections.State.WAITING && it.corrections.why == Ntrip.Why.NO_STREAM })
+        }
+    }
+
+    @Test
     fun correctionsGoToTheReceiverAndItsPlaceToTheCaster() {
         ServerSocket(0).use { server ->
             val told = LinkedBlockingQueue<String>()

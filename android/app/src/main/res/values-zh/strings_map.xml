@@ -111,9 +111,9 @@
     <string name="rtk_connecting">正在连接…</string>
     <string name="rtk_lost">断开了，正在重新连。看看接收机开着没有、离得近不近</string>
     <string name="rtk_not_allowed">没有允许连接。点「不用接收机」，重新选一次，在弹出的框里点允许</string>
-    <string name="rtk_bluetooth_off">手机的蓝牙关着。打开蓝牙，点「不用接收机」，再重新选一次</string>
+    <string name="rtk_bluetooth_off">手机的蓝牙关着。打开蓝牙，会自己连上</string>
     <string name="rtk_not_supported">这种接收机还连不上</string>
-    <string name="rtk_gone">找不到这台接收机：USB 线拔了，或者蓝牙配对删了。点「不用接收机」，再重新选一次</string>
+    <string name="rtk_gone">找不到这台接收机。USB 线松了的，插好会自己接着连；蓝牙配对删了的，重新配对</string>
     <string name="rtk_silent">连上了，但是没有东西传过来。看看接收机里有没有打开 NMEA 输出</string>
     <string name="rtk_no_nmea">有东西传过来，但不是 NMEA。在接收机的软件里把这个口设成输出 NMEA</string>
     <string name="rtk_no_gga">没有收到位置。在接收机的软件里打开 GGA 输出</string>
@@ -136,7 +136,7 @@
     <string name="rtk_frame_off">在国内和国家 2000 差半米到一米，同勘不换算。要厘米级的，把差分换成国家 2000 的端口或挂载点</string>
     <string name="rtk_use">用它定位</string>
     <string name="rtk_pole">天线高（米）</string>
-    <string name="rtk_pole_hint">从地面到天线，量出来的。只影响高程</string>
+    <string name="rtk_pole_hint">从地面到天线，量出来的，填了就算。只影响高程：轨迹，和「定位误差和方式」里的椭球高。接收机自己的软件里已经填过的，这里空着</string>
     <string name="rtk_pole_wrong">填 0 到 50 之间的数</string>
     <string name="rtk_fixed_only">没有固定解不许定点</string>
     <string name="rtk_no_line">接收机没有连上，没有位置。看看它开着没有；要用手机定位，在「菜单」→「定位」→「外接接收机」里点「不用接收机」</string>
@@ -260,4 +260,10 @@
     <string name="replay_pause">暂停</string>
     <string name="replay_slider">放到哪里</string>
     <string name="replay_rate">%1$d 倍速，点一下换</string>
+    <string name="rtk_strip_none">接收机还没有定出位置</string>
+    <string name="rtk_strip_lost">接收机没有连上，没有位置</string>
+    <string name="rtk_strip_refused">差分停了，点开看原因</string>
+    <plurals name="rtk_strip_silent">
+        <item quantity="other">差分断了 %1$d 秒</item>
+    </plurals>
 </resources>

@@ -188,7 +188,9 @@ First set it up in the receiver's own software: turn on NMEA output with GGA and
 - **Antenna height** is from the ground to the antenna, measured with a tape. It only affects heights; keep the pole upright.
 - **Only place points with a fixed solution**: until it's fixed, **My position** doesn't move the crosshair and says what the solution is now.
 - To keep each point's error, and whether it was a fixed solution, add **Position error and source** to the point layer; to be surer of a point, stand still for an average position. Both are in chapter 4.
-- **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone.
+- While the receiver is in use, a small strip on the map says whether the solution is fixed, float or single, how far off it may be, and for how many seconds no corrections came. It turns red when the solution is not fixed, corrections are lost or the receiver is not connected. Tap it to open the receiver's page.
+- If a USB cable comes loose or Bluetooth is turned off for a while, it goes on by itself once that is put right.
+- **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone; with another server, port or user name it has to be typed again.
 - Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
 - Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
 

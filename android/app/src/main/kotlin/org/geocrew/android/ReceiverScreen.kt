@@ -98,12 +98,22 @@ internal fun solutionName(s: Solution): Int = when (s) {
 /** How far off, in metres, as finely as it means something: 0.02 for a fixed solution, 5 for the phone's. */
 internal fun accuracyText(metres: Float): String = String.format(Locale.ROOT, if (metres < 0.995f) "%.2f" else if (metres < 9.95f) "%.1f" else "%.0f", metres)
 
+/** Why there is no line to the receiver, and what to do about it. */
+@StringRes
+private fun noLine(why: NoReceiver.Why?): Int = when (why) {
+    NoReceiver.Why.NOT_ALLOWED -> R.string.rtk_not_allowed
+    NoReceiver.Why.BLUETOOTH_OFF -> R.string.rtk_bluetooth_off
+    NoReceiver.Why.NOT_SUPPORTED -> R.string.rtk_not_supported
+    else -> R.string.rtk_gone
+}
+
 /** Why there is no position to put a point at, as a string resource with the solution there is in its place: the outside receiver's reasons, or that the phone found none. */
 internal fun noFixReason(context: Context): String {
     val r = receiverOf(context) ?: return context.getString(R.string.no_fix)
     val status = r.status
     val fix = status?.position(SystemClock.elapsedRealtimeNanos())
     return when {
+        status?.link == ReceiverStatus.Link.FAILED -> context.getString(noLine(status.why))
         status == null || status.link != ReceiverStatus.Link.CONNECTED -> context.getString(R.string.rtk_no_line)
         fix != null && r.settings.fixedOnly -> context.getString(R.string.rtk_not_fixed, context.getString(solutionName(fix.solution)))
         else -> context.getString(R.string.rtk_no_place)
@@ -180,14 +190,7 @@ private fun Standing(receiver: Receiver) {
             ReceiverStatus.Link.CONNECTING -> Text(stringResource(R.string.rtk_connecting), style = MaterialTheme.typography.bodyLarge)
             ReceiverStatus.Link.LOST -> Text(stringResource(R.string.rtk_lost), style = MaterialTheme.typography.bodyLarge, color = bad)
             ReceiverStatus.Link.FAILED -> Text(
-                stringResource(
-                    when (status.why) {
-                        NoReceiver.Why.NOT_ALLOWED -> R.string.rtk_not_allowed
-                        NoReceiver.Why.BLUETOOTH_OFF -> R.string.rtk_bluetooth_off
-                        NoReceiver.Why.NOT_SUPPORTED -> R.string.rtk_not_supported
-                        else -> R.string.rtk_gone
-                    },
-                ),
+                stringResource(noLine(status.why)),
                 style = MaterialTheme.typography.bodyLarge, color = bad,
             )
             ReceiverStatus.Link.CONNECTED -> {
@@ -218,9 +221,14 @@ private fun Standing(receiver: Receiver) {
             val c = status.corrections
             Text(
                 when (c.state) {
-                    Corrections.State.OFF, Corrections.State.CONNECTING -> stringResource(R.string.ntrip_connecting)
+                    Corrections.State.OFF -> stringResource(R.string.ntrip_connecting)
+                    // Connecting again, it is still broken off, and for as long.
+                    Corrections.State.CONNECTING -> if (c.at == 0L) stringResource(R.string.ntrip_connecting) else ageSeconds(c.at, now).let { s -> pluralStringResource(R.plurals.ntrip_broken, s, s) }
                     Corrections.State.COMING -> ageSeconds(c.at, now).let { s -> if (s > 10) pluralStringResource(R.plurals.ntrip_silent, s, s) else stringResource(R.string.ntrip_coming) }
-                    Corrections.State.WAITING -> if (c.at == 0L) stringResource(R.string.ntrip_waiting) else ageSeconds(c.at, now).let { s -> pluralStringResource(R.plurals.ntrip_broken, s, s) }
+                    Corrections.State.WAITING -> listOfNotNull(
+                        if (c.at == 0L) null else ageSeconds(c.at, now).let { s -> pluralStringResource(R.plurals.ntrip_broken, s, s) },
+                        if (c.why == null || c.why == Ntrip.Why.NO_ANSWER) stringResource(R.string.ntrip_waiting).takeIf { c.at == 0L } else stringResource(ntripWhy(c.why)),
+                    ).joinToString("\n")
                     Corrections.State.REFUSED -> stringResource(ntripWhy(c.why))
                 },
                 style = MaterialTheme.typography.bodyLarge, color = if (c.state == Corrections.State.COMING && ageSeconds(c.at, now) <= 10) MaterialTheme.colorScheme.onSurface else bad,
@@ -316,10 +324,15 @@ private fun Placing(settings: ReceiverSettings, onChange: (JsonObject) -> Unit) 
     val length = if (pole.isBlank()) 0.0 else Numbers.double(pole)?.takeIf { it in 0.0..Receiver.MOST_POLE }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
-            pole, { pole = it }, Modifier.weight(1f), label = { Text(stringResource(R.string.rtk_pole)) }, singleLine = true, isError = length == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            pole,
+            { typed ->
+                pole = typed
+                // Kept as it is typed: with a button beside it, the page would be left with it not counted.
+                (if (typed.isBlank()) 0.0 else Numbers.double(typed)?.takeIf { it in 0.0..Receiver.MOST_POLE })?.takeIf { it != settings.pole }?.let { onChange(buildJsonObject { put("pole", it) }) }
+            },
+            Modifier.weight(1f), label = { Text(stringResource(R.string.rtk_pole)) }, singleLine = true, isError = length == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             supportingText = { Text(stringResource(if (length == null) R.string.rtk_pole_wrong else R.string.rtk_pole_hint)) },
         )
-        OutlinedButton(onClick = { onChange(buildJsonObject { put("pole", length!!) }) }, enabled = length != null && length != settings.pole) { Text(stringResource(R.string.save)) }
     }
     Row(Modifier.fillMaxWidth().toggleable(settings.fixedOnly, role = Role.Switch) { onChange(buildJsonObject { put("fixed_only", it) }) }, verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.rtk_fixed_only), Modifier.weight(1f))
@@ -364,7 +377,7 @@ private fun CorrectionsForm(receiver: Receiver, onPassword: (String?) -> Unit, o
     )
     OutlinedTextField(port, { port = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ntrip_port)) }, singleLine = true, isError = number == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ntrip_user)) }, singleLine = true)
-    KeyField(password, { password = it }, stringResource(R.string.ntrip_password), had = receiver.hasPassword, wrong = null)
+    KeyField(password, { password = it }, stringResource(R.string.ntrip_password), had = receiver.hasPassword && read?.first == kept.host && number == kept.port && user.trim() == kept.user, wrong = null)
     OutlinedTextField(mount, { mount = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ntrip_mount)) }, singleLine = true)
     streams?.let { all ->
         PickList(stringResource(R.string.ntrip_streams), all.map { it.mount }, mount.takeIf { m -> all.any { it.mount == m } }.orEmpty(), required = false, empty = stringResource(R.string.ntrip_no_streams), none = stringResource(R.string.ntrip_pick_stream)) { mount = it }

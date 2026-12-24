@@ -60,7 +60,7 @@ class ReceiverActions(private val receiver: () -> Receiver, private val elapsed:
         ReceiverAction(
             CORRECTIONS, "Corrections for the receiver",
             "Turns on or off the corrections the phone fetches over the internet (NTRIP) for the receiver, with the caster's host, port (2101 when not given), mount and user. It is told where the receiver is every ten seconds. " +
-                "Never give a password: the user types it in the app",
+                "With another host, port or user the password kept is forgotten, and the user has to type the new one. Never give a password: the user types it in the app",
             Risk.SETTINGS,
             """{"on": {"type": "boolean"}, "host": {"type": "string"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "mount": {"type": "string"}, "user": {"type": "string"}, "tls": {"type": "boolean"}}""",
             """{"on": true, "host": "rtk.example.org", "port": 2101, "mount": "RTCM32_GGB", "user": "me"}""", listOf("on"),

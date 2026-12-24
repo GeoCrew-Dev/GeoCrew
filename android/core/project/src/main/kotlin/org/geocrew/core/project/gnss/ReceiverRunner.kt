@@ -15,15 +15,15 @@ interface ReceiverPort : Closeable {
     fun write(bytes: ByteArray, length: Int)
 }
 
-/** Why there is no line to the receiver when trying again helps nothing: the phone may not, or has not got it. */
+/** Why there is no line to the receiver: the phone may not, or has not got it. Only the user can mend it, and with [Why.passing] the line is then made by itself. */
 class NoReceiver(val why: Why) : IOException(why.name) {
-    enum class Why { NOT_ALLOWED, BLUETOOTH_OFF, GONE, NOT_SUPPORTED }
+    enum class Why(val passing: Boolean) { NOT_ALLOWED(false), BLUETOOTH_OFF(true), GONE(true), NOT_SUPPORTED(false) }
 }
 
 /** How a receiver stands. Moments are nanoseconds by the clock that counts since the phone started: the wall clock may be wrong. */
 data class ReceiverStatus(
     val link: Link = Link.CONNECTING,
-    /** Why it was given up, with [Link.FAILED]. */
+    /** Why there is no line, with [Link.FAILED]: given up, or waiting for the user to plug it in or turn Bluetooth on. */
     val why: NoReceiver.Why? = null,
     val fix: ReceiverFix? = null,
     val fixAt: Long = 0,
@@ -99,23 +99,26 @@ class ReceiverRunner(
     private fun lines() {
         var tries = 0
         while (!closed) {
-            tell { it.copy(link = ReceiverStatus.Link.CONNECTING, why = null, fix = null, sentences = 0, satellites = emptyList()) }
+            // Looking again whether it is plugged in, it goes on saying that it is not.
+            tell { if (it.why?.passing == true) it else it.copy(link = ReceiverStatus.Link.CONNECTING, fix = null, sentences = 0, satellites = emptyList()) }
             try {
                 open().use { p ->
                     port = p
                     if (closed) return
-                    tell { it.copy(link = ReceiverStatus.Link.CONNECTED, heardAt = 0) }
+                    tell { it.copy(link = ReceiverStatus.Link.CONNECTED, why = null, heardAt = 0, sentences = 0) }
                     if (read(p)) tries = 0
                 }
             } catch (e: NoReceiver) {
                 tell { it.copy(link = ReceiverStatus.Link.FAILED, why = e.why, fix = null) }
-                return
+                if (!e.why.passing) return
+                pause(PASSING_TRY)
+                continue
             } catch (e: IOException) {
                 // Broken off, or out of reach: tried again below.
             } finally {
                 port = null
             }
-            tell { it.copy(link = ReceiverStatus.Link.LOST, fix = null) }
+            tell { it.copy(link = ReceiverStatus.Link.LOST, why = null, fix = null) }
             pause(tries++)
         }
     }
@@ -164,18 +167,20 @@ class ReceiverRunner(
 
     private fun corrections(account: NtripAccount) {
         var tries = 0
+        var had = false
         while (!closed) {
-            tell { it.copy(corrections = it.corrections.copy(state = Corrections.State.CONNECTING, why = null)) }
+            tell { it.copy(corrections = it.corrections.copy(state = Corrections.State.CONNECTING)) }
             val c = ntrip(account)
             client = c
             if (closed) return
             val why = try {
                 c.run(gga = { synchronized(this) { status.fix?.gga } }) { bytes, n ->
                     tries = 0
+                    had = true
                     // With no line to the receiver they are old before there is one.
                     port?.let { p -> try { p.write(bytes, n) } catch (_: IOException) { } }
                     val at = elapsed()
-                    tell { it.copy(corrections = it.corrections.let { c -> c.copy(state = Corrections.State.COMING, bytes = c.bytes + n, at = at) }) }
+                    tell { it.copy(corrections = it.corrections.let { c -> c.copy(state = Corrections.State.COMING, why = null, bytes = c.bytes + n, at = at) }) }
                 }
                 null
             } catch (e: Ntrip.Failed) {
@@ -185,8 +190,9 @@ class ReceiverRunner(
             } finally {
                 c.close()
             }
-            // An account that is refused is refused again: many tries lock it.
-            val over = why == Ntrip.Why.REFUSED || why == Ntrip.Why.NO_STREAM || why == Ntrip.Why.NOT_A_CASTER
+            // An account that is refused is refused again: many tries lock it. A wrong address stays wrong too; but one that
+            // gave corrections before is right, and a caster starting anew, or a Wi-Fi's own page in between, will pass.
+            val over = why == Ntrip.Why.REFUSED || !had && (why == Ntrip.Why.NO_STREAM || why == Ntrip.Why.NOT_A_CASTER)
             tell { it.copy(corrections = it.corrections.copy(state = if (over) Corrections.State.REFUSED else Corrections.State.WAITING, why = why)) }
             if (over) return
             pause(tries++)
@@ -195,5 +201,8 @@ class ReceiverRunner(
 
     private companion object {
         const val IDLE_MS = 120L
+
+        // Which of the waits comes between two looks whether a receiver is there again: two seconds.
+        const val PASSING_TRY = 1
     }
 }

@@ -10,6 +10,7 @@ import kotlin.concurrent.thread
 import org.geocrew.android.R
 import org.geocrew.android.Receiver
 import org.geocrew.android.ReceiverActions
+import org.geocrew.android.ReceiverSettings
 import org.geocrew.android.accuracyText
 import org.geocrew.android.solutionName
 import org.geocrew.android.walk.Sample
@@ -50,8 +51,8 @@ class ReceiverWalk : Walk() {
 
     @After
     fun forget() {
-        act(ReceiverActions.DISCONNECT)
-        act(ReceiverActions.SETTINGS, """{"pole": 0, "fixed_only": false}""")
+        // As it was before anyone chose anything, for the next look.
+        graph.receiver.change(ReceiverSettings())
         graph.receiver.open = { throw java.io.IOException("none") }
     }
 
@@ -76,9 +77,12 @@ class ReceiverWalk : Walk() {
         shot("frame")
         type(R.string.rtk_pole, "1.8")
         shot("pole-typing")
-        tap(R.string.save)
+        // Kept as it is typed: there is nothing to forget to tap.
+        until("the pole kept") { graph.receiver.settings.pole == 1.8 }
         hideKeyboard()
+        scrollTo(R.string.rtk_fixed_only)
         tap(R.string.rtk_fixed_only)
+        until("only fixed ones") { graph.receiver.settings.fixedOnly }
         type(R.string.ntrip_host, "http://rtk.example.org:8003/")
         see("8003")
         type(R.string.ntrip_mount, "RTCM32_GGB")
@@ -98,6 +102,8 @@ class ReceiverWalk : Walk() {
         see(words(R.string.rtk_heights, "482.445", "510.545"))
         shot("float")
         tap(R.string.close)
+        // The map says so too, all the while.
+        see(words(R.string.rtk_float) + " · ±" + accuracyText(0.02f) + " m")
         tap(R.string.map_place)
         tap(R.string.project_create)
         see(R.string.place_here)
