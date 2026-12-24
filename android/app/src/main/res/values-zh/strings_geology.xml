@@ -324,4 +324,37 @@
     <string name="geo_layer_plain">普通点</string>
     <string name="geo_layer_sample">样品</string>
     <string name="geo_layer_what">这个图层记什么</string>
+    <string name="geo_column">柱状图</string>
+    <string name="geo_draw_column">画柱状图</string>
+    <string name="geo_col_pick">选记着分层深度的图层：每行一层，有起始深度、终止深度、岩性</string>
+    <string name="geo_col_no_layer">这个工程里还没有钻孔分层的图层。新建一个，或者导入分层表（CSV、Excel），每行一层，写明起始深度、终止深度和岩性</string>
+    <string name="geo_col_make_layer">新建钻孔分层图层</string>
+    <string name="geo_col_which_depths">没认出哪一列是起始深度、哪一列是终止深度。在下面的「用哪些字段」里选，有一个就能画</string>
+    <string name="geo_col_empty">这个图层里还没有分层。点「加一层」，从最上面一层记起</string>
+    <string name="geo_col_add_bed">加一层</string>
+    <string name="geo_col_add_hole">加新孔</string>
+    <string name="geo_col_hole">孔号</string>
+    <string name="geo_col_from">起始深度（米）</string>
+    <string name="geo_col_to">终止深度（米）</string>
+    <string name="geo_col_bed">层号</string>
+    <string name="geo_col_rock">岩性</string>
+    <string name="geo_col_unit">地层</string>
+    <string name="geo_col_text">描述</string>
+    <string name="geo_col_none">不用</string>
+    <string name="geo_col_not_deeper">终止深度要比起始深度大</string>
+    <string name="geo_col_no_depth">第 %1$s 层没有深度，或者填的不是数字，没有画</string>
+    <string name="geo_col_upside_down">第 %1$s 层的终止深度不比起始深度大，没有画</string>
+    <string name="geo_col_overlap">第 %1$s 层和上一层重叠了 %2$s 米，重叠的部分按上一层画</string>
+    <string name="geo_col_gap">第 %1$s 层上面有 %2$s 米没有记录，图上空着</string>
+    <string name="geo_col_no_pattern">这些层没填岩性，或者没有对应的花纹，图上留白：%1$s</string>
+    <plurals name="geo_col_more">
+        <item quantity="other">还有 %1$d 处，先改上面这些</item>
+    </plurals>
+    <string name="geo_col_bed_lies">%1$s 到 %2$s 米，厚 %3$s 米</string>
+    <string name="geo_col_save_one">%1$s（%2$s）</string>
+    <plurals name="geo_col_save_all">
+        <item quantity="other">全部 %1$d 个孔放在一个文件里（%2$s）</item>
+    </plurals>
+    <string name="geo_col_not_kept">里面有队友记的行，团队规定不能带出去，所以存不成文件。在这里看不受影响</string>
+    <string name="geo_col_do_draw">把柱状图存成文件</string>
 </resources>

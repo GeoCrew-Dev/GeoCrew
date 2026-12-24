@@ -346,4 +346,39 @@
     <string name="geo_layer_plain">Plain points</string>
     <string name="geo_layer_sample">Samples</string>
     <string name="geo_layer_what">What the layer is for</string>
+    <string name="geo_column">Borehole column</string>
+    <string name="geo_draw_column">Draw the column</string>
+    <string name="geo_col_pick">Pick the layer that holds the beds: a row for each, with the depths it goes from and to and its rock</string>
+    <string name="geo_col_no_layer">This project has no layer of boreholes\' beds yet. Make one, or import a table (CSV, Excel) with a row for each bed: the depths it goes from and to, and its rock</string>
+    <string name="geo_col_make_layer">New layer of borehole beds</string>
+    <string name="geo_col_which_depths">Which columns hold the depths is not plain. Pick them under Fields to use, further down; one of the two is enough</string>
+    <string name="geo_col_empty">No bed is in this layer yet. Tap Add a bed and begin with the topmost</string>
+    <string name="geo_col_add_bed">Add a bed</string>
+    <string name="geo_col_add_hole">Add a hole</string>
+    <string name="geo_col_hole">Hole</string>
+    <string name="geo_col_from">From (m)</string>
+    <string name="geo_col_to">To (m)</string>
+    <string name="geo_col_bed">Bed</string>
+    <string name="geo_col_rock">Rock or soil</string>
+    <string name="geo_col_unit">Unit</string>
+    <string name="geo_col_text">Description</string>
+    <string name="geo_col_none">None</string>
+    <string name="geo_col_not_deeper">Has to be deeper than where it begins</string>
+    <string name="geo_col_no_depth">Bed %1$s has no depth, or something that is no number: it is not drawn</string>
+    <string name="geo_col_upside_down">Bed %1$s ends no deeper than it begins: it is not drawn</string>
+    <string name="geo_col_overlap">Bed %1$s and the one above overlap by %2$s m, which are drawn as the one above</string>
+    <string name="geo_col_gap">%2$s m above bed %1$s have no record: left blank</string>
+    <string name="geo_col_no_pattern">Blank, with no rock filled in or none this app has a pattern for: %1$s</string>
+    <plurals name="geo_col_more">
+        <item quantity="one">And %1$d more: put these right first</item>
+        <item quantity="other">And %1$d more: put these right first</item>
+    </plurals>
+    <string name="geo_col_bed_lies">%1$s to %2$s m, %3$s m thick</string>
+    <string name="geo_col_save_one">%1$s (%2$s)</string>
+    <plurals name="geo_col_save_all">
+        <item quantity="one">The one hole in one file (%2$s)</item>
+        <item quantity="other">All %1$d holes in one file (%2$s)</item>
+    </plurals>
+    <string name="geo_col_not_kept">Some rows are a teammate\'s that may not leave the team, so no file can be made. Here they can be looked at all the same</string>
+    <string name="geo_col_do_draw">Save borehole columns to a file</string>
 </resources>

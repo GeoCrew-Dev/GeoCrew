@@ -539,6 +539,7 @@ fun MapScreen(
             MapTool.STEREONET -> onChart(ChartKind.STEREONET)
             MapTool.ROSE -> onChart(ChartKind.ROSE)
             MapTool.STATS -> onChart(ChartKind.STATS)
+            MapTool.COLUMN -> onChart(ChartKind.COLUMN)
             MapTool.NOTEBOOK -> onNotebook()
             MapTool.SECTION -> onSection()
             MapTool.SAMPLES -> onSamples()

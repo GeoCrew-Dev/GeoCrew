@@ -164,6 +164,30 @@ object Templates {
         ),
     )
 
+    /**
+     * The beds of boreholes, wells, pits and logged profiles, each from one
+     * depth to another; which hole each is of is a field, so that one layer
+     * holds them all. The point stands at the hole.
+     */
+    val BORE_BED = LayerTemplate(
+        id = "bore-bed",
+        names = mapOf("zh" to "钻孔分层", "en" to "Borehole beds"),
+        geometryType = "POINT",
+        crs = "EPSG:4490",
+        fields = listOf(
+            TemplateField(NAME, FieldType.STRING, mapOf("zh" to "层号", "en" to "Bed"), "the bed's number in its hole, 1, 2 and on from the top down"),
+            TemplateField(HOLE, FieldType.STRING, mapOf("zh" to "孔号", "en" to "Hole"), "the borehole, well or pit it is in"),
+            TemplateField(FROM, FieldType.REAL, mapOf("zh" to "起始深度（米）", "en" to "From (m)"), "how deep it begins, in metres below the top of the hole"),
+            TemplateField(TO, FieldType.REAL, mapOf("zh" to "终止深度（米）", "en" to "To (m)"), "how deep it ends, in metres below the top of the hole"),
+            TemplateField(ROCK, FieldType.STRING, mapOf("zh" to "岩性", "en" to "Rock"), "what it is of, rock or soil, such as silty clay"),
+            TemplateField(UNIT, FieldType.STRING, mapOf("zh" to "地层", "en" to "Unit"), "the formation or age it belongs to"),
+            TemplateField(DESCRIPTION, FieldType.STRING, mapOf("zh" to "描述", "en" to "Description"), "what it looks like"),
+        ),
+    )
+
+    const val HOLE = "hole"
+    const val FROM = "from"
+    const val TO = "to"
     const val SECTION = "section"
     const val AZIMUTH = "azimuth"
     const val SLOPE = "slope"
@@ -185,7 +209,7 @@ object Templates {
     const val ENDED = "ended"
     const val LENGTH = "length"
 
-    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK, SAMPLE, SECTION_LEG, SECTION_BED)
+    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK, SAMPLE, SECTION_LEG, SECTION_BED, BORE_BED)
 
     fun byId(id: String?): LayerTemplate? = all.firstOrNull { it.id == id }
 

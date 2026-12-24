@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -108,6 +109,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     STEREONET("stereonet", R.string.menu_analysis, R.string.geo_stereonet, Icons.Rounded.TrackChanges),
     ROSE("rose", R.string.menu_analysis, R.string.geo_rose, Icons.Rounded.DataUsage),
     STATS("stats", R.string.menu_analysis, R.string.geo_stats, Icons.Rounded.BarChart),
+    COLUMN("column", R.string.menu_analysis, R.string.geo_column, Icons.Rounded.ViewAgenda),
     SECTION("section", R.string.menu_analysis, R.string.geo_section, Icons.Rounded.AreaChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),

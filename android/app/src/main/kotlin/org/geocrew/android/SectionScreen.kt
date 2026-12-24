@@ -324,7 +324,7 @@ private const val LEG = "leg"
 private const val BED = "bed"
 
 @Composable
-private fun Scales(name: String, scales: List<Int>, chosen: Int?, automatic: Int, onPick: (Int?) -> Unit) {
+internal fun Scales(name: String, scales: List<Int>, chosen: Int?, automatic: Int, onPick: (Int?) -> Unit) {
     val auto = stringResource(R.string.geo_section_scale_auto, automatic)
     PickList(name, scales.map { "1:$it" }, chosen?.let { "1:$it" }.orEmpty(), required = false, empty = "", none = auto) { onPick(it.removePrefix("1:").toIntOrNull()) }
 }

@@ -1218,7 +1218,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val LAYER_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],
-                "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track", "sample", "section-leg", "section-bed"]},
+                "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track", "sample", "section-leg", "section-bed", "bore-bed"]},
                                "language": {"enum": ["zh", "en"]}, "srs": {"type": "string"}}}""",
         )
         private val LAYER_INFO_PARAMS = schema(

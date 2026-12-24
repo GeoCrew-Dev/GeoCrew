@@ -1,6 +1,7 @@
 package org.geocrew.core.geology
 
 import kotlinx.serialization.json.JsonObject
+import org.geocrew.core.project.Templates
 
 /**
  * The fields a table of depths is read by: [from] and [to] in metres down
@@ -21,12 +22,16 @@ class IntervalFields(val from: String?, val to: String?, val hole: String? = nul
             val from = find(fields, "起始深度", "起深", "起始孔深", "层顶深度", "顶深", "顶板深度", "自", "from", "depth from", "from depth", "top", "top depth")
             val to = find(fields, "终止深度", "止深", "终止孔深", "层底深度", "底深", "底板深度", "至", "to", "depth to", "to depth", "bottom", "base", "bottom depth", "base depth")
             if (from == null && to == null) return null
-            return IntervalFields(
+            return of(fields, from, to)
+        }
+
+        /** With the depths in [from] and [to], and the others as far as they are plain by their names among [fields]. */
+        fun of(fields: List<String>, from: String?, to: String?): IntervalFields =
+            IntervalFields(
                 from, to, find(fields, "孔号", "钻孔编号", "钻孔号", "勘探点编号", "剖面号", "井号", "hole", "hole id", "holeid", "hole_id", "borehole", "bhid", "well"), find(fields, "层号", "层序", "地层编号", "bed", "layer", "bed no", "no", "no."),
                 find(fields, "岩性", "岩土名称", "岩性名称", "岩石名称", "土层名称", "rock", "lithology", "lith", "soil"), find(fields, "地层", "地层代号", "时代", "年代成因", "地层时代", "unit", "formation", "age"),
                 find(fields, "描述", "岩性描述", "岩土描述", "地质描述", "备注", "description", "remarks", "notes"),
             )
-        }
     }
 }
 
@@ -41,7 +46,7 @@ class IntervalProblem(val kind: Kind, val name: String, val id: Long, val value:
         OVERLAP,
         /** [value] metres between it and the bed above belong to none: left blank. */
         GAP,
-        /** Its rock has no pattern: it is drawn blank. */
+        /** Its rock is not filled in, or has no pattern: it is drawn blank. */
         NO_PATTERN,
     }
 }
@@ -55,6 +60,33 @@ object Intervals {
 
     /** The holes there are, by their numbers; one without is "". */
     fun holes(rows: List<JsonObject>, fields: IntervalFields): List<String> = rows.map { Values.text(it.value(fields.hole)).orEmpty() }.distinct().sortedWith(NumberOrder)
+
+    /** The rows of each hole, in the order of their numbers; those without one under "". */
+    fun byHole(rows: List<JsonObject>, fields: IntervalFields): Map<String, List<JsonObject>> = rows.groupBy { Values.text(it.value(fields.hole)).orEmpty() }.toSortedMap(NumberOrder)
+
+    /**
+     * What to fill in for a new row of a layer of boreholes' beds
+     * ([Templates.BORE_BED]) with the fields [names], after [features]. Null
+     * for any other layer: what goes into its fields is not known.
+     */
+    fun next(names: List<String>, features: List<JsonObject>): Map<String, String>? {
+        val t = Templates.BORE_BED
+        if (listOf(Templates.NAME, Templates.HOLE, Templates.FROM, Templates.TO).any { t.column(it, names) == null }) return null
+        return next(features, IntervalFields.of(names)!!)
+    }
+
+    /** The bed after those of [hole] among [rows], or after those of the hole the last row is of: where the deepest one ends, with the number that comes next. */
+    fun next(rows: List<JsonObject>, fields: IntervalFields, hole: String? = null): Map<String, String> {
+        val of = hole ?: if (rows.isEmpty()) "ZK1" else Values.text(rows.last().value(fields.hole)).orEmpty()
+        val there = rows.filter { Values.text(it.value(fields.hole)).orEmpty() == of }
+        val deep = there.mapNotNull { Values.number(it.value(fields.to ?: fields.from)) }.maxOrNull() ?: 0.0
+        return buildMap {
+            fields.hole?.let { put(it, of) }
+            fields.name?.let { put(it, Sections.nextBed(there.mapNotNull { r -> Values.text(r.value(it)) })) }
+            // With the depths of tops alone, where the last bed ends is what this one says.
+            if (fields.from != null && fields.to != null) put(fields.from, ColumnFigure.plain(deep))
+        }
+    }
 
     /** The beds of hole [hole] from the top down, none over another, and what was odd about them. */
     fun of(hole: String, rows: List<JsonObject>, fields: IntervalFields): Pair<List<ColumnBed>, List<IntervalProblem>> {
@@ -95,7 +127,7 @@ object Intervals {
                 from = above
             }
             val rock = Values.text(r.f.value(fields.rock))
-            if (rock != null && RockPatterns.of(rock) == null) problems += IntervalProblem(IntervalProblem.Kind.NO_PATTERN, r.name, r.id)
+            if (fields.rock != null && RockPatterns.of(rock) == null) problems += IntervalProblem(IntervalProblem.Kind.NO_PATTERN, r.name, r.id)
             beds += ColumnBed(r.id, r.name.ifEmpty { "${beds.size + 1}" }, from, to, rock, Values.text(r.f.value(fields.unit)), Values.text(r.f.value(fields.text)))
         }
         return beds to problems

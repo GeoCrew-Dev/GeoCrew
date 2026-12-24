@@ -380,6 +380,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                 MoreItem(R.string.geo_draw_stereonet, ChartKind.STEREONET.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.STEREONET, pickedRows.toSet()) },
                                 MoreItem(R.string.geo_draw_rose, ChartKind.ROSE.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.ROSE, pickedRows.toSet()) },
                                 MoreItem(R.string.geo_draw_stats, ChartKind.STATS.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.STATS, pickedRows.toSet()) },
+                                MoreItem(R.string.geo_draw_column, ChartKind.COLUMN.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.COLUMN, pickedRows.toSet()) },
                                 null,
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { exportingRows = pickedRows },
                             ),

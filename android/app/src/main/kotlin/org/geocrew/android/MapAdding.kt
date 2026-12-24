@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.geocrew.core.geology.Intervals
 import org.geocrew.core.geology.Sections
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
@@ -179,10 +180,10 @@ internal class MapAdding(
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = HashMap<String, JsonPrimitive>()
-        val section = Sections.next(fieldNames(collection), allFeatures(collection))
+        val section = Sections.next(fieldNames(collection), allFeatures(collection)) ?: Intervals.next(fieldNames(collection), allFeatures(collection))
         if (section != null) {
-            // A leg or a bed of a measured section goes on from the last one.
-            for ((name, value) in section) values[name] = JsonPrimitive(value)
+            // A leg or a bed of a measured section, or a bed of a borehole, goes on from the last one.
+            for ((name, value) in section) values[name] = value.toDoubleOrNull()?.takeIf { name == Templates.BORE_BED.column(Templates.FROM, listOf(name)) }?.let(::JsonPrimitive) ?: JsonPrimitive(value)
         } else if (field != null && field == Templates.SAMPLE.column(Templates.NAME, listOf(field))) {
             // Samples go on in the last one's own way of numbering, and say when they were taken.
             values[field] = JsonPrimitive(PointNumbers.following(names, if (field == Templates.SAMPLE.fields.first().name("zh")) "YP" else "S"))

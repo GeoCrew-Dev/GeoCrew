@@ -61,4 +61,15 @@ class IntervalsTest {
         )
         assertEquals(0, Intervals.of("别的", rows, fields).first.size)
     }
+
+    @Test
+    fun aNewBedGoesOnWhereItsHoleEnds() {
+        assertEquals(mapOf("孔号" to "ZK1", "层号" to "1", "起始深度（米）" to "0"), Intervals.next(names, emptyList()))
+        val rows = listOf(row(1, "ZK2", "1", 0, 3.25, "灰岩"), row(2, "ZK2", "2", 3.25, "十", "灰岩"), row(3, "ZK1", "1", 0, 40, "灰岩"), row(4, "ZK2", "甲", 1, 2, "灰岩"))
+        assertEquals(mapOf("孔号" to "ZK2", "层号" to "3", "起始深度（米）" to "3.25"), Intervals.next(names, rows))
+        assertEquals(mapOf("孔号" to "ZK1", "层号" to "2", "起始深度（米）" to "40"), Intervals.next(rows, fields, "ZK1"))
+        assertEquals("0", Intervals.next(rows, fields, "ZK9")["起始深度（米）"])
+        assertNull(Intervals.next(listOf("孔号", "from", "to", "层号"), rows), "someone else's table is not filled in")
+        assertEquals(listOf("ZK1", "ZK2"), Intervals.byHole(rows, fields).keys.toList())
+    }
 }

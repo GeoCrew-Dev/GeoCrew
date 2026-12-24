@@ -547,6 +547,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.ReportActions.NOTEBOOK to R.string.geo_book_make_it,
     org.geocrew.storage.SampleActions.LABELS to R.string.geo_sample_do_labels,
     org.geocrew.storage.SampleActions.FORM to R.string.geo_sample_do_form,
+    org.geocrew.storage.ColumnActions.DRAW to R.string.geo_col_do_draw,
     org.geocrew.storage.SectionActions.REPORT to R.string.geo_section_do_report,
     "project.create" to R.string.ai_action_project_create,
     "project.open" to R.string.ai_action_project_open,

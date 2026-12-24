@@ -113,6 +113,21 @@ You can also add points to these two layers on the map; the numbers are filled i
 
 A pattern goes by the words for the rock: "grey limestone with shale" is drawn as limestone. What is not known stays blank; nothing is guessed.
 
+## Borehole columns
+
+Draws a table of beds with their depths, of a borehole, a well, a trench or a logged profile, as a column. On the map, **Menu** → **Analysis** → **Borehole column**; or pick rows in the attribute table and tap ⋮ → **Draw the column**, which draws the hole of the first.
+
+1. **The data**: a layer with a row for each bed: its hole, the depths it goes from and to, and its rock. Import a table you have as CSV or Excel (chapter 8); otherwise tap **New layer of borehole beds**, then **Add a bed** for one after the other. Where it begins and its number are filled in after the last one. **Add a hole** begins the next hole.
+2. **Which hole**: pick it under **Hole**.
+3. **Scale**: by itself, the largest at which the hole fits a page. Pick a larger one and the column goes over several pages; turn them with **Page before** and **Next page**.
+4. **Save to a file** at the top: this hole alone (PDF, Word, PNG, SVG), or all holes in one PDF or Word file. One that takes several pages goes into PDF or Word only. Save your changes on the map first.
+
+- Fields called From, To, Top, Bottom and the like are found by themselves; pick others under **Fields to use**. One of the two depths is enough: the beds then follow on one another.
+- Beds that overlap, leave a gap or end above where they begin are listed under the figure; **Put right** opens the row. A gap stays blank: it is not filled with the beds around it.
+- A long description is moved down and joined to its bed by a line. Tap a bed for its depths and thickness.
+- Patterns go by the words for the rock or soil. One that is not known stays blank, and it says which.
+- A filter on the layer makes no difference: all rows of the hole are drawn.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".
