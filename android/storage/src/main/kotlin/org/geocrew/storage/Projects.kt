@@ -2215,6 +2215,7 @@ class Project internal constructor(
         dataset.sql(ProjectFormat.FILTER_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
         TableLooks.forget(dataset, found.id)
+        Originals.forget(dataset, found.id)
         setForm(found.id, JsonNull)
         Outbox.forgetLayer(dataset, found.id)
         File(journals, "${found.id}.jsonl").delete()

@@ -90,6 +90,23 @@ object ProjectFormat {
     const val TABLES_SCHEMA = "CREATE TABLE IF NOT EXISTS $TABLES_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, look TEXT NOT NULL)"
 
     /**
+     * The layers that are of a file of the user's, which is changed with them
+     * (ADR 0005): the file, its layer, what each field is called there, what
+     * the file was when it was last read or written, the copy kept of it, and
+     * what a write in the middle is to end with ([ORIGINALS_TABLE]); each
+     * feature's number there ([ORIGINAL_ROWS_TABLE]); and what was changed
+     * since ([ORIGINAL_EDITS_TABLE]). On this phone alone, in no export.
+     */
+    const val ORIGINALS_TABLE = "geocrew_originals"
+    const val ORIGINAL_ROWS_TABLE = "geocrew_original_rows"
+    const val ORIGINAL_EDITS_TABLE = "geocrew_original_edits"
+    val ORIGINALS_SCHEMA = listOf(
+        "CREATE TABLE IF NOT EXISTS $ORIGINALS_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, path TEXT NOT NULL, source TEXT NOT NULL, fields TEXT NOT NULL, stamps TEXT NOT NULL, kept TEXT, next TEXT)",
+        "CREATE TABLE IF NOT EXISTS $ORIGINAL_ROWS_TABLE (layer_id TEXT NOT NULL, fid INTEGER NOT NULL, source_fid INTEGER NOT NULL, PRIMARY KEY (layer_id, fid))",
+        "CREATE TABLE IF NOT EXISTS $ORIGINAL_EDITS_TABLE (seq INTEGER PRIMARY KEY AUTOINCREMENT, layer_id TEXT NOT NULL, fid INTEGER NOT NULL, fields TEXT NOT NULL, geometry INTEGER NOT NULL, gone INTEGER NOT NULL)",
+    )
+
+    /**
      * Rasters shown under the layers (GeoTIFF and the like), kept where they
      * are, as QGIS keeps them, and not synced with the team: each with a
      * stable id, a name in the project, its path (from the project's folder

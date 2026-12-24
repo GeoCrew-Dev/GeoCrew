@@ -1103,9 +1103,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         put("folder", project.folder.path)
         // Said once, by whatever first describes the project after it opened.
         project.takeSnapshotFailure()?.let { put("snapshotFailure", it) }
+        // The files of the user's that layers are changed with (ADR 0005), and how many features of each wait to be written.
+        val originals = project.data { ds -> Originals.of(ds).associate { it.layerId to (it to Originals.pending(ds, it.layerId)) } }
         putJsonArray("layers") {
             for (layer in project.layers) {
                 addJsonObject {
+                    originals[layer.id]?.let { (original, waiting) -> putJsonObject("original") { put("path", original.file.path); put("waiting", waiting) } }
                     put("name", layer.name)
                     put("id", layer.id)
                     put("template", layer.template)

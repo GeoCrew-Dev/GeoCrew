@@ -133,6 +133,7 @@ class VectorLayerStore internal constructor(
     // What sync is to send, for a project linked to a workspace (Outbox); a layer outside a project has nothing to send.
     override fun saved(changes: List<Saved>) {
         val id = layerId ?: return
+        Originals.record(dataset, layer, id, changes)
         Outbox.record(dataset, layer, id, changes, whole = { feature(it) }, attachmentsOf = { attachments(it) })
     }
 

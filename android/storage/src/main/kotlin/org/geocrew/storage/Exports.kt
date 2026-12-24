@@ -76,6 +76,8 @@ internal class Exports(private val dir: File) {
         try {
             VectorDataset.open(part.path, update = true).use {
                 it.sql("PRAGMA journal_mode=DELETE")
+                // SQLite leaves what is taken out in the file's free pages.
+                if (Originals.strip(it)) it.sql("VACUUM")
                 more(it)
             }
             check(part.renameTo(out)) { "cannot name the export $out" }
