@@ -25,6 +25,7 @@ import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
 import { groupOf, isLate, putAside, sketched } from './tasks.js'
 import { Tasks } from './Tasks.jsx'
+import { Photos } from './Photos.jsx'
 import { Print } from './Print.jsx'
 import { Tools } from './Tools.jsx'
 import { useCalls } from './useCalls.js'
@@ -102,6 +103,8 @@ export function Console({ session, onSignedOut }) {
   }
   const [counting, setCounting] = useState(false)
   const [managing, setManaging] = useState(false)
+  // The photo wall is open.
+  const [walling, setWalling] = useState(false)
   // What the tools panel is doing (Tools.jsx), and what of the map goes on paper.
   const [tool, setTool] = useState(null)
   const [printing, setPrinting] = useState(null)
@@ -251,9 +254,14 @@ export function Console({ session, onSignedOut }) {
   }, [version, names])
   const off = (l) => rowsFor(l.id).off
   const cardRow = card && rows[card] && !rows[card].deleted && rows[card]
-  const openTable = (id) => {
+  // Whatever lies over the map goes, to show something on it.
+  const uncover = () => {
     setCounting(false)
     setManaging(false)
+    setWalling(false)
+  }
+  const openTable = (id) => {
+    uncover()
     setVisible((v) => ({ ...v, [id]: true }))
     setTable(id)
   }
@@ -272,8 +280,7 @@ export function Console({ session, onSignedOut }) {
     return first ? `${l.name} · ${first}` : l.name
   }
   const goToRef = (ref) => {
-    setCounting(false)
-    setManaging(false)
+    uncover()
     if (innerWidth <= 720) setSide(null)
     if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
     if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
@@ -295,13 +302,11 @@ export function Console({ session, onSignedOut }) {
     const shape = (row?.fields.geom && shapeOf(row.fields.geom, projection(layer.crs))) || blank(layer.geometry)
     setEditing({ mode: 'shape', layer, row, id: row?.id ?? newId(), shape, past: [], corner: null })
     setVisible((v) => ({ ...v, [layer.id]: true }))
-    setCounting(false)
-    setManaging(false)
+    uncover()
   }
   const startFields = (layer, row) => {
     setEditing({ mode: 'fields', layer, row, id: row?.id ?? newId(), shape: null, past: [], corner: null })
-    setCounting(false)
-    setManaging(false)
+    uncover()
   }
   const startNew = (layer) => {
     setCard(null)
@@ -379,8 +384,7 @@ export function Console({ session, onSignedOut }) {
 
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
-    setCounting(false)
-    setManaging(false)
+    uncover()
     if (innerWidth <= 720) setSide(null)
     setAside((all) => [...all, m.id])
     setFocus({ place: [at.lon, at.lat] })
@@ -402,7 +406,7 @@ export function Console({ session, onSignedOut }) {
     : measured ? { points: measured.points, geometry: sketched(measured.kind === 'measureArea' ? 'Polygon' : 'LineString', measured.points) } : null), [drawing, giving?.points, giving?.kind, measured])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
   const showTask = (x, asked) => {
-    if (asked) setCounting(false)
+    if (asked) uncover()
     if (x.geometry) setFocus({ geometry: x.geometry })
     if (asked && innerWidth <= 720) setSide(null)
   }
@@ -422,7 +426,8 @@ export function Console({ session, onSignedOut }) {
             {waiting > 0 && <span class="badge" aria-label={t(mayReview ? 'leftToReview' : 'returnedToMe', { n: waiting })}>{badge(waiting)}</span>}
           </button>
         )}
-        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => { setManaging(false); setCounting(!counting) }}>{t('stats')}</button>}
+        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => { uncover(); setCounting(!counting) }}>{t('stats')}</button>}
+        <button class="open-photos" aria-expanded={walling} onClick={() => { uncover(); setWalling(!walling) }}>{t('photos')}</button>
         {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
@@ -435,7 +440,7 @@ export function Console({ session, onSignedOut }) {
           </button>
         )}
         <button class="open-tools" aria-expanded={side === 'tools'} onClick={() => setSide(side === 'tools' ? null : 'tools')}>{t('tools')}</button>
-        <button class="open-admin" aria-expanded={managing} onClick={() => { setCounting(false); setManaging(!managing) }}>{t('manage')}</button>
+        <button class="open-admin" aria-expanded={managing} onClick={() => { uncover(); setManaging(!managing) }}>{t('manage')}</button>
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
@@ -594,6 +599,7 @@ export function Console({ session, onSignedOut }) {
         />
       )}
       {counting && <Stats ws={ws} names={names} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
+      {walling && <Photos ws={ws} team={team.current} version={version} layers={shown} names={names} nameOf={(p) => refName({ kind: 'feature', layer: p.layer, row: p.row })} onGo={(p) => goToRef({ kind: 'feature', layer: p.layer, row: p.row })} onClose={() => setWalling(false)} />}
       {managing && <Admin ws={ws} me={session.member} access={edits.access} names={names} layers={shown} workspace={workspace} stamp={people} onClose={() => setManaging(false)} />}
       {alarm && (alarm.call.kind === 'help' ? (
         <Help
