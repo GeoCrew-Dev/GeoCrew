@@ -109,6 +109,12 @@ class AppGraph(private val app: Application) {
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
 
+    /** The project on whose map the place of a task is to be picked, asked for from its list of tasks: taken once. */
+    var giveTaskIn by mutableStateOf<String?>(null)
+
+    /** The place of a task its list of tasks leads to, until its project's map takes it. */
+    var taskWay by mutableStateOf<Guide?>(null)
+
     /** A web console login the phone was asked for by its QR code, until a team project takes it. */
     var webLink by mutableStateOf<WebLink?>(null)
 

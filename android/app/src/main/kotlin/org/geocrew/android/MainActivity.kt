@@ -137,6 +137,7 @@ private sealed interface Screen {
     data class Rejected(val name: String) : Screen { override val key = "project-rejected:$name" }
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
     data class Chat(val name: String) : Screen { override val key = "project-chat:$name" }
+    data class Tasks(val name: String) : Screen { override val key = "project-tasks:$name" }
 
     // A conversation: the channel's id has no "/", its title (any character) comes last.
     data class Conversation(val name: String, val channel: String, val title: String) : Screen { override val key = "project-conversation:$name/$channel/$title" }
@@ -153,6 +154,7 @@ private sealed interface Screen {
             key.startsWith("project-conflicts:") -> Conflicts(key.removePrefix("project-conflicts:"))
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
+            key.startsWith("project-tasks:") -> Tasks(key.removePrefix("project-tasks:"))
             key.startsWith("project-chat:") -> Chat(key.removePrefix("project-chat:"))
             key.startsWith("project-conversation:") -> key.removePrefix("project-conversation:").split("/", limit = 3).let { Conversation(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             key.startsWith("project-table:") -> key.removePrefix("project-table:").split("/", limit = 2).let { Table(it[0], it.getOrElse(1) { "" }) }
@@ -186,7 +188,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     }
 
     // Back to the project's map, with what it should show.
-    fun backToMap(zoom: Zoom) {
+    fun backToMap(zoom: Zoom?) {
         graph.zoomTo = zoom
         val map = stack.indexOfLast { Screen.of(it) is Screen.Project }
         if (map >= 0) stack = stack.take(map + 1)
@@ -285,6 +287,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Layers -> top.name
         is Screen.Table -> top.name
         is Screen.Chat -> top.name
+        is Screen.Tasks -> top.name
         is Screen.Conversation -> top.name
         else -> null
     }
@@ -336,6 +339,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onFiles = { push(Screen.Files()) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
+                onTasks = { push(Screen.Tasks(screen.name)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
@@ -351,6 +355,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onGone = { stack = listOf(Screen.Home.key) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onRejected = { push(Screen.Rejected(screen.name)) },
+                onTasks = { push(Screen.Tasks(screen.name)) },
             )
             is Screen.Members -> MembersScreen(graph, screen.name, onBack = ::pop)
             is Screen.Conflicts -> ConflictsScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
@@ -363,6 +368,18 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoomTo = { backToMap(Zoom("", bounds = it)) },
                 onZoomLayers = { backToMap(Zoom("", layers = it)) },
                 onAddFile = { push(Screen.Files()) },
+            )
+            is Screen.Tasks -> TasksScreen(
+                graph, screen.name, onBack = ::pop,
+                onGive = {
+                    graph.giveTaskIn = screen.name
+                    backToMap(null)
+                },
+                onWay = {
+                    graph.taskWay = it
+                    backToMap(null)
+                },
+                onShow = ::backToMap,
             )
             is Screen.Chat -> ChatListScreen(graph, screen.name, onBack = ::pop, onOpen = { channel, title -> push(Screen.Conversation(screen.name, channel, title)) })
             is Screen.Conversation -> ConversationScreen(

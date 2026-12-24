@@ -44,6 +44,8 @@ fun mapToolState(
         MapTool.LOCK_ROTATION -> if (settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
         MapTool.EDITORS -> plain.copy(on = team.editorsShown, enabled = team.linked)
         MapTool.CHAT -> plain.copy(enabled = team.linked)
+        MapTool.TASKS -> plain.copy(enabled = team.linked)
+        MapTool.GIVE_TASK -> plain.copy(on = measuring.mode?.picksTask == true, enabled = team.linked)
         MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
         MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
         // An online project's data does not leave the app (ADR 0018).
@@ -112,6 +114,8 @@ fun MapMenu(
                 .filterNot { it == MapTool.NORTH_UP && settings.rotationLocked }
                 // Who edited what is a team's project's.
                 .filterNot { it == MapTool.EDITORS && !team.linked }
+                // Tasks too; giving one, for those who may.
+                .filterNot { (it == MapTool.TASKS || it == MapTool.GIVE_TASK) && !team.linked || it == MapTool.GIVE_TASK && !team.mayGiveTasks }
                 // An online project's data does not leave the app (ADR 0018).
                 .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
                 .map { entry(it) }

@@ -207,9 +207,15 @@ internal fun TeamLive(
         }
         graph.followTeam(id, team.outgoing) { message ->
             when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
-                "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
+                "changes", "access_changed", "workspace_changed" -> {
+                    reminders.trySend(Unit)
+                    // Which tasks a member sees goes by their roles too.
+                    if ((message["type"] as? JsonPrimitive)?.contentOrNull == "access_changed") team.taskReminders.trySend(true)
+                }
+                "tasks_changed" -> team.taskReminders.trySend(false)
                 "hello" -> {
                     reminders.trySend(Unit)
+                    team.taskReminders.trySend(false)
                     val self = (message["member"] as? JsonPrimitive)?.contentOrNull
                     val got = SystemClock.elapsedRealtime()
                     val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }

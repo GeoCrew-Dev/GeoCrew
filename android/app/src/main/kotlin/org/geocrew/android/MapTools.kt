@@ -12,6 +12,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.AddTask
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -103,6 +105,8 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
+    TASKS("tasks", R.string.project_section, R.string.task_title, Icons.Rounded.Checklist),
+    GIVE_TASK("give_task", R.string.project_section, R.string.task_give, Icons.Rounded.AddTask),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),
     WEB_LOGIN("web_login", R.string.project_section, R.string.web_login_title, Icons.Rounded.Computer),
     LAN("lan", R.string.project_section, R.string.lan_title, Icons.Rounded.Hub),

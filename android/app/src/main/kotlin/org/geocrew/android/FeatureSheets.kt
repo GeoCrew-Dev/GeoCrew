@@ -14,8 +14,8 @@ import org.geocrew.storage.Crs
 /**
  * What adding a feature to the map or working on one opens: the layer it goes
  * into, a new one, the form of a new feature or of the one tapped, the move to
- * another layer, sending it to the chat, the way there ([onGuide] leads the
- * user on the map of [project]). [formCrs] are the layers' own CRSs,
+ * another layer, sending it to the chat, a task there ([onTask]), the way
+ * there ([onGuide] leads the user on the map of [project]). [formCrs] are the layers' own CRSs,
  * [near] where the map looks, in degrees.
  */
 @Composable
@@ -35,6 +35,7 @@ internal fun FeatureSheets(
     locate: suspend () -> Fix?,
     project: String,
     onGuide: (Guide) -> Unit,
+    onTask: (TaskPlace) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val existing = data.layers.mapNotNull { it.text("name") }
@@ -115,7 +116,7 @@ internal fun FeatureSheets(
             startKind = graph.settings.addKind,
         )
     }
-    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide)
+    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide, onTask)
     form.wayTo?.let { guide ->
         WayDialog(
             guide,
@@ -151,6 +152,7 @@ private fun FeatureForms(
     locate: suspend () -> Fix?,
     project: String,
     onGuide: (Guide) -> Unit,
+    onTask: (TaskPlace) -> Unit,
 ) {
     val context = LocalContext.current
     val syncFailures = syncTexts()
@@ -238,6 +240,14 @@ private fun FeatureForms(
                         form.selected = null
                         // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
                         form.sendingToChat = Triple(layer, fid, name ?: layer)
+                    }
+                } else {
+                    null
+                },
+                onTask = if (team.linked && team.mayGiveTasks) {
+                    {
+                        form.selected = null
+                        onTask(TaskPlace(feature = layer to fid, name = name ?: title))
                     }
                 } else {
                     null

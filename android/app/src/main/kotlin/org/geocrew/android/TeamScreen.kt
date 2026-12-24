@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Dns
@@ -79,6 +80,7 @@ fun TeamScreen(
     onMembers: () -> Unit,
     onConflicts: () -> Unit,
     onRejected: () -> Unit,
+    onTasks: () -> Unit,
     // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
     onGone: () -> Unit,
 ) {
@@ -356,6 +358,15 @@ fun TeamScreen(
                         trailingContent = progress,
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy) { syncNow() },
+                    )
+                }
+                // What the members were given to do (protocol v1 14).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.task_title)) },
+                        leadingContent = { Icon(Icons.Rounded.Checklist, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onTasks),
                     )
                 }
                 // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.

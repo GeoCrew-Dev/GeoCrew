@@ -96,6 +96,7 @@ fun MapToolPanels(
     onLocate: () -> Unit,
     onMoveVertex: () -> Unit,
     onCircled: () -> Unit,
+    onTaskPlace: () -> Unit,
     onSettings: () -> Unit,
     onPauseTrack: () -> Unit,
     onResumeTrack: () -> Unit,
@@ -123,6 +124,16 @@ fun MapToolPanels(
                 onMove = onMoveVertex,
                 onDelete = draw::deleteVertex,
                 onUnpick = draw::unpick,
+            )
+        } else if (measuring.mode?.picksTask == true) {
+            Spacer(Modifier.height(8.dp))
+            TaskPlacePanel(
+                mode = measuring.mode ?: MeasureMode.TASK_POINT,
+                points = measuring.points,
+                onKind = { measuring.start(it, pointsFor(it, measuring.points)) },
+                onUndo = measuring::undo,
+                onClose = measuring::stop,
+                onNext = onTaskPlace,
             )
         } else if (measuring.mode != null) {
             Spacer(Modifier.height(8.dp))

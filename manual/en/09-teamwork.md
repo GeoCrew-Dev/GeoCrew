@@ -21,6 +21,7 @@ The team page from top to bottom:
 | **Server** | The server's address and version |
 | **Server ID code** | See "Checking the server ID code" |
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
+| **Tasks** | Tasks given to you and by you; see "Tasks" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
 | **Team type** | The leader can change it; others can only look |
@@ -402,6 +403,47 @@ For a Shared team, the whole project stays on the phone.
   - **Do not allow a code or QR code that someone else sent you.** Whoever's computer shows the code on its web page signs in with your account.
   - The computer's name in the confirm box (for example "Windows · Chrome") is what the computer says about itself, and is no proof.
   - Always tap **Sign out** on the web page when you are done. The confirm box says it can be signed out later from the team's device list, but the phone has no device list yet. If you forget to sign out, or allowed the wrong one, for now the only way is for the leader to remove you from the team (which also stops the web page), and for you to join again with an invite code, as a new member. (To be checked: whether a device list will come.)
+
+## Tasks
+
+The leader picks a place on the map, writes what to do there, and gives it to one person or several. They see a flag on their map, open it, walk there, and say when it is done, with photos if they like. Tasks are kept apart: they are in no layer, and exporting a layer does not include them.
+
+<!-- Screenshot: task flags on the map and an open task card -->
+
+### Giving a task
+
+1. On the map of a team project, tap **Menu** → **Project** → **Give a task**.
+2. Choose **Point**, **Line** or **Area** and tap the place on the map. A line needs at least two points, an area three. The backspace icon takes back the last one.
+3. Tap **Next**, write **What to do**, tick **Who should do it**, and tap **Choose time** if it has to be done by a certain time.
+4. Tap **Send**.
+
+To send someone to a feature that is already mapped, tap it on the map and tap **Give a task** in its form. The team must have the feature already. If someone you chose cannot see it, the task is not sent, and you are told who.
+
+Giving a task needs signal. If it does not go, what you wrote is still there; try again once there is signal.
+
+Who may: anyone with the permission to give tasks. **In a new team of any of the four types, members have it from the start**, so members can give each other tasks too. The server can take this permission out of the member role, so that only the leader gives tasks, but the phone has no setting for it yet.
+
+### Getting a task
+
+- With the map open and signal, a line at the bottom says who gave you a task; tap **View**. **With GeoCrew in the background you are not told yet**: you see it when you open the map.
+- A purple flag is yours to do, a grey one is someone else's, a red one is past its due time. Tasks that are done or cancelled are not drawn.
+- Tap a flag for its card. All tasks are under **Menu** → **Project** → **Tasks**, or **Tasks** on the team page.
+
+On the card:
+
+| Button | What it does |
+|---|---|
+| **Go there** | Same as going to any point: a line, the direction and the distance, see chapter 3. Others now see that you are **On it** |
+| **Done** | Add a word and photos if you like (up to 9), then tap **Done** |
+| **Not done yet** | If you said done by mistake, this puts it back to being under way |
+
+**You can tap Done without signal.** The card says **Not sent yet. It goes by itself once there is signal**; it goes when there is signal and GeoCrew is open. Photos are slower than words, so your words arrive first. If you no longer want to send it, or the server refused it, tap **Do not send**.
+
+### Seeing how it goes
+
+On the card, whoever gave the task and the leader see for each person **Not seen yet**, **Seen**, **On it** or **Done**, and what they wrote and photographed. People given the same task see whether the others are done, not their words or photos.
+
+**Change task** changes what to do, who does it and the due time. Someone taken off no longer has the task; what they reported stays. After **Cancel task**, those it was given to see **Cancelled**; **Bring back** undoes it. The leader, whoever gave the task, and those who may give tasks and rank above the giver can change and cancel it.
 
 ## Sharing positions
 

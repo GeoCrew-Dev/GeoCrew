@@ -401,7 +401,9 @@ class TaskActions(
                 put("step", (w?.step ?: a.step).wire)
                 (w?.at ?: a.at)?.let { put("at", it.toString()) }
                 note(w?.note ?: a.note, w?.files ?: a.files)
-                if (w != null) put("waiting", true)
+                // That it was seen goes by itself, and is nothing to wait for.
+                if (w != null && w.step != TaskStep.SEEN) put("waiting", true)
+                if (w?.worded == true) put("worded", true)
                 w?.failed?.let { put("failed", it) }
             }
         }
