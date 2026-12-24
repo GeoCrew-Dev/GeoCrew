@@ -28,6 +28,7 @@
 | [0022](0022-chat.md) | 聊天：工作区里的频道和私信 | 已采纳 |
 | [0023](0023-web-console-stack.md) | 网页端的技术栈：Preact、Vite、MapLibre GL JS | 已采纳 |
 | [0024](0024-qr-codes.md) | 手机上的二维码：ZXing 的 core 库 | 已采纳 |
+| [0028](0028-ai-and-data.md) | 助手怎么回答数据问题：在手机上查，结果不发给模型 | 已采纳 |
 
 状态说明：
 

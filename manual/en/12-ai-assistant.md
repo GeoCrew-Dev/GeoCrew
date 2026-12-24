@@ -31,7 +31,7 @@ Notes:
 ## Using the assistant
 
 1. Open the assistant, type a sentence in **What should I do?**, and tap **Ask**.
-2. **The first time**, it tells you which service what you type goes to, together with the names of this project and its layers, and that if the service is abroad, the data leaves the country. Only if you agree, tap **Agree**.
+2. **The first time**, it tells you which service what you type goes to, together with the names of this project, its layers and their fields, and that if the service is abroad, the data leaves the country. Only if you agree, tap **Agree**.
 3. The assistant answers with a confirm card that says **I will do this:** and lists the steps, for example **New layer**, **Add field**.
 4. Read it carefully. If it is right, tap **Do it**. If not, cancel and ask again in other words.
 5. When it is done it shows **Done:**, with ✓ or ✗ before each step, and the reason for any that failed. If a step fails, it stops and does not do the ones after it.
@@ -65,6 +65,31 @@ Things you can say:
 The assistant keeps to the same rules as you, such as allowed ranges and pick lists, and does not write values they do not allow. A team's read-only layers work as when you change them yourself: the phone does not stop it, and the server does not take it when syncing (chapter 6, "Read-only layers").
 
 **For now, change, delete and move existing points and lines yourself.** Each time, the assistant only knows the project name and layer names. It does not know which features a layer has, or their numbers (fid). Say "change D012's rock type to limestone", and it will most likely ask back. If the confirm card shows some fid, that number is a guess and most likely not D012: tap **Cancel**. (To be checked: what common models actually answer.)
+
+### Asking about the project's data
+
+The assistant can look things up in the project for you: how many, which ones, the nearest to you, how many of each kind, the average. For example:
+
+- "How many points did I collect today"
+- "Where is the spring nearest to me"
+- "How many have a dip over 60"
+- "Outcrops by rock type, how many of each"
+- "How long are the lines I drew this week, all together"
+- "The three samples with the highest grade"
+
+The answer is a card, with nothing to confirm, because it changes nothing:
+
+- The small line at the top says **what was looked up**: which layers, on what condition, for which days. Read it first; if it is not what you asked, say it another way.
+- Below it is how many there are and, when you asked for it, the average, the total, the greatest or the least.
+- Tap any feature listed to see it on the map. **See them in the table** at the bottom opens the attribute table with those found at the top and picked, ready to export or save as a layer.
+
+How they are counted:
+
+- What you see on the map is counted. Changes not saved yet count too; those hidden by a layer's filter do not, and the card says how many that is.
+- "Today" and "this week" go by when a point was added on this phone. For those imported, collected by teammates, or collected before this version, the day is not known: the card says how many there are.
+- Values that are not numbers ("not detected", "<0.05") are left out of greater than, less than and averages.
+
+**Looking up and counting happen on the phone, and what is found is not sent to the model service.** The model only turns your words into which layer and what condition; it does not see coordinates, values or the answer. So it cannot go on from the answer either: to do something next, say the condition again.
 
 ### How the assistant knows what it can do
 
@@ -145,7 +170,7 @@ Once it is on:
 
 ## Watch out
 
-- **Think about where the data goes before you use it.** What you type, and the names of the project and its layers, go to the model service provider. For confidential work, do not use a service abroad.
+- **Think about where the data goes before you use it.** What you type, and the names of the project, its layers and their fields, go to the model service provider; coordinates, values and photos in the project do not, unless you type them yourself. For confidential work, do not use a service abroad.
 - The model may misunderstand. Look at each step on the confirm card before you tap **Do it**.
 - Under each step on the confirm card, the values it uses are written small, values only, separated by "·", each up to 40 characters, for example "Field points · 12 · {"rock type":"limestone"}". In a step that changes a feature, the number on its own is the fid, the feature's number in the file, which you can see in the first column of the attribute table (chapter 7). Check that it is the one you meant.
 - Steps that cannot be undone, such as deleting a layer or a field, are written on the confirm card too. Read them carefully before you tap.
