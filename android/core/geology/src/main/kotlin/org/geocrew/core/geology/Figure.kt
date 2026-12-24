@@ -3,6 +3,7 @@ package org.geocrew.core.geology
 import java.util.Locale
 import kotlin.math.hypot
 import org.geocrew.core.project.Paper
+import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
 
@@ -54,12 +55,15 @@ class Inks(val paper: Int, val ink: Int, val faint: Int, val grid: Int, val axis
 /** A mark of a figure that stands for features ([ids]): where it is, and how far it reaches, in mm. */
 class Mark(val at: Xy, val reach: Double, val ids: List<Long>)
 
+/** A patch of a figure, a petal or a bar, that stands for features ([ids]): its [ring], and which of the figure's it is ([index]). */
+class Patch(val ring: List<Xy>, val ids: List<Long>, val index: Int)
+
 /**
  * A drawing [width] by [height] mm, worked out once and drawn by [draw] on
  * whatever paper, on the screen, as a picture, as SVG or as a page of a PDF,
- * the same on each. Its [marks] stand for features, for a tap to find.
+ * the same on each. Its [marks] and [patches] stand for features, for a tap to find.
  */
-class Figure(val width: Double, val height: Double, val marks: List<Mark> = emptyList(), private val content: FigurePaper.(Inks) -> Unit) {
+class Figure(val width: Double, val height: Double, val marks: List<Mark> = emptyList(), val patches: List<Patch> = emptyList(), private val content: FigurePaper.(Inks) -> Unit) {
     /** Draws it on [paper], on a ground of its own colour. */
     fun draw(paper: FigurePaper, inks: Inks = Inks.LIGHT) {
         paper.area(listOf(listOf(Xy(0.0, 0.0), Xy(width, 0.0), Xy(width, height), Xy(0.0, height))), inks.paper)
@@ -76,6 +80,9 @@ class Figure(val width: Double, val height: Double, val marks: List<Mark> = empt
         val nearest = marks.filter { off(it) <= it.reach + within }.minByOrNull(::off) ?: return emptyList()
         return marks.filter { hypot(it.at.x - nearest.at.x, it.at.y - nearest.at.y) < SAME }.flatMap { it.ids }.distinct()
     }
+
+    /** The patch at [at]; the last drawn of several, null for none. */
+    fun patchAt(at: Xy): Patch? = patches.lastOrNull { Shapes.inAreas(at, listOf(listOf(it.ring))) }
 
     private companion object {
         // Marks nearer than this lie on one another.

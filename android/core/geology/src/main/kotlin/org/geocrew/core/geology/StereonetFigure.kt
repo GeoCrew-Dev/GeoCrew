@@ -69,7 +69,7 @@ object StereonetFigure {
      */
     fun of(data: NetData, options: NetOptions, words: NetWords, width: TextWidth, title: String = "", notes: List<String> = emptyList(), look: () -> Unit = {}): NetDrawn {
         val frame = FigureFrame(WIDTH, title, notes, width)
-        val centre = Xy(WIDTH / 2, frame.top + 5.0 + RADIUS)
+        val centre = Xy(WIDTH / 2, frame.top + 6.0 + RADIUS)
         fun on(p: Xy) = Xy(centre.x + p.x * RADIUS, centre.y - p.y * RADIUS)
         val net = options.net
         val items = data.groups.flatMap { g -> g.readings.map { g to it } }
@@ -103,7 +103,7 @@ object StereonetFigure {
 
         val named = data.groups.size > 1 || data.groups.any { it.name != null }
         val legend = Legend.of(if (named) data.groups.map { Triple(it.series, it.name ?: words.rest, it.readings.size) } else emptyList(), WIDTH - 2 * FigureFrame.MARGIN, width)
-        val below = centre.y + RADIUS + 6.0
+        val below = centre.y + RADIUS + 7.0
         val scale = if (levels.isEmpty()) 0.0 else ROW + 1.0
         val foot = below + legend.height + scale
         val height = frame.height(foot)
@@ -133,11 +133,7 @@ object StereonetFigure {
                 val out = 1 + (if (d % 90 == 0) 1.8 else 1.0) / RADIUS
                 line(listOf(on(Xy(v[0], v[1])), on(Xy(v[0] * out, v[1] * out))), if (d % 90 == 0) 0.35 else 0.2, inks.ink)
             }
-            for ((text, x, y) in listOf(Triple(words.north, 0.0, 1.0), Triple(words.east, 1.0, 0.0), Triple(words.south, 0.0, -1.0), Triple(words.west, -1.0, 0.0))) {
-                val at = on(Xy(x, y))
-                val wide = width(text, TEXT, true)
-                text(text, Xy(at.x + x * 2.4 - wide * (1 - x) / 2, at.y - y * 3.4 + TEXT * 0.36 - y * 0.2), TEXT, inks.ink, bold = true)
-            }
+            winds(this, inks, centre, RADIUS, TEXT, width, words.north, words.east, words.south, words.west)
             legend.draw(this, inks, FigureFrame.MARGIN, below) { at, series -> mark(MarkShape.of(series), at, POLE * 1.15, inks.of(series)) }
             if (levels.isNotEmpty()) levels(this, inks, levels, words, width, below + legend.height)
             frame.notes(this, inks, foot)
