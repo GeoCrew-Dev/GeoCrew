@@ -28,11 +28,13 @@ import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -40,6 +42,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.Fitting
+import org.geocrew.core.project.Functions
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.CalculateActions
@@ -87,21 +90,27 @@ internal class CalculateForm(private val layer: String, val filtered: Boolean, v
     }
 }
 
-/** What a calculation comes to: of [asked] features [set] get a value, the others do not, by reason ([left]); and the first few. */
+/** What a calculation comes to: of [asked] features [set] get a new value, the others do not, by reason ([left]); and the first few. */
 internal data class CalculateLook(val asked: Int, val set: Int, val left: Map<String, Int>, val first: List<Row>) {
     data class Row(val name: String?, val fid: Long, val old: String, val value: String, val why: String?)
 
     /** How many of the features without a value would lose the one they have, were they emptied: not a teammate's. */
-    val clearable: Int get() = left.filterKeys { it != Fitting.NOT_YOURS }.values.sum()
+    val clearable: Int get() = left.filterKeys { it !in KEPT }.values.sum()
 
     companion object {
+        /** Why a feature keeps what it has whatever is asked of those without a value. */
+        val KEPT = setOf(Fitting.SAME, Fitting.NOT_YOURS)
+
+        // A number as people write it, not as JSON does: 36500123.456.
+        private fun shown(value: JsonElement?) = (value as? JsonPrimitive)?.takeUnless { it.isString || it.longOrNull != null }?.doubleOrNull?.let(Functions::written) ?: fieldText(value)
+
         fun of(output: JsonObject): CalculateLook {
             fun int(key: String) = (output[key] as? JsonPrimitive)?.intOrNull ?: 0
             return CalculateLook(
                 int("asked"), int("set"), (output["left"] as? JsonObject).orEmpty().mapValues { (_, n) -> (n as? JsonPrimitive)?.intOrNull ?: 0 },
                 (output["first"] as? JsonArray).orEmpty().mapNotNull { r ->
                     val o = r as? JsonObject ?: return@mapNotNull null
-                    Row((o["name"] as? JsonPrimitive)?.contentOrNull, (o["fid"] as? JsonPrimitive)?.longOrNull ?: 0, fieldText(o["old"]), fieldText(o["value"]), (o["why"] as? JsonPrimitive)?.contentOrNull)
+                    Row((o["name"] as? JsonPrimitive)?.contentOrNull, (o["fid"] as? JsonPrimitive)?.longOrNull ?: 0, shown(o["old"]), shown(o["value"]), (o["why"] as? JsonPrimitive)?.contentOrNull)
                 },
             )
         }
@@ -110,6 +119,7 @@ internal data class CalculateLook(val asked: Int, val set: Int, val left: Map<St
 
 /** Why a feature gets no value, by its code. */
 internal val CALCULATE_WHY: Map<String, Int> = mapOf(
+    Fitting.SAME to R.string.calculate_same,
     Fitting.NOT_YOURS to R.string.calculate_not_yours,
     Fitting.EMPTY to R.string.calculate_empty,
     Fitting.NOT_NUMBER to R.string.calculate_not_number,
@@ -343,7 +353,9 @@ private fun Look(look: CalculateLook, type: String) {
         for (row in look.first) {
             Column(Modifier.fillMaxWidth()) {
                 Text(row.name ?: "fid ${row.fid}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (row.why == null) {
+                if (row.why == Fitting.SAME) {
+                    Text(stringResource(R.string.calculate_refused, shown(row.value), stringResource(R.string.calculate_same)))
+                } else if (row.why == null) {
                     Text(stringResource(R.string.calculate_change, shown(row.old), shown(row.value)))
                 } else {
                     val reason = stringResource(CALCULATE_WHY[row.why] ?: R.string.calculate_empty)
@@ -361,6 +373,6 @@ private fun Look(look: CalculateLook, type: String) {
 private fun LeftOut(look: CalculateLook, cleared: Boolean) {
     for ((why, count) in look.left) {
         val reason = stringResource(CALCULATE_WHY[why] ?: R.string.calculate_empty)
-        Text(pluralStringResource(if (cleared && why != Fitting.NOT_YOURS) R.plurals.calculate_cleared else R.plurals.calculate_left, count, count, reason), style = MaterialTheme.typography.bodyMedium)
+        Text(pluralStringResource(if (cleared && why !in CalculateLook.KEPT) R.plurals.calculate_cleared else R.plurals.calculate_left, count, count, reason), style = MaterialTheme.typography.bodyMedium)
     }
 }

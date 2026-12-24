@@ -99,8 +99,8 @@
     <string name="calculate_change">%1$s → %2$s</string>
     <string name="calculate_refused">%1$s: %2$s</string>
     <plurals name="calculate_sum">
-        <item quantity="one">%1$d in all, a result for %2$d</item>
-        <item quantity="other">%1$d in all, a result for %2$d</item>
+        <item quantity="one">%1$d in all, a new value for %2$d</item>
+        <item quantity="other">%1$d in all, a new value for %2$d</item>
     </plurals>
     <plurals name="calculate_left">
         <item quantity="one">%1$d not changed: %2$s</item>
@@ -117,6 +117,7 @@
     </plurals>
     <string name="calculate_unsaved">Not saved yet: go back to the map and tap Save to write it to the file. If it came out wrong, Undo takes all of it back in one step.</string>
     <string name="calculate_bad">The expression can\'t be used: check the field names, put text in single quotes, and join two texts with ||</string>
+    <string name="calculate_same">it has that value already</string>
     <string name="calculate_not_yours">a teammate\'s, and the team lets you change only your own</string>
     <string name="calculate_empty">it comes to nothing, most likely as a field it uses is empty</string>
     <string name="calculate_not_number">it comes to text, and this field takes only numbers</string>
@@ -133,6 +134,7 @@
     <string name="line_dash_dot">Dash-dot</string>
     <string name="style_stroke">Outline colour</string>
     <string name="color_usual">Usual</string>
+    <string name="color_as_layer">As the layer</string>
     <string name="color_none">None</string>
     <string name="color_own">Pick one</string>
     <string name="look_of">Size and look of “%1$s”</string>

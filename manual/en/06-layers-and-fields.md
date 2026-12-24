@@ -299,9 +299,10 @@ Values that can be worked out need no typing one by one: the area of each area, 
    - `round(area() / 1000000, 3)`: the area in square kilometres, to three decimals;
    - `"Pebbles" * 100.0 / "Total"`: a percentage. Write `100.0`, not `100`: dividing two whole numbers loses the decimals;
    - `'D' || "Name"`: the name with a D before it.
-5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many have a result, and how many have none and why.
+5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many will change, and how many will not and why (they have that value already, or there is no result).
 6. If it looks right, tap **Change these N**. To change the expression, tap **Back to the form**, then look again.
 
+- A feature that already has the value it comes to is not written again and is no edit, so it can't replace a change a teammate has yet to upload.
 - Features with no result keep the value they have, unless you turn on **Empty those with no result**.
 - The result is not saved yet, as with values typed in a form: go back to the map and tap **Save**. **Undo** takes all of it back in one step.
 - Nothing is bent to fit: decimals don't go into a whole-number field (put `round( )` around them), nor values outside the field's range or not in its drop-down list. You are told how many.

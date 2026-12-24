@@ -241,14 +241,14 @@ fun StyleDialog(
         values = f to found
         classes = classesFor(found.commonest, classes)
     }
-    // The symbol as the map will draw it: in the first class's or range's colour when there are some.
+    // The symbol as the map will draw it: that of the first class, range or rule when there are some.
     val whole = LayerStyle(color, size, width, fill, shape = shape, line = line, stroke = stroke)
     val shown = when (mode) {
-        StyleMode.CATEGORIZED -> classes.firstOrNull()?.color
-        StyleMode.GRADUATED -> ranges.firstOrNull()?.color
-        StyleMode.RULES -> rules.firstOrNull()?.color
+        StyleMode.CATEGORIZED -> classes.firstOrNull()?.let { whole.drawnAs(it.color, it.scale, it.look) }
+        StyleMode.GRADUATED -> ranges.firstOrNull()?.let { whole.drawnAs(it.color, null, it.look) }
+        StyleMode.RULES -> rules.firstOrNull()?.let { whole.drawnAs(it.color, it.scale, it.look) }
         StyleMode.SINGLE -> null
-    } ?: color
+    } ?: whole.drawnAs(color, null, Look.PLAIN)
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Palette, null) },
@@ -287,7 +287,7 @@ fun StyleDialog(
                         label = { Text(stringResource(R.string.style_rules)) },
                     )
                 }
-                Preview(whole.drawnAs(shown, null, Look.PLAIN), fill, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
+                Preview(shown, fill, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
             }
         },
         confirmButton = {
@@ -459,7 +459,7 @@ fun StyleDialog(
             }
             if (point) {
                 Text(stringResource(R.string.style_shape), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-                ShapeChips(shape, shown) { shape = it }
+                ShapeChips(shape, shown.color) { shape = it }
                 StyleSlider(stringResource(R.string.style_size), size, 2f..16f) { size = it }
             }
             if (attitudes) {
@@ -580,7 +580,7 @@ fun StyleDialog(
             }
         }
         LookDialog(
-            title, whole.drawnAs(color, own.first, own.second), own.second, point = point, line = !point, area = area,
+            title, whole.drawnAs(color, own.first, Look.PLAIN), own.second, point = point, line = !point, area = area,
             onDismiss = { looking = null },
             onPlain = { set(Look.PLAIN, plain = true) }.takeIf { own.second != Look.PLAIN || own.first != null },
         ) { set(it) }

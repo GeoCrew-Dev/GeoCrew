@@ -4,12 +4,14 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 
 /**
  * What an expression comes to for a feature, as a field takes it: its [value],
- * or [why] it takes none, one of the codes here. Nothing is bent to fit: 2.5
+ * or [why] it is not written, one of the codes here. Nothing is bent to fit: 2.5
  * is no whole number, and 95 no dip of 0 to 90, for the user to put right in
  * the expression.
  */
@@ -39,11 +41,14 @@ data class Fitting(val value: JsonPrimitive?, val why: String? = null) {
         /** Another member's feature, which the team lets this one not edit. */
         const val NOT_YOURS = "not_yours"
 
-        val REASONS = listOf(NOT_YOURS, EMPTY, NOT_NUMBER, NOT_WHOLE, OUT_OF_RANGE, NOT_OPTION, NOT_DATE, NOT_YES_NO)
+        /** The field has that value already: writing it again would make an edit, and a newer one than a teammate's, of nothing. */
+        const val SAME = "same"
+
+        val REASONS = listOf(SAME, NOT_YOURS, EMPTY, NOT_NUMBER, NOT_WHOLE, OUT_OF_RANGE, NOT_OPTION, NOT_DATE, NOT_YES_NO)
 
         /** [value] (null, a Long, a Double or a String) for [field]. */
         fun of(field: Field, value: Any?): Fitting {
-            if (value == null || value is String && value.isBlank() && field.type != FieldType.STRING) return Fitting(null, EMPTY)
+            if (value == null || value is String && value.isBlank()) return Fitting(null, EMPTY)
             val fitted: JsonPrimitive = when (field.type) {
                 FieldType.STRING -> JsonPrimitive(text(value))
                 FieldType.REAL -> JsonPrimitive(Functions.number(value) ?: return Fitting(null, NOT_NUMBER))
@@ -71,8 +76,17 @@ data class Fitting(val value: JsonPrimitive?, val why: String? = null) {
             return Fitting(fitted)
         }
 
-        // A number as people write it: 30, not 30.0.
-        private fun text(v: Any): String = if (v is Double && v % 1.0 == 0.0 && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+        /** [fitted], left out as [SAME] when it is what the field has: [now], null for none. */
+        fun unless(now: JsonPrimitive?, fitted: Fitting): Fitting {
+            val value = fitted.value ?: return fitted
+            if (now == null || now is JsonNull) return fitted
+            // 5 and 5.0 are one number; whole ones are compared as such, being exact beyond what a double holds.
+            val (a, b) = value.longOrNull to now.longOrNull
+            val same = value == now || !value.isString && !now.isString && if (a != null && b != null) a == b else value.doubleOrNull != null && value.doubleOrNull == now.doubleOrNull
+            return if (same) Fitting(value, SAME) else fitted
+        }
+
+        private fun text(v: Any): String = if (v is Double) Functions.written(v) else v.toString()
 
         // The day [v] is, as 2026-12-24; of a date and time, its first ten characters.
         private fun day(v: Any): String? {

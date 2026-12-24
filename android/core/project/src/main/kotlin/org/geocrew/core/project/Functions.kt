@@ -1,5 +1,6 @@
 package org.geocrew.core.project
 
+import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -227,8 +228,14 @@ object Functions {
 
     private fun text(v: Any?): String? = when (v) {
         null -> null
-        is Double -> if (v % 1.0 == 0.0 && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+        is Double -> written(v)
         else -> v.toString()
+    }
+
+    /** A number as people write it: 30 rather than 30.0, and 36500123.456 rather than 3.6500123456E7, unless it is too long to read so. */
+    fun written(v: Double): String {
+        if (!v.isFinite() || v != 0.0 && kotlin.math.abs(v) !in 1e-12..1e18) return v.toString()
+        return BigDecimal.valueOf(v).stripTrailingZeros().toPlainString()
     }
 
     private val patterns = object : LinkedHashMap<String, Regex>() {

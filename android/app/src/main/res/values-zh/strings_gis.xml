@@ -96,7 +96,7 @@
     <string name="calculate_change">%1$s → %2$s</string>
     <string name="calculate_refused">%1$s：%2$s</string>
     <plurals name="calculate_sum">
-        <item quantity="other">一共 %1$d 个，能算出 %2$d 个</item>
+        <item quantity="other">一共 %1$d 个，会改 %2$d 个</item>
     </plurals>
     <plurals name="calculate_left">
         <item quantity="other">%1$d 个不改：%2$s</item>
@@ -110,6 +110,7 @@
     </plurals>
     <string name="calculate_unsaved">还没保存：回到地图点「保存」才写进文件。算错了点「撤销」，一步全退回去。</string>
     <string name="calculate_bad">算式写得不对：看看字段名有没有写错，文字要用单引号括起来，两段文字用 || 连起来</string>
+    <string name="calculate_same">本来就是这个值</string>
     <string name="calculate_not_yours">是队友的，团队只让你改自己的</string>
     <string name="calculate_empty">算出来是空的，多半是用到的字段没填</string>
     <string name="calculate_not_number">算出来是文字，这个字段只收数字</string>
@@ -126,6 +127,7 @@
     <string name="line_dash_dot">点划线</string>
     <string name="style_stroke">轮廓颜色</string>
     <string name="color_usual">默认</string>
+    <string name="color_as_layer">和图层一样</string>
     <string name="color_none">不要</string>
     <string name="color_own">自己选</string>
     <string name="look_of">“%1$s”的大小和样子</string>
