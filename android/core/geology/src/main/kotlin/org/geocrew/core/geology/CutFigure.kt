@@ -79,7 +79,7 @@ object CutFigure {
                 val (v, w) = (start ?: Xy(0.0, 1.0)) to (end ?: Xy(0.0, 1.0))
                 val far = run.zipWithNext().runningFold(0.0) { sum, (p, q) -> sum + hypot(q.second.x - p.second.x, q.second.y - p.second.y) }
                 strips += Strip(u, run.map { it.second }, run.mapIndexed { k, (_, p) -> (far[k] / max(far.last(), 1e-9)).let { t -> Xy(p.x + (v.x + (w.x - v.x) * t) * deep, p.y + (v.y + (w.y - v.y) * t) * deep) } })
-                if (start != null && a.first > 0) contacts += listOf(a.second, Xy(a.second.x + v.x * deep, a.second.y + v.y * deep))
+                if (start != null && a.first > 0 && a.first == u.from) contacts += listOf(a.second, Xy(a.second.x + v.x * deep, a.second.y + v.y * deep))
             }
         }
         val faults = section.boundaries.mapNotNull { b -> ground(b.at)?.let { p -> Triple(b, p, b.plane?.let { way(it, b.at) }?.let { v -> Xy(p.x + v.x * size.strip * 1.3, p.y + v.y * size.strip * 1.3) }) } }

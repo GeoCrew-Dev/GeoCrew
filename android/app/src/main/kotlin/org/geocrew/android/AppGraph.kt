@@ -33,6 +33,7 @@ import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.CutActions
 import org.geocrew.storage.FigureActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
@@ -230,6 +231,7 @@ class AppGraph(private val app: Application) {
         SampleActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
         ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        CutActions(ws).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
