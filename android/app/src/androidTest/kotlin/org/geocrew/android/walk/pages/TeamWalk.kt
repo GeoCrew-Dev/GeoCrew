@@ -23,7 +23,8 @@ class TeamWalk : Walk() {
         tap(R.string.team_type)
         shot("types")
         tap(R.string.team_type_shared, nth = 0)
-        tap(R.string.team_share_action)
+        // In Chinese the type's row says the same word as the button under it.
+        tap(R.string.team_share_action, nth = if (look.chinese) 1 else 0)
         see(R.string.team_invite, seconds = 60)
         shot("invite-code")
         tap(R.string.ok)

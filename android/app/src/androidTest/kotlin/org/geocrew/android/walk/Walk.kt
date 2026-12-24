@@ -43,7 +43,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.android.AppGraph
 import org.geocrew.android.GeoCrewApplication
+import org.geocrew.android.LayerKind
 import org.geocrew.android.MainActivity
+import org.geocrew.android.MapTool
 import org.geocrew.android.R
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
@@ -360,7 +362,13 @@ abstract class Walk {
         }
         val node = found!!
         runCatching { node.performScrollTo() }
-        settle()
+        // A tap while the page still scrolls only stops it, as on a phone.
+        var at = node.fetchSemanticsNode().positionOnScreen
+        until("the page to stand still") {
+            compose.mainClock.advanceTimeBy(100)
+            val now = node.fetchSemanticsNode().positionOnScreen
+            (now == at).also { at = now }
+        }
         // A sheet that does not scroll loses what does not fit, on a phone held sideways or with big letters.
         until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) { !node.fetchSemanticsNode().boundsInWindow.isEmpty }
         // A dialog moves up as the keyboard comes: a moment for that.
@@ -471,6 +479,8 @@ abstract class Walk {
             }
             graph.root.listFiles().orEmpty().forEach { it.deleteRecursively() }
             File(Phone.context.filesDir, "thumbnails").deleteRecursively()
+            graph.settings.changeAddKind(LayerKind.POINT)
+            graph.settings.changeToolbar(MapTool.DEFAULT)
             graph.cameras.clear()
             graph.views.clear()
         }
