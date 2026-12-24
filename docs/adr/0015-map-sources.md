@@ -64,4 +64,4 @@
 - **读法**：MBTiles、GeoPackage 用系统的 SQLite 只读打开，PMTiles 自己解析（`core/project` 的 `maps/PmTiles`，和 Protomaps 的 Python 包、GDAL 写的文件对过），瓦片都经现有的 OkHttp 拦截器交给 MapLibre；GeoTIFF 走栅格图层那一套（GDAL 现场出瓦片）。没用 MapLibre 自带的 `pmtiles://`：坏文件的原因说不清，电脑上也测不了。
 - **系统的 SQLite 碰到坏的数据库会把文件删掉**（`DefaultDatabaseErrorHandler`），打开用户的文件时一律换掉这个处理。
 - GeoPackage 的瓦片不是 Web 墨卡托时，照在线的那一套换网格。
-- **矢量瓦片的默认样式**（`maps/VectorStyle`）：按图层名认出 OpenMapTiles、Protomaps、Shortbread 的水、路、房屋、地类、境界，别的图层各给一种颜色，所以自己做的矢量瓦片也看得见。地名、路名还画不出字（MapLibre 要字体文件），先画一个点。
+- **矢量瓦片的默认样式**（`maps/VectorStyle`）：按图层名认出 OpenMapTiles、Protomaps、Shortbread 的水、路、房屋、地类、境界，别的图层各给一种颜色，所以自己做的矢量瓦片也看得见。地名、路名的字也在手机上现做：MapLibre 画字要按编号成套取字形（SDF），`maps/Glyphs` 用手机自带的字体画出来、算好、按它要的格式给它，中文也有，不用带字体文件，也不联网。

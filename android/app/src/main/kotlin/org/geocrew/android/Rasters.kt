@@ -310,6 +310,7 @@ object RasterTiles : Interceptor {
             // raster/<id>/<version>/<z>/<x>/<y>.png, or map/ for one made from an online service's
             val parts = request.url.pathSegments
             if (parts.firstOrNull() == MadeTiles.PATH) return MadeTiles.answer(request, parts)
+            if (parts.firstOrNull() == Fonts.PATH) return Fonts.answer(parts)?.let { answer(200, it) } ?: answer(404)
             if (parts.firstOrNull() == BaseFiles.PATH) return BaseFiles.tile(parts).let { if (it == null) answer(204) else answer(200, it) }
             val file = drawn[parts.getOrNull(1)] ?: return answer(404)
             val z = parts.getOrNull(3)?.toIntOrNull() ?: return answer(404)

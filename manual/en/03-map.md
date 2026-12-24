@@ -63,7 +63,7 @@ A basemap with no signal: put a map file in the phone's GeoCrew folder and use i
 
 - The file is used where it is: not copied, and never changed. Don't move or rename it afterwards; the map tells you when it can't be found.
 - A big GeoTIFF is slow zoomed out. Make its pyramids on a computer first, or turn it into MBTiles.
-- Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries. The names of places and roads can't be written yet; a dot stands for each.
+- Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries, with the names of places and roads. English names come first where the file has them, then the local ones.
 - To take one off, tap the bin beside it. That only takes it off the list; the file stays.
 
 ### MapTiler basemaps

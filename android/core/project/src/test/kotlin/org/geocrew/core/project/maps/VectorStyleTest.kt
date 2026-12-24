@@ -15,14 +15,15 @@ class VectorStyleTest {
     fun everyLayerOfTheUsualSchemasIsDrawnAsWhatItIs() {
         for (names in listOf(openMapTiles, protomaps, shortbread)) {
             val rules = VectorStyle.rules(names)
-            assertEquals(names.toSet(), rules.map { it.from }.toSet(), "none is left out")
+            assertEquals(names.toSet() - setOf("housenumber", "addresses"), rules.map { it.from }.toSet(), "none is left out")
             fun first(name: String) = rules.indexOfFirst { it.from == name }
             fun last(name: String) = rules.indexOfLast { it.from == name }
             val water = names.first { "water" in it }
             val road = names.first { it == "transportation" || it == "roads" || it == "streets" }
             assertTrue(last(water) < first(road), "a bridge is over the water")
             assertTrue(names.filter { it.startsWith("land") || it == "earth" }.all { last(it) < first(water) }, "water is over the land")
-            assertTrue(rules.filter { "name" in it.from || "label" in it.from || "place" in it.from }.all { it.shape == Shape.POINT }, "the name of a lake is no water")
+            assertTrue(rules.filter { "name" in it.from || "label" in it.from || "place" in it.from }.all { it.shape == Shape.NAME }, "the name of a lake is no water")
+            assertTrue(rules.indexOfFirst { it.shape == Shape.NAME } > rules.indexOfLast { it.shape != Shape.NAME }, "names over all else")
         }
     }
 
@@ -30,7 +31,7 @@ class VectorStyleTest {
     fun theUsersOwnLayersShowEachInAColourOfItsOwn() {
         val rules = VectorStyle.rules(listOf("地层界线", "产状", "faults"))
         assertEquals(3, rules.map { it.color }.toSet().size)
-        for (name in listOf("地层界线", "产状", "faults")) assertEquals(Shape.entries.toSet(), rules.filter { it.from == name }.map { it.shape }.toSet())
+        for (name in listOf("地层界线", "产状", "faults")) assertEquals(Shape.entries.toSet() - Shape.NAME, rules.filter { it.from == name }.map { it.shape }.toSet())
         assertEquals(emptyList(), VectorStyle.rules(emptyList()))
         assertTrue(rules.all { r -> r.width.zipWithNext().all { (a, b) -> a.first < b.first } }, "zooms rise, as MapLibre wants them")
     }

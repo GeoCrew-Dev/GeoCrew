@@ -58,10 +58,10 @@ object MapStyles {
         }
         val layers = Tianditu.entries.map { t -> """{"id":"base-${t.base}","type":"raster","source":"base-${t.base}","layout":{"visibility":"none"}}""" } +
             Tianditu.entries.map { t -> """{"id":"labels-${t.base}","type":"raster","source":"labels-${t.base}","layout":{"visibility":"none"}}""" }
-        return """{"version":8,"sources":{${sources.joinToString(",")}},""" +
+        return """{"version":8,"glyphs":"${Fonts.URL}","sources":{${sources.joinToString(",")}},""" +
             """"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}},${layers.joinToString(",")}]}"""
     }
 
     /** No basemap: until a key is entered. */
-    const val BLANK = """{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}}]}"""
+    const val BLANK = """{"version":8,"glyphs":"${Fonts.URL}","sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}}]}"""
 }

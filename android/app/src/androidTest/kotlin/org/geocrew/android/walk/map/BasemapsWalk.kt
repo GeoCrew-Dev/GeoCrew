@@ -45,14 +45,20 @@ class BasemapsWalk : Walk() {
         for (z in 0..3) for (x in 0 until (1 shl z)) for (y in 0 until (1 shl z)) db.execSQL("INSERT INTO tiles VALUES (?, ?, ?, ?)", arrayOf<Any>(z, x, y, tile))
     }
 
-    // A vector tile whose layer "water" is one area over all of it, written by hand: field numbers and lengths as its format has them.
-    private fun water(): ByteArray {
+    // A vector tile whose layer "water" is one area over all of it, and "place" a name in its middle, written by hand: field
+    // numbers and lengths as its format has them.
+    private fun shapes(): ByteArray {
         fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
         // Move to (0, 0), three lines of 4096 (written 8192, as pairs of positive and negative are), close.
         val geometry = bytes(9, 0, 0, 26, 0x80, 0x40, 0, 0, 0x80, 0x40, 0xff, 0x3f, 0, 15)
         val feature = bytes(0x18, 3, 0x22, geometry.size) + geometry
         val layer = bytes(0x78, 2, 0x0a, 5) + "water".toByteArray() + bytes(0x12, feature.size) + feature + bytes(0x28, 0x80, 0x20)
-        return bytes(0x1a, layer.size) + layer
+        // A point at (2048, 2048), written 4096 each; its name, the first of the layer's keys and values.
+        val point = bytes(0x12, 2, 0, 0, 0x18, 1, 0x22, 5, 9, 0x80, 0x20, 0x80, 0x20)
+        val name = "昆仑山 Kunlun".toByteArray()
+        val places = bytes(0x78, 2, 0x0a, 5) + "place".toByteArray() + bytes(0x12, point.size) + point + bytes(0x1a, 4) + "name".toByteArray() +
+            bytes(0x22, name.size + 2, 0x0a, name.size) + name + bytes(0x28, 0x80, 0x20)
+        return bytes(0x1a, layer.size) + layer + bytes(0x1a, places.size) + places
     }
 
     // Tiles in longitude and latitude (CGCS2000), four of them each 10 degrees a side from 95 E, 45 N: only the north-west one is orange.
@@ -93,7 +99,7 @@ class BasemapsWalk : Walk() {
         tap(R.string.cancel)
 
         mbtiles("maps/green.mbtiles", "png", picture(GREEN))
-        mbtiles("maps/shapes.mbtiles", "pbf", water(), """{"vector_layers":[{"id":"water"}]}""")
+        mbtiles("maps/shapes.mbtiles", "pbf", shapes(), """{"vector_layers":[{"id":"water"},{"id":"place"}]}""")
         degrees("maps/degrees.gpkg")
         File(projects, "maps/broken.pmtiles").writeText("PMTiles, or so it says")
         tap(R.string.map_file_add)
@@ -118,6 +124,8 @@ class BasemapsWalk : Walk() {
         tap("shapes")
         tap(R.string.save)
         seeOnMap("#a9cde8", 105.0, 35.0)
+        // The name in the middle of the tile 3/6/3, in letters made on the phone.
+        seeOnMap("#3d3a36", 112.5, 21.94)
         shot("shapes")
 
         toBasemaps()

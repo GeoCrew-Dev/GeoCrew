@@ -19,6 +19,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.style.sources.VectorSource
@@ -35,6 +36,8 @@ internal data class ShownBase(
     val fromSouth: Boolean,
     /** How its shapes are drawn, for vector tiles; null for pictures. */
     val rules: List<VectorStyle.Rule>?,
+    /** The fields names are written from. */
+    val names: List<String> = emptyList(),
 )
 
 /** [map] ready to be shown, with [keys]; its file, if it is in one, found from the GeoCrew folder [root] and opened. Blocking; an [IOException] when the file cannot be read. */
@@ -61,6 +64,7 @@ internal fun baseOf(context: Context, root: File, map: MapSource, keys: List<Str
     return ShownBase(
         "$OWN_MAP-${map.id}-${fileVersion(file)}", listOf(BaseFiles.url(map.id, file)), about.minZoom.toFloat(), about.maxZoom.toFloat(), about.tileSize, about.bounds, false,
         if (about.vector) VectorStyle.rules(about.layers) else null,
+        VectorStyle.nameFields(AppLanguage.speaking(context) == "zh"),
     )
 }
 
@@ -125,7 +129,7 @@ internal fun showBase(style: Style, base: ShownBase?, visible: Boolean, opacity:
     var below = "bg"
     for ((i, rule) in base.rules.withIndex()) {
         val id = "${base.id}/$i"
-        val layer = style.getLayer(id) ?: vectorLayer(id, base.id, rule).also { style.addLayerAbove(it, below) }
+        val layer = style.getLayer(id) ?: vectorLayer(id, base.id, rule, base.names).also { style.addLayerAbove(it, below) }
         below = id
         layer.setProperties(
             shown,
@@ -133,13 +137,14 @@ internal fun showBase(style: Style, base: ShownBase?, visible: Boolean, opacity:
                 VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
                 VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
                 VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
+                VectorStyle.Shape.NAME -> PropertyFactory.textOpacity(rule.opacity * opacity)
             },
         )
     }
 }
 
 // The layer that draws [rule] from the vector tiles of [source].
-private fun vectorLayer(id: String, source: String, rule: VectorStyle.Rule): Layer {
+private fun vectorLayer(id: String, source: String, rule: VectorStyle.Rule, names: List<String>): Layer {
     fun sized() = Expression.interpolate(Expression.linear(), Expression.zoom(), *rule.width.map { (zoom, w) -> Expression.stop(zoom, w) }.toTypedArray())
     val kind = Expression.geometryType()
     fun shaped(vararg names: String) = Expression.any(*names.map { Expression.eq(kind, Expression.literal(it)) }.toTypedArray())
@@ -162,6 +167,16 @@ private fun vectorLayer(id: String, source: String, rule: VectorStyle.Rule): Lay
             sourceLayer = rule.from
             setFilter(filter(shaped("Point", "MultiPoint")))
             setProperties(PropertyFactory.circleColor(rule.color), PropertyFactory.circleRadius(sized()))
+        }
+        VectorStyle.Shape.NAME -> SymbolLayer(id, source).apply {
+            sourceLayer = rule.from
+            setProperties(
+                PropertyFactory.textField(Expression.toString(Expression.coalesce(*names.map { Expression.get(it) }.toTypedArray(), Expression.literal("")))),
+                PropertyFactory.textFont(arrayOf(Fonts.NAME)), PropertyFactory.textSize(sized()), PropertyFactory.textColor(rule.color),
+                PropertyFactory.textHaloColor("#ffffff"), PropertyFactory.textHaloWidth(1.4f), PropertyFactory.textMaxWidth(8f),
+                // The names of roads and rivers are drawn along them; the schemas keep those in layers of their own.
+                PropertyFactory.symbolPlacement(if (rule.along) Property.SYMBOL_PLACEMENT_LINE else Property.SYMBOL_PLACEMENT_POINT),
+            )
         }
     }
     if (rule.minZoom > 0) layer.minZoom = rule.minZoom.toFloat()

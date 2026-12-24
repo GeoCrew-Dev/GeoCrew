@@ -7,13 +7,23 @@ package org.geocrew.core.project.maps
  * so that a file of the user's own data shows too.
  */
 object VectorStyle {
-    enum class Shape { AREA, LINE, POINT }
+    enum class Shape {
+        AREA, LINE, POINT,
+
+        /** The name of what is there, written at a point, or along a line. */
+        NAME,
+    }
 
     /**
      * One layer to draw, the first at the bottom: the features of [shape] in the tiles' layer [from]; with [kinds], only those
-     * one of whose [KIND_FIELDS] is one of them. [width] is by zoom, pairs of zoom and pixels: a line's width, or a point's radius.
+     * one of whose [KIND_FIELDS] is one of them. [width] is by zoom, pairs of zoom and pixels: a line's width, a point's radius, or how big a name is written.
      */
-    data class Rule(val from: String, val shape: Shape, val color: String, val opacity: Float = 1f, val width: List<Pair<Int, Float>> = emptyList(), val kinds: List<String> = emptyList(), val minZoom: Int = 0)
+    data class Rule(
+        val from: String, val shape: Shape, val color: String, val opacity: Float = 1f, val width: List<Pair<Int, Float>> = emptyList(), val kinds: List<String> = emptyList(),
+        val minZoom: Int = 0,
+        /** For a name: whether it is written along a line. */
+        val along: Boolean = false,
+    )
 
     /** The fields the schemas say a road's kind in. */
     val KIND_FIELDS = listOf("class", "kind", "highway")
@@ -39,6 +49,10 @@ object VectorStyle {
 
     private fun part(name: String): Part = name.lowercase().let { n -> WORDS.firstOrNull { (_, words) -> words.any { it in n } }?.first ?: Part.OTHER }
 
+    /** The fields a name is looked for in, the first there is one in taken: in Chinese, or else in English. */
+    fun nameFields(chinese: Boolean): List<String> =
+        if (chinese) listOf("name:zh-Hans", "name:zh", "name_zh", "name", "name:latin", "name_en") else listOf("name:en", "name_en", "name:latin", "name")
+
     /** What to draw of tiles whose layers are [names], bottom first. */
     fun rules(names: List<String>): List<Rule> {
         val parts = names.groupBy(::part)
@@ -60,8 +74,11 @@ object VectorStyle {
                     val color = OTHERS[next++ % OTHERS.size]
                     listOf(Rule(it, Shape.AREA, color, 0.2f), Rule(it, Shape.LINE, color, width = listOf(6 to 1f, 14 to 2f)), Rule(it, Shape.POINT, color, width = listOf(6 to 2f, 14 to 4f)))
                 }
-                // A dot where a name stands, closer in, until names themselves are drawn.
-                Part.NAMES -> of.map { Rule(it, Shape.POINT, "#5b5349", 0.8f, listOf(6 to 1.5f, 14 to 3f), minZoom = 6) }
+                // Over all else. Those of single houses and shops only close in, where there is room for them.
+                Part.NAMES -> of.filterNot { "number" in it || "address" in it }.map {
+                    val small = listOf("poi", "road", "street", "transport").any { w -> w in it.lowercase() }
+                    Rule(it, Shape.NAME, if ("water" in it.lowercase()) "#3f6f94" else "#3d3a36", width = if (small) listOf(12 to 11f, 17 to 13f) else listOf(4 to 11f, 10 to 14f, 14 to 16f), minZoom = if ("poi" in it.lowercase()) 14 else if (small) 11 else 0, along = small && "poi" !in it.lowercase())
+                }
             }
         }
     }
