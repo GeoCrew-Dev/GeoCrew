@@ -36,7 +36,10 @@ data class Fitting(val value: JsonPrimitive?, val why: String? = null) {
         /** Neither yes nor no. */
         const val NOT_YES_NO = "not_yes_no"
 
-        val REASONS = listOf(EMPTY, NOT_NUMBER, NOT_WHOLE, OUT_OF_RANGE, NOT_OPTION, NOT_DATE, NOT_YES_NO)
+        /** Another member's feature, which the team lets this one not edit. */
+        const val NOT_YOURS = "not_yours"
+
+        val REASONS = listOf(NOT_YOURS, EMPTY, NOT_NUMBER, NOT_WHOLE, OUT_OF_RANGE, NOT_OPTION, NOT_DATE, NOT_YES_NO)
 
         /** [value] (null, a Long, a Double or a String) for [field]. */
         fun of(field: Field, value: Any?): Fitting {

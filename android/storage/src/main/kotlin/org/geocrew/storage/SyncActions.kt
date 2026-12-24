@@ -84,6 +84,11 @@ class SyncActions(
             val access = accounts.teamOf(project.id)?.access
             access != null && !access.leader && layer in access.layers && access.level(permission, layer) == Level.NONE
         }
+        workspace.notMine = { project, layer ->
+            val access = accounts.teamOf(project.id)?.access
+            val me = accounts.of(project.id)?.member
+            if (access == null || access.leader || me == null || layer !in access.layers || access.level(Rules.EDIT_ROWS, layer) != Level.OWN) emptySet() else project.teammates(layer, me)
+        }
     }
 
     val actions: List<Action> = listOf(

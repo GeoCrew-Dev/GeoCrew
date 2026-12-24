@@ -49,7 +49,7 @@ class CalculateActionsTest : AnalysisBench("calculate") {
         assertEquals(listOf("7", "2", """{"empty":1,"not_whole":4}"""), listOf(json(look, "asked"), json(look, "set"), json(look, "left")))
         val first = look.getValue("first").jsonArray.map { it.jsonObject }
         assertEquals(5, first.size)
-        assertEquals("""{"fid":1,"value":0.5,"why":"not_whole","old":null}""", first[0].toString())
+        assertEquals("""{"fid":1,"name":"S0","value":0.5,"why":"not_whole","old":null}""", first[0].toString())
         assertEquals("1", first[1].getValue("value").jsonPrimitive.content)
         // A laboratory's text: a text that is no number is not taken for 0.
         val text = done(run(CalculateActions.PREVIEW, """{"layer": "样", "field": "深度", "expression": "含量"}"""))

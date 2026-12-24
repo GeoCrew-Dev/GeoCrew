@@ -66,4 +66,52 @@
     <string name="function_year">日期是哪一年</string>
     <string name="function_month">日期是几月</string>
     <string name="function_day">日期是几号</string>
+    <!-- 字段计算器。 -->
+    <string name="calculate">计算字段</string>
+    <string name="calculate_title">计算「%1$s」的字段</string>
+    <string name="calculate_field">结果写进哪个字段</string>
+    <string name="calculate_no_field">这个图层还没有能写的字段，先新建一个</string>
+    <string name="calculate_new_field">新建字段</string>
+    <string name="calculate_of">算哪些要素</string>
+    <string name="calculate_all">全部</string>
+    <string name="calculate_filtered">筛选后的</string>
+    <plurals name="calculate_picked">
+        <item quantity="other">选中的 %1$d 个</item>
+    </plurals>
+    <string name="calculate_expression">算式</string>
+    <string name="calculate_look">先看结果</string>
+    <plurals name="calculate_set">
+        <item quantity="other">改这 %1$d 个</item>
+    </plurals>
+    <string name="calculate_first">前 %1$d 个</string>
+    <plurals name="calculate_looked">
+        <item quantity="other">一共 %1$d 个</item>
+    </plurals>
+    <string name="calculate_blank">（空）</string>
+    <string name="calculate_change">%1$s → %2$s</string>
+    <string name="calculate_refused">%1$s：%2$s</string>
+    <plurals name="calculate_sum">
+        <item quantity="other">一共 %1$d 个，能算出 %2$d 个</item>
+    </plurals>
+    <plurals name="calculate_left">
+        <item quantity="other">%1$d 个不改：%2$s</item>
+    </plurals>
+    <plurals name="calculate_cleared">
+        <item quantity="other">%1$d 个清空了：%2$s</item>
+    </plurals>
+    <string name="calculate_clear">算不出来的，把原来的值清空</string>
+    <plurals name="calculate_done">
+        <item quantity="other">改好了 %1$d 个</item>
+    </plurals>
+    <string name="calculate_unsaved">还没保存：回到地图点「保存」才写进文件。算错了点「撤销」，一步全退回去。</string>
+    <string name="calculate_bad">算式写得不对：看看字段名有没有写错，文字要用单引号括起来，两段文字用 || 连起来</string>
+    <string name="calculate_not_yours">是队友的，团队只让你改自己的</string>
+    <string name="calculate_empty">算出来是空的，多半是用到的字段没填</string>
+    <string name="calculate_not_number">算出来是文字，这个字段只收数字</string>
+    <string name="calculate_not_whole">带小数，这个字段只收整数，可以在外面套上 round( )</string>
+    <string name="calculate_out_of_range">超出了这个字段的取值范围</string>
+    <string name="calculate_not_option">不在这个字段的下拉列表里</string>
+    <string name="calculate_not_date">不是日期，要写成 2026-12-24 这样</string>
+    <string name="calculate_not_yes_no">这个字段只收 1（是）和 0（否）</string>
+    <string name="ai_action_calculate">计算字段</string>
 </resources>

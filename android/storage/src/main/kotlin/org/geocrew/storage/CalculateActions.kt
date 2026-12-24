@@ -19,11 +19,12 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
-import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Fitting
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat.identifier
+import org.geocrew.core.project.Templates
+import org.geocrew.core.sync.Workspace as Rules
 
 /**
  * The field calculator (ADR 0007): a field of a layer set to what an SQL
@@ -39,9 +40,9 @@ class CalculateActions(private val workspace: Workspace) {
             ActionSpec(
                 PREVIEW, "Look at a calculation",
                 "What an SQL expression comes to for the features of a layer of the open project, as edited, before a field is set to it: the first " +
-                    "$SHOWN with their fid, value and, with field, what is there now (old); how many it is asked of (asked), how many get a value (set), and of the rest " +
+                    "$SHOWN with their fid, name, value and, with field, what is there now (old); how many it is asked of (asked), how many get a value (set), and of the rest " +
                     "how many for each reason (left): empty when it comes to nothing, or, for that field, not_number, not_whole, out_of_range, not_option, " +
-                    "not_date, not_yes_no. of says which: all (unless given), filtered those the layer's filter shows, or fids. Changes nothing. " +
+                    "not_date, not_yes_no; not_yours for a teammate's feature the team lets this member not edit, which is left as it is. of says which: all (unless given), filtered those the layer's filter shows, or fids. Changes nothing. " +
                     "expression.functions lists the functions it may use",
                 PARAMS, Risk.VIEW, Stability.PREVIEW, examples = listOf(json("""{"layer": "地层", "field": "面积", "expression": "round(area() / 1000000, 3)"}""")),
             ),
@@ -68,6 +69,8 @@ class CalculateActions(private val workspace: Workspace) {
             val name = text("field")
             val field = name?.let { n -> project.target(layer).store.fields.firstOrNull { it.name == n } ?: return ActionResult.Failed(AnalysisActions.NO_FIELD, "$layer has no field $n") }
             if (field?.type == FieldType.OTHER) return ActionResult.Failed(NOT_EDITABLE, "$name holds what cannot be edited here")
+            val id = project.layers.single { it.name == layer }.id
+            if (workspace.denies(project, id, Rules.EDIT_ROWS)) return ActionResult.Failed(READ_ONLY, "the team lets this member edit nothing of $layer")
             if (change && layer !in workspace.editing.layersBeingEdited) return ActionResult.Failed("not-editing", "layer $layer is not being edited")
             val fids = (params["fids"] as? JsonArray)?.mapTo(LinkedHashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
             val values = try {
@@ -77,11 +80,12 @@ class CalculateActions(private val workspace: Workspace) {
             } catch (e: BadFilter) {
                 return ActionResult.Failed(Workspace.BAD_FILTER, e.message ?: "bad filter")
             }
-            val fitted = values.map { (fid, v) -> fid to if (field != null) Fitting.of(field, v) else Fitting(v?.let(::plain), if (v == null) Fitting.EMPTY else null) }
+            val others = workspace.notMine(project, id)
+            val fitted = values.map { (fid, v) -> fid to if (fid in others) Fitting(null, Fitting.NOT_YOURS) else if (field != null) Fitting.of(field, v) else Fitting(v?.let(::plain), if (v == null) Fitting.EMPTY else null) }
             val clear = params["clear"] == JsonPrimitive(true)
             val undo = if (!change) null else {
                 // Everything a feature loses or gets, in one step; what changes nothing is not written.
-                val now = fitted.filter { it.second.value != null || clear }.associate { (fid, f) -> fid to JsonObject(mapOf(name!! to (f.value ?: JsonNull))) }
+                val now = fitted.filter { it.second.value != null || clear && it.second.why != Fitting.NOT_YOURS }.associate { (fid, f) -> fid to JsonObject(mapOf(name!! to (f.value ?: JsonNull))) }
                 if (now.isEmpty()) null else workspace.editing.setValues(layer, now)
             }
             val output = buildJsonObject {
@@ -90,11 +94,13 @@ class CalculateActions(private val workspace: Workspace) {
                 putJsonObject("left") { for (why in Fitting.REASONS) fitted.count { it.second.why == why }.takeIf { it > 0 }?.let { put(why, it) } }
                 if (!change) putJsonArray("first") {
                     for ((i, one) in fitted.take(SHOWN).withIndex()) addJsonObject {
+                        val has = properties(project, layer, one.first)
                         put("fid", one.first)
+                        Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, has.keys) }?.let { has[it] }?.takeIf { it !is JsonNull }?.let { put("name", it) }
                         // What it comes to is shown also when the field does not take it.
                         put("value", one.second.value ?: values[i].second?.let(::plain) ?: JsonNull)
                         one.second.why?.let { put("why", it) }
-                        if (field != null) put("old", old(project, layer, one.first, field))
+                        if (field != null) put("old", has[field.name] ?: JsonNull)
                     }
                 }
             }
@@ -102,8 +108,8 @@ class CalculateActions(private val workspace: Workspace) {
         }
     }
 
-    private fun old(project: Project, layer: String, fid: Long, field: Field) =
-        (workspace.editing.feature(layer, fid) ?: project.target(layer).store.feature(fid))?.properties?.get(field.name) ?: JsonNull
+    private fun properties(project: Project, layer: String, fid: Long): JsonObject =
+        (workspace.editing.feature(layer, fid) ?: project.target(layer).store.feature(fid))?.properties ?: JsonObject(emptyMap())
 
     private fun plain(v: Any): JsonPrimitive = if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())
 
@@ -152,6 +158,9 @@ class CalculateActions(private val workspace: Workspace) {
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
         const val NOT_EDITABLE = "not_editable"
+
+        /** The team lets this member edit nothing of the layer; as an edit of one feature says it. */
+        const val READ_ONLY = "read-only"
 
         /** Which features: those the layer's filter shows. */
         const val FILTERED = "filtered"

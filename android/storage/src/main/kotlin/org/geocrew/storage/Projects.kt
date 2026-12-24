@@ -1874,7 +1874,7 @@ class Project internal constructor(
     }
 
     // The fids of layer [layerId]'s rows that came from the team and are not [member]'s own; one made here and not sent yet is.
-    private fun teammates(layerId: String, member: String): Set<Long> {
+    internal fun teammates(layerId: String, member: String): Set<Long> {
         val table = ProjectFormat.ROWS_TABLE
         if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isEmpty()) return emptySet()
         val owners = rows(dataset, "SELECT name FROM pragma_table_info(${quote(table)}) WHERE name = 'owner'").isNotEmpty()

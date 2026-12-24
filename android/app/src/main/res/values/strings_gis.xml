@@ -66,4 +66,59 @@
     <string name="function_year">The year of a date</string>
     <string name="function_month">The month of a date</string>
     <string name="function_day">The day of a date</string>
+    <!-- The field calculator. -->
+    <string name="calculate">Calculate field</string>
+    <string name="calculate_title">Calculate a field of “%1$s”</string>
+    <string name="calculate_field">Field to put the result in</string>
+    <string name="calculate_no_field">This layer has no field to put it in yet: add one first</string>
+    <string name="calculate_new_field">New field</string>
+    <string name="calculate_of">Which features</string>
+    <string name="calculate_all">All</string>
+    <string name="calculate_filtered">Those the filter shows</string>
+    <plurals name="calculate_picked">
+        <item quantity="one">The %1$d picked</item>
+        <item quantity="other">The %1$d picked</item>
+    </plurals>
+    <string name="calculate_expression">Expression</string>
+    <string name="calculate_look">See the result first</string>
+    <plurals name="calculate_set">
+        <item quantity="one">Change this %1$d</item>
+        <item quantity="other">Change these %1$d</item>
+    </plurals>
+    <string name="calculate_first">The first %1$d</string>
+    <plurals name="calculate_looked">
+        <item quantity="one">%1$d in all</item>
+        <item quantity="other">%1$d in all</item>
+    </plurals>
+    <string name="calculate_blank">(empty)</string>
+    <string name="calculate_change">%1$s → %2$s</string>
+    <string name="calculate_refused">%1$s: %2$s</string>
+    <plurals name="calculate_sum">
+        <item quantity="one">%1$d in all, a result for %2$d</item>
+        <item quantity="other">%1$d in all, a result for %2$d</item>
+    </plurals>
+    <plurals name="calculate_left">
+        <item quantity="one">%1$d not changed: %2$s</item>
+        <item quantity="other">%1$d not changed: %2$s</item>
+    </plurals>
+    <plurals name="calculate_cleared">
+        <item quantity="one">%1$d emptied: %2$s</item>
+        <item quantity="other">%1$d emptied: %2$s</item>
+    </plurals>
+    <string name="calculate_clear">Empty those with no result</string>
+    <plurals name="calculate_done">
+        <item quantity="one">%1$d feature changed</item>
+        <item quantity="other">%1$d features changed</item>
+    </plurals>
+    <string name="calculate_unsaved">Not saved yet: go back to the map and tap Save to write it to the file. If it came out wrong, Undo takes all of it back in one step.</string>
+    <string name="calculate_bad">The expression can\'t be used: check the field names, put text in single quotes, and join two texts with ||</string>
+    <string name="calculate_not_yours">a teammate\'s, and the team lets you change only your own</string>
+    <string name="calculate_empty">it comes to nothing, most likely as a field it uses is empty</string>
+    <string name="calculate_not_number">it comes to text, and this field takes only numbers</string>
+    <string name="calculate_not_whole">it has decimals, and this field takes only whole numbers: put round( ) around it</string>
+    <string name="calculate_out_of_range">outside this field\'s range</string>
+    <string name="calculate_not_option">not in this field\'s drop-down list</string>
+    <string name="calculate_not_date">not a date: write it as 2026-12-24</string>
+    <string name="calculate_not_yes_no">this field takes only 1 (yes) and 0 (no)</string>
+    <string name="ai_action_calculate">Calculate field</string>
 </resources>

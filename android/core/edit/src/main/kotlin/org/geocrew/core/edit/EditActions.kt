@@ -84,12 +84,12 @@ class Editing(
     /**
      * Sets fields of several features of [layer], which is being edited, by
      * their fids, and gives the step that takes all of it back: for an action
-     * outside this module, inside which alone it is called. A value a field
-     * does not take is refused, with nothing changed.
+     * outside this module, inside which alone it is called, having just read
+     * them. A value a field does not take is refused, with nothing changed.
      */
     fun setValues(layer: String, values: Map<Long, JsonObject>): Undo {
         val buffer = buffers[layer] ?: throw IllegalStateException("layer $layer is not being edited")
-        val edits = buffer.changeValues(values)
+        val edits = buffer.changeValues(values, there = true)
         return Undo(scopeOf(layer), redo = { live(layer, buffer).reapply(edits) }) { live(layer, buffer).revert(edits) }
     }
 

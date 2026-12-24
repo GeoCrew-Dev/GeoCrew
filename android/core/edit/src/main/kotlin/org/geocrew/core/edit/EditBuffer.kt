@@ -283,14 +283,18 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return change(fid, after)
     }
 
-    /** Sets the fields named in [values] on several features, by fid, as one change: every one of them or, when one cannot, none. */
-    fun changeValues(values: Map<Long, JsonObject>): List<Edit> {
+    /**
+     * Sets the fields named in [values] on several features, by fid, as one change: every one of them or, when one
+     * cannot, none. With [there] they were all just read, and the store is not asked again for each.
+     */
+    fun changeValues(values: Map<Long, JsonObject>, there: Boolean = false): List<Edit> {
         val now = clock()
         // One question for all: which fields there are is the same for each.
         val fields = store.fields.associateBy { it.name }
+        val allowed = store.capabilities.update
         val edits = values.map { (fid, v) ->
             checkValues(v, fields)
-            val before = existing(fid)
+            val before = existing(fid, allowed, there = there)
             val added = before.added
             val times = before.times + v.keys.associateWith { now }
             Edit(fid, before, if (added != null) before.copy(added = added.copy(properties = JsonObject(added.properties + v)), times = times) else before.copy(values = JsonObject(before.values + v), times = times))
@@ -460,9 +464,9 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     private fun newOnes(): List<Long> = slots.keys.filter { it < 0 }.sortedDescending()
 
     /** The slot of a feature that exists as edited; for a stored one the store must also allow the change. */
-    private fun existing(fid: Long, allowed: Boolean = store.capabilities.update, what: String = "changing"): Slot {
+    private fun existing(fid: Long, allowed: Boolean = store.capabilities.update, what: String = "changing", there: Boolean = false): Slot {
         val slot = slot(fid)
-        val exists = if (fid < 0) slot.added != null else !slot.deleted && store.feature(fid) != null
+        val exists = if (fid < 0) slot.added != null else !slot.deleted && (there || store.feature(fid) != null)
         require(exists) { "there is no feature $fid" }
         if (fid >= 0 && !allowed) throw ReadOnlyLayer("this layer does not allow $what its features")
         return slot

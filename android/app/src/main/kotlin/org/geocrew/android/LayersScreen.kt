@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDownCircle
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -342,6 +343,7 @@ fun LayersScreen(
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     var filtering by remember { mutableStateOf<LayerInfo?>(null) }
+    var calculating by remember { mutableStateOf<LayerInfo?>(null) }
     // The layer whose filtered features to save as a layer of their own.
     var extracting by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
@@ -546,6 +548,7 @@ fun LayersScreen(
                             ) + listOf(
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
+                                MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = !layer.tooBig) { calculating = layer },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
                             ) + listOfNotNull(
                                 MoreItem(R.string.layer_filter_clear, Icons.Rounded.FilterAltOff) {
@@ -1136,6 +1139,9 @@ fun LayersScreen(
                 (done as? Outcome.Failed)?.code?.let(wrong::get) ?: texts.of(done)
             }
         }
+    }
+    calculating?.let { layer ->
+        CalculateDialog(graph, layer.name, layer.fields, filtered = layer.filter != null, onChanged = { loads++ }, onDismiss = { calculating = null })
     }
     extracting?.let { layer ->
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)

@@ -67,6 +67,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
      */
     var denies: (project: Project, layer: String, permission: String) -> Boolean = { _, _, _ -> false }
 
+    /**
+     * The fids of the rows of [project]'s layer [layer] (its id) that the team lets this member not edit, being others'
+     * (edit_rows own, protocol v1 4.2): set by the sync actions too, for a change of many at once to leave them out,
+     * where one by one the server would send each back.
+     */
+    var notMine: (project: Project, layer: String) -> Set<Long> = { _, _ -> emptySet() }
+
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
     val editing = Editing(sharedScope = PROJECT_SCOPE, reproject = { g, from, to -> Crs.transform(listOf(g), from, to).single() }) { layer ->

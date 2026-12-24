@@ -58,6 +58,7 @@ A vector layer's ⋮ has:
 | **Show profile chart** | Only on layers made by **Elevation profile**; see "Profile chart" in chapter 3 |
 | **Style** | Colour, size, colouring by value, labels; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
+| **Calculate field** | Fills a whole field with what an expression comes to; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |
 | **Save filtered as layer** | Only while the layer has a filter; see "Filter" below |
 | **Move up**, **Move down** | Changes the order |
@@ -271,6 +272,26 @@ Only text fields can have one.
 Once set, the form and the attribute table pick from the list. Values filled in earlier that aren't in the list still show, marked **Not in the list**.
 
 (Later: "can't be empty".)
+
+### Calculating a field
+
+Values that can be worked out need no typing one by one: the area of each area, the length of each line, one field divided by another, numbers written another way.
+
+1. Tap **Calculate field** in the layer's ⋮, or at the top right of the attribute table. For a few features only, press and hold them in the table to pick them, then tap **Calculate field** in the ⋮ there.
+2. Choose the **Field to put the result in**. If none will do, tap **New field**: it goes into the project at once and can't be undone, and with unsaved changes you are asked to save first.
+3. If the layer has a filter, choose **All** or **Those the filter shows**.
+4. Write the **Expression**, as in a filter: **Functions** lists the functions, and a tap on a field's name puts it in. For example:
+   - `round(area() / 1000000, 3)`: the area in square kilometres, to three decimals;
+   - `"Pebbles" * 100.0 / "Total"`: a percentage. Write `100.0`, not `100`: dividing two whole numbers loses the decimals;
+   - `'D' || "Name"`: the name with a D before it.
+5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many have a result, and how many have none and why.
+6. If it looks right, tap **Change these N**. After any change to the expression or the rest, look again first.
+
+- Features with no result keep the value they have, unless you turn on **Empty those with no result**.
+- The result is not saved yet, as with values typed in a form: go back to the map and tap **Save**. **Undo** takes all of it back in one step.
+- Nothing is bent to fit: decimals don't go into a whole-number field (put `round( )` around them), nor values outside the field's range or not in its drop-down list. You are told how many.
+- It is worked out once, when you tap. If shapes or other fields change later, calculate again.
+- In a team project where you may change only your own features, teammates' are left as they are and counted; on a layer that is read-only for you it can't be done.
 
 ## Moving features to another layer
 
