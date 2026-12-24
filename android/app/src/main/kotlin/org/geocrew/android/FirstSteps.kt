@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,6 +47,9 @@ class FirstSteps(context: Context) {
     /** The sample project's name, while there is one. */
     var project by mutableStateOf(prefs.getString(PROJECT, null))
         private set
+
+    // It is known by its id, whatever the user names it.
+    private var id = prefs.getString(ID, null)
     var done by mutableStateOf(prefs.getStringSet(DONE, null).orEmpty().mapNotNullTo(HashSet<FirstStep>()) { n -> FirstStep.entries.firstOrNull { it.name == n } }.toSet())
         private set
 
@@ -59,9 +64,9 @@ class FirstSteps(context: Context) {
         prefs.edit().putStringSet(DONE, now.mapTo(HashSet()) { it.name }).apply()
     }
 
-    /** The user did [action] in [open], a project's name: a step of the list, when it is the sample. */
+    /** The user did [action] in the project of id [open]: a step of the list, when it is the sample. */
     fun saw(open: String?, action: String, params: JsonObject) {
-        if (open == null || open != project) return
+        if (open == null || open != id) return
         FirstStep.of(action, params).forEach(::tick)
     }
 
@@ -70,41 +75,79 @@ class FirstSteps(context: Context) {
         prefs.edit().putBoolean(SHOWN, true).apply()
     }
 
-    // The name of the sample being made, kept until it is whole: one left by the app's end in the middle is made anew.
+    /**
+     * The projects there are now, by [names], with [idOf] each: the sample may have been renamed, or deleted as any
+     * project is, among the files. Then another can be made.
+     */
+    internal fun look(names: List<String>, idOf: (String) -> String?) {
+        val now = FirstStep.sampleAmong(names, project ?: return, id ?: return, idOf)
+        if (now == project) return
+        project = now
+        if (now == null) id = null
+        prefs.edit().putString(PROJECT, now).putString(ID, id).apply()
+    }
+
+    // One sample is made at a time, also when the page that asked for it has gone.
+    internal val oneAtATime = Mutex()
+
+    // The name of the sample being made, kept until it is whole: one left by the app's end in the middle goes ([tidySample]).
     internal var making: String?
         get() = prefs.getString(MAKING, null)
         set(name) = prefs.edit().putString(MAKING, name).commit().let {}
 
     /** [name] is the sample now, with nothing tried on it yet. */
-    internal fun begin(name: String) {
+    internal fun begin(name: String, id: String?) {
         project = name
+        this.id = id
         done = emptySet()
         shownOnce = false
-        prefs.edit().putString(PROJECT, name).remove(DONE).remove(SHOWN).remove(MAKING).apply()
+        prefs.edit().putString(PROJECT, name).putString(ID, id).remove(DONE).remove(SHOWN).remove(MAKING).apply()
     }
 
     internal fun end() {
         project = null
-        prefs.edit().remove(PROJECT).apply()
+        id = null
+        prefs.edit().remove(PROJECT).remove(ID).apply()
     }
 
     private companion object {
         const val PROJECT = "project"
+        const val ID = "id"
         const val DONE = "done"
         const val SHOWN = "shown"
         const val MAKING = "making"
     }
 }
 
+/**
+ * A sample half made when the app was ended goes, before the home screen lists it: once listed the user may open it and
+ * put things in it, so it is given one try, the first time the projects are looked at, and never deleted later.
+ */
+suspend fun tidySample(graph: AppGraph) {
+    val steps = graph.firstSteps
+    if (!steps.oneAtATime.tryLock()) return
+    try {
+        val left = steps.making ?: return
+        steps.making = null
+        removeProject(graph, left)
+    } finally {
+        steps.oneAtATime.unlock()
+    }
+}
+
 /** Makes the sample project and closes it; Done gives its name, anything else is what went wrong, and nothing is left of it. */
 suspend fun makeSample(graph: AppGraph, context: Context): Outcome {
+    tidySample(graph)
+    return graph.firstSteps.oneAtATime.withLock { graph.firstSteps.project?.let { Outcome.Done(JsonPrimitive(it)) } ?: make(graph, context) }
+}
+
+private suspend fun make(graph: AppGraph, context: Context): Outcome {
+    if (withContext(Dispatchers.IO) { graph.root.usableSpace.let { it in 1 until SAMPLE_ROOM } }) return Outcome.Failed(NO_ROOM, "too little space for the sample")
     val language = AppLanguage.speaking(context)
     val data = SampleData(language == "zh")
     val listed = graph.invoke(Workspace.LIST)
     if (listed !is Outcome.Done) return listed
-    // Half made when the app was ended: in the way, and the user never saw it.
-    graph.firstSteps.making?.let { left -> removeProject(graph, left) }
-    val taken = ((listed.output as? JsonObject)?.get("projects") as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.lowercase() } - setOfNotNull(graph.firstSteps.making?.lowercase())
+    val taken = ((listed.output as? JsonObject)?.get("projects") as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.lowercase() }
     val name = generateSequence(1) { it + 1 }.map { if (it == 1) data.project else "${data.project} $it" }.first { it.lowercase() !in taken && !File(graph.root, it).exists() }
     val scratch = File(context.cacheDir, "sample").apply { deleteRecursively(); mkdirs() }
     graph.firstSteps.making = name
@@ -112,7 +155,7 @@ suspend fun makeSample(graph: AppGraph, context: Context): Outcome {
         val made = runCatching { fill(graph, data, name, language, scratch) }.getOrElse { Outcome.Failed("failed", it.toString()) }
         scratch.deleteRecursively()
         if (made is Outcome.Done) {
-            graph.firstSteps.begin(name)
+            graph.firstSteps.begin(name, withContext(Dispatchers.IO) { graph.projectId(name) })
         } else {
             graph.invoke(Editing.DISCARD_ALL)
             graph.invoke(Workspace.CLOSE)
@@ -138,6 +181,12 @@ private suspend fun removeProject(graph: AppGraph, name: String): Outcome {
     if (gone is Outcome.Done) withContext(Dispatchers.IO) { graph.thumbnail(name).delete() }
     return gone
 }
+
+/** There is too little space on the phone for the sample. */
+internal const val NO_ROOM = "sample_no_space"
+
+// What the sample takes while it is made, several times over.
+private const val SAMPLE_ROOM = 50L * 1024 * 1024
 
 private class Stopped(val outcome: Outcome) : Exception(outcome.toString())
 
@@ -190,7 +239,7 @@ private suspend fun photos(data: SampleData, scratch: File, act: suspend (String
     for ((i, rock) in data.rocks.withIndex()) {
         val row = rows.firstOrNull { ((it["properties"] as? JsonObject)?.get(data.rock) as? JsonPrimitive)?.contentOrNull == rock } ?: continue
         val fid = (row["id"] as? JsonPrimitive)?.longOrNull ?: continue
-        val file = File(scratch, "$rock.jpg")
+        val file = File(scratch, SampleData.picture(rock))
         withContext(Dispatchers.Default) { drawn(i).let { b -> file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle() } }
         val stored = act(AttachmentActions.IMPORT, buildJsonObject { put("path", file.path) })
         act(

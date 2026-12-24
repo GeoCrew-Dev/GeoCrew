@@ -1,7 +1,9 @@
 package org.geocrew.android.walk.ai
 
+import java.io.File
 import org.geocrew.android.R
 import org.geocrew.android.walk.Walk
+import org.geocrew.core.files.FileActions
 import org.geocrew.core.project.sample.SampleData
 import org.junit.Test
 
@@ -42,5 +44,30 @@ class FirstStepsWalk : Walk() {
         tap(R.string.delete)
         see(R.string.projects_empty_title)
         check(graph.firstSteps.project == null)
+    }
+
+    /** Renamed and deleted among the files, as the manual says for any project: the sample is still known, then can be made again. */
+    @Test
+    fun sampleRenamedAndDeletedAmongTheFiles() {
+        val data = SampleData(look.chinese)
+        val renamed = if (look.chinese) "练手" else "Practice"
+        open()
+        tap(R.string.first_try)
+        see(R.string.first_title, seconds = 60)
+        back()
+        tap(R.string.map_leave)
+        see(data.project)
+        act(FileActions.RENAME, """{"path": "${File(projects, data.project).path}", "name": "$renamed"}""")
+        open()
+        see(renamed)
+        tap(R.string.settings)
+        scrollTo(words(R.string.first_sample_there, renamed))
+        shot("renamed")
+        act(FileActions.DELETE, """{"path": "${File(projects, renamed).path}"}""")
+        open()
+        see(R.string.first_try)
+        tap(R.string.settings)
+        scrollTo(R.string.first_sample_body)
+        shot("can-be-made-again")
     }
 }

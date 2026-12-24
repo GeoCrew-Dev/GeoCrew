@@ -164,6 +164,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     LaunchedEffect(Unit) { graph.updates.checkDaily() }
 
     LaunchedEffect(Unit) {
+        tidySample(graph)
         when (val listed = graph.invoke(Workspace.LIST)) {
             is Outcome.Done -> projects = listed.output.jsonObject.getValue("projects").jsonArray.map {
                 val p = it.jsonObject
@@ -179,9 +180,10 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     online = p["online"]?.jsonPrimitive?.contentOrNull == "true",
                     kept = p["kept"]?.jsonPrimitive?.contentOrNull == "true",
                 )
-            }.also { listed ->
+            }.filterNot { it.name == graph.firstSteps.making }.also { listed ->
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
                 withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
+                graph.firstSteps.look(listed.map { it.name }) { name -> graph.projectId(name) }
             }
             is Outcome.Failed -> failure = if (listed.code == AppGraph.START_FAILED) startText.also { Log.w("GeoCrew", "start failed: ${listed.message}") } else said.of(listed)
             else -> failure = said.of(listed)

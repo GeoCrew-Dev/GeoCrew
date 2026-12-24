@@ -32,4 +32,5 @@
     <string name="first_sample_body">里面有数据，拿来练手，用完能删</string>
     <string name="first_sample_there">「%1$s」在主页上</string>
     <string name="first_making">正在建示例工程，要几秒钟</string>
+    <string name="first_no_space">手机剩下的空间不够放示例工程，腾出空间再试</string>
 </resources>

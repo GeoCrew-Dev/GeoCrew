@@ -67,8 +67,24 @@ class SampleDataTest {
         assertEquals(setOf(FirstStep.POINT, FirstStep.PHOTO), of("feature.add", """{"geometry": {"type": "Point"}, "attachments": [{"type": "audio/mp4"}, {"type": "image/jpeg"}]}"""))
         // A sound is no photo, and a feature's photo taken off is none taken.
         assertEquals(emptySet(), of("feature.attachments.set", """{"attachments": [{"type": "audio/mp4"}]}"""))
+        // Nor is a sound added to a point of the sample that has the picture drawn for it.
+        assertEquals(emptySet(), of("feature.attachments.set", """{"attachments": [{"type": "image/jpeg", "name": "灰岩.jpg"}, {"type": "audio/mp4", "name": "1.m4a"}]}"""))
+        assertEquals(setOf(FirstStep.PHOTO), of("feature.attachments.set", """{"attachments": [{"type": "image/jpeg", "name": "灰岩.jpg"}, {"type": "image/jpeg", "name": "IMG_1.jpg"}]}"""))
         assertEquals(emptySet(), of("feature.add", """{"geometry": null}"""))
         assertEquals(setOf(FirstStep.EXPORT), of("project.export", """{"format": "kml"}"""))
         assertEquals(emptySet(), of("layer.features", "{}"))
+    }
+
+    @Test
+    fun theSampleIsKnownByItsId() {
+        val ids = mapOf("测区" to "a", "示例工程" to "s", "练手" to "t", "坏的" to null)
+        fun among(ids: Map<String, String?>) = FirstStep.sampleAmong(ids.keys.toList(), "示例工程", "s") { ids[it] }
+        assertEquals("示例工程", among(ids))
+        // Renamed; then another project was given its old name; then deleted.
+        assertEquals("练手", among(ids - "示例工程" + ("练手" to "s")))
+        assertEquals("练手", among(ids + ("示例工程" to "x") + ("练手" to "s")))
+        assertEquals(null, among(ids - "示例工程"))
+        // A copy has its id too.
+        assertEquals("示例工程", among(mapOf("副本" to "s") + ids))
     }
 }

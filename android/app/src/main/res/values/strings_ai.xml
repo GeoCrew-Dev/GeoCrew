@@ -33,4 +33,5 @@
     <string name="first_sample_body">A project with data to practise on. Delete it when you are done</string>
     <string name="first_sample_there">“%1$s” is on the home screen</string>
     <string name="first_making">Making the sample project. It takes a few seconds</string>
+    <string name="first_no_space">Too little space left on the phone for the sample project. Free some space and try again</string>
 </resources>

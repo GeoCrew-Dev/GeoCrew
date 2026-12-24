@@ -264,7 +264,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.name, action, params) }
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
         }
 
     /**
@@ -312,6 +312,9 @@ class AppGraph(private val app: Application) {
     fun keepCardPicture(project: String, jpeg: File) {
         workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
     }
+
+    /** The id of [project], by which it is known under another name too; null for none that can be read. Blocking. */
+    fun projectId(project: String): String? = workspace?.projectId(project)
 
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true

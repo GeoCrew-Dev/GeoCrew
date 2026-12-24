@@ -125,6 +125,9 @@ class SampleData(private val chinese: Boolean) {
     private fun rounded(degrees: Double) = Math.round(degrees * 1e7) / 1e7
 
     companion object {
+        /** What the picture drawn for an outcrop of [rock] is called. */
+        fun picture(rock: String) = "$rock.jpg"
+
         /** The south-west corner of the valley. */
         const val LONGITUDE = 108.75
         const val LATITUDE = 34.0

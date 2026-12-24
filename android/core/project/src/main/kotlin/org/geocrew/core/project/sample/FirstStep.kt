@@ -25,8 +25,19 @@ enum class FirstStep {
             else -> emptySet()
         }
 
+        /**
+         * The name the sample has among the projects [names], once called [name] and of id [id]: another when it was renamed,
+         * null when it is gone. Of copies of it, which have its id too, the one still called so.
+         */
+        fun sampleAmong(names: List<String>, name: String, id: String, idOf: (String) -> String?): String? =
+            name.takeIf { it in names && idOf(it) == id } ?: names.firstOrNull { idOf(it) == id }
+
+        // The pictures drawn for the sample are on some of its points already, and stay there when a sound is added.
+        private val ITS_OWN = listOf(true, false).flatMap { SampleData(it).rocks }.map(SampleData::picture).toSet()
+
         private fun hasPhoto(params: JsonObject) = (params["attachments"] as? JsonArray).orEmpty().any {
-            ((it as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("image/") == true
+            fun said(key: String) = ((it as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull
+            said("type")?.startsWith("image/") == true && said("name") !in ITS_OWN
         }
     }
 }
