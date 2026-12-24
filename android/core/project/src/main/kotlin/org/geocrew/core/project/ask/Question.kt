@@ -4,7 +4,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.PriorityQueue
+import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -34,11 +38,12 @@ data class Condition(val field: String, val op: Op, val value: String = "") {
     fun met(had: JsonElement?, numeric: Boolean): Boolean {
         val text = words(had)
         fun compared(): Int? {
-            val a = Numbers.double(text ?: return null)
-            val b = Numbers.double(value)
+            val a = number(text ?: return null)
+            val b = number(value)
             if (a != null && b != null) return a.compareTo(b)
-            // Dates sort as they are written; anything else is not put in order.
-            return if (a == null && b == null && DATE.containsMatchIn(text) && DATE.containsMatchIn(value)) text.take(value.length).compareTo(value) else null
+            // Dates sort as they are written, year first; anything else is not put in order.
+            val said = day(value) ?: return null
+            return if (a == null && b == null) day(text)?.take(said.length)?.compareTo(said) else null
         }
         fun equal(): Boolean {
             if (text == null) return false
@@ -59,8 +64,29 @@ data class Condition(val field: String, val op: Op, val value: String = "") {
         }
     }
 
+    /** Whether the feature says something here that cannot be told greater or less than [value]: "30-75", "about 70". */
+    fun unread(had: JsonElement?): Boolean {
+        val text = words(had)?.takeIf { it.isNotBlank() } ?: return false
+        return op in ORDERED && if (number(value) != null) number(text) == null else day(text) == null
+    }
+
+    /** Whether something can be greater or less than [value]: a number, with a sign of its unit or without, or a date. */
+    val orders: Boolean get() = op !in ORDERED || number(value) != null || day(value) != null
+
     companion object {
-        private val DATE = Regex("""^\d{4}-\d\d""")
+        private val ORDERED = setOf(Op.GREATER, Op.AT_LEAST, Op.LESS, Op.AT_MOST)
+        private val DATE = Regex("""^(\d{4})[-/.年](\d{1,2})(?:[-/.月](\d{1,2})日?)?(?!\d)月?(.*)""")
+        private val SIGN = Regex("""\s*(°|º|˚|度|米|m)$""")
+
+        /** The number [text] is, the sign of degrees or metres after it or not: 65, "65°", "12.5 m". */
+        internal fun number(text: String): Double? = Numbers.double(text) ?: SIGN.find(text.trim())?.let { Numbers.double(text.trim().substring(0, it.range.first)) }
+
+        // 2026/3/5 and 2026年3月5日 as 2026-03-05, the time of day after it as it is.
+        private fun day(text: String): String? = DATE.find(text.trim())?.let { m ->
+            val (y, month, d, rest) = m.destructured
+            if (d.isEmpty()) "$y-${month.padStart(2, '0')}" else "$y-${month.padStart(2, '0')}-${d.padStart(2, '0')}$rest"
+        }
+
         private val YES_NO = mapOf("true" to listOf("true", "yes", "是", "1"), "false" to listOf("false", "no", "否", "0"))
 
         internal fun words(e: JsonElement?): String? = when (e) {
@@ -75,7 +101,18 @@ data class Condition(val field: String, val op: Op, val value: String = "") {
 data class Figure(val what: What, val of: String) {
     enum class What { SUM, MEAN, MIN, MAX }
 
+    /** How far round the values of a field of directions go before they are the same again: 360, or 180 for a strike; null for no directions. */
+    val turn: Double? get() = turnOf(of)
+
     companion object {
+        private val BEARINGS = setOf("dipdirection", "dipdir", "azimuth", "bearing", "trend", "plungedirection")
+
+        internal fun turnOf(field: String): Double? {
+            val n = field.lowercase().filter { it.isLetter() }
+            return if ("走向" in n || n == "strike") 180.0 else if ("倾向" in n || "方位" in n || "倾伏向" in n || n in BEARINGS) 360.0 else null
+        }
+
+
         const val LENGTH = "length"
         const val AREA = "area"
     }
@@ -105,8 +142,8 @@ data class Question(
 /** A feature the answer names: [metres] and [azimuth] from [Question.near] to [at], its nearest place; [value] what it was put in order by. */
 data class Named(val layer: String, val fid: Long, val name: String?, val at: Xy?, val metres: Double? = null, val azimuth: Double? = null, val value: JsonElement? = null)
 
-/** How many features and, of those with a number, what they come to. */
-class Sum {
+/** How many features and, of those with a number, what they come to; with [turn], the numbers are directions ([Figure.turn]). */
+class Sum(private val turn: Double? = null) {
     var count = 0L
         internal set
     var numbers = 0L
@@ -118,7 +155,17 @@ class Sum {
     var max = Double.NEGATIVE_INFINITY
         private set
 
+    private var east = 0.0
+    private var north = 0.0
+
+    /** How much directions agree: 1 all the same, near 0 every way. Null for other numbers. */
+    val agree: Double? get() = if (turn == null || numbers == 0L) null else hypot(east, north) / numbers
+
     internal fun add(v: Double) {
+        if (turn != null) {
+            east += sin(v * 2 * PI / turn)
+            north += cos(v * 2 * PI / turn)
+        }
         numbers++
         sum += v
         min = minOf(min, v)
@@ -128,7 +175,8 @@ class Sum {
     /** What the numbers come to; null for none. */
     fun of(what: Figure.What): Double? = if (numbers == 0L) null else when (what) {
         Figure.What.SUM -> sum
-        Figure.What.MEAN -> sum / numbers
+        // 350 and 10 are 0 on average, not 180; ways that cancel out have no mean.
+        Figure.What.MEAN -> if (turn == null) sum / numbers else if (agree!! < 1e-9) null else ((atan2(east, north) * turn / (2 * PI)) % turn + turn) % turn
         Figure.What.MIN -> min
         Figure.What.MAX -> max
     }
@@ -140,11 +188,17 @@ class Sum {
  */
 class Tally(private val question: Question, private val zone: ZoneId) {
     /** Those found, in all and by group; of a group, null is for features with no value. */
-    val all = Sum()
+    val all = Sum(question.figure?.turn)
     val groups = LinkedHashMap<String?, Sum>()
 
     /** Those met before when they were made is asked, but not known to have been made on any day. */
     var undated = 0L
+        private set
+
+    /** Those left out only because what they say cannot be told greater or less, and those found that say nothing where something was not to be. */
+    var unread = 0L
+        private set
+    var blank = 0L
         private set
 
     /** The features found, by layer, up to [MOST_FIDS] in all; [Sum.count] of [all] says how many there are. */
@@ -185,7 +239,11 @@ class Tally(private val question: Question, private val zone: ZoneId) {
     fun take(fid: Long, properties: JsonObject, made: Instant?, shape: () -> JsonObject?) {
         val q = question
         fun meets(c: Condition) = c.met(properties[c.field], numeric(c.field))
-        if (q.where.isNotEmpty() && !(if (q.any) q.where.any(::meets) else q.where.all(::meets))) return
+        fun unread(c: Condition) = c.unread(properties[c.field])
+        if (q.where.isNotEmpty() && !(if (q.any) q.where.any(::meets) else q.where.all(::meets))) {
+            if (if (q.any) q.where.any(::unread) else q.where.all { meets(it) || unread(it) }) unread++
+            return
+        }
         val day = made?.atZone(zone)?.toLocalDate()
         if (q.days != null) {
             if (day == null) {
@@ -201,13 +259,14 @@ class Tally(private val question: Question, private val zone: ZoneId) {
             Question.LAYER -> layer
             else -> Condition.words(properties[q.by])?.trim()?.takeIf { it.isNotEmpty() }
         }
-        val sums = if (q.by == null) listOf(all) else listOf(all, groups.getOrPut(group) { Sum() })
+        if (q.where.any { it.op == Condition.Op.NOT_EQUALS && Condition.words(properties[it.field]).isNullOrBlank() }) blank++
+        val sums = if (q.by == null) listOf(all) else listOf(all, groups.getOrPut(group) { Sum(question.figure?.turn) })
         for (s in sums) s.count++
         q.figure?.let { f ->
             val v = when (f.of) {
                 Figure.LENGTH -> Shapes.lines(geometry).takeIf { it.isNotEmpty() }?.sumOf(Geodesic::length)
                 Figure.AREA -> Shapes.areas(geometry).takeIf { it.isNotEmpty() }?.sumOf(Areas::area)
-                else -> Condition.words(properties[f.of])?.let(Numbers::double)
+                else -> Condition.words(properties[f.of])?.let(Condition::number)
             }
             if (v != null) for (s in sums) s.add(v)
         }
@@ -228,7 +287,7 @@ class Tally(private val question: Question, private val zone: ZoneId) {
             val value = q.order?.let { properties[it] }
             val words = Condition.words(value)?.takeIf { it.isNotBlank() }
             if (q.order != null && words == null) return
-            Ranked(Named(layer, fid, called, middle(geometry), value = value), words?.let { Numbers.double(it) ?: it }, turn)
+            Ranked(Named(layer, fid, called, middle(geometry), value = value), words?.let { Condition.number(it) ?: it }, turn)
         }
         best += ranked
         if (best.size > q.take) best.poll()

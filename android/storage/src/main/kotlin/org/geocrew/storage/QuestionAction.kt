@@ -91,10 +91,12 @@ class QuestionAction(private val workspace: Workspace, private val here: suspend
             val op = Condition.Op.of(c.text("is").orEmpty()) ?: throw Wrong(BAD, "there is no comparison ${c.text("is")}")
             Condition(c.text("field").orEmpty(), op, c.text("value").orEmpty()).also {
                 if (it.value.isBlank() && op != Condition.Op.EMPTY && op != Condition.Op.FILLED) throw Wrong(BAD, "the condition on ${it.field} has no value: ask the user")
+                if (!it.orders) throw Wrong(BAD, "\"${it.value}\" is neither a number nor a date (2026-12-24): nothing is greater or less than it")
             }
         }
         val any = flag("any")
         val figure = p.text("what")?.let { Figure(Figure.What.valueOf(it.uppercase()), p.text("of") ?: throw Wrong(BAD, "say of which field in \"of\", or length or area")) }
+        if (figure?.turn != null && figure.what != Figure.What.MEAN) throw Wrong(BAD, "${figure.of} holds directions: they have a mean, but no sum, least or greatest")
         val by = p.text("by")
         val order = p.text("order")
         val near = if (flag("near_me")) here()?.let { Xy(it.first, it.second) } ?: throw Wrong(NO_POSITION, "the phone does not know where it is") else (p["near"] as? JsonArray)?.let { a ->
@@ -191,11 +193,14 @@ class QuestionAction(private val workspace: Workspace, private val here: suspend
         put("total", total)
         if (hidden > 0) put("hidden", hidden)
         if (t.undated > 0) put("undated", t.undated)
+        if (t.unread > 0) put("unread", t.unread)
+        if (t.blank > 0) put("blank", t.blank)
         q.days?.let { put("from", it.start.toString()); put("to", it.endInclusive.toString()) }
         fun kotlinx.serialization.json.JsonObjectBuilder.figure(s: Sum) {
             val f = q.figure ?: return
             put("figure", s.of(f.what)?.let(::rounded) ?: JsonNull)
             put("numbers", s.numbers)
+            s.agree?.let { put("agree", rounded(it)) }
         }
         figure(t.all)
         if (q.by != null) {

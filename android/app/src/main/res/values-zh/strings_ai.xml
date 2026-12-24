@@ -49,6 +49,13 @@
     <plurals name="ai_answer_undated">
         <item quantity="other">另外 %1$d 个不知道是哪天采的（导入的、队友采的、以前采的），没有算</item>
     </plurals>
+    <plurals name="ai_answer_blank">
+        <item quantity="other">其中 %1$d 个没填</item>
+    </plurals>
+    <plurals name="ai_answer_unread">
+        <item quantity="other">另外 %1$d 个填的不是数字或日期（比如“30–75”），没有算进去</item>
+    </plurals>
+    <string name="ai_answer_scattered">方向很散，平均方向说明不了什么</string>
     <string name="ai_answer_no_day">不知道哪天</string>
     <string name="ai_answer_no_value">没填</string>
     <string name="ai_answer_on_map">在地图上看</string>

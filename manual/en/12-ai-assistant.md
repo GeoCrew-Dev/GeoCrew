@@ -87,7 +87,9 @@ How they are counted:
 
 - What you see on the map is counted. Changes not saved yet count too; those hidden by a layer's filter do not, and the card says how many that is.
 - "Today" and "this week" go by when a point was added on this phone. For those imported, collected by teammates, or collected before this version, the day is not known: the card says how many there are.
-- Values that are not numbers ("not detected", "<0.05") are left out of greater than, less than and averages.
+- "65°" and "12.5 m" count as numbers. What is not a number ("not detected", "<0.05", "30-75") is left out of greater, less and the mean; the card says how many were.
+- Dip directions, strikes and azimuths are averaged as directions: 350° and 10° come to 0°, not 180°. When they point every way, the card says that the mean means little. They have no sum, greatest or least.
+- Asked for what something is not, features with nothing filled in count too; the card says how many.
 
 **Looking up and counting happen on the phone, and what is found is not sent to the model service.** The model only turns your words into which layer and what condition; it does not see coordinates, values or the answer. So it cannot go on from the answer either: to do something next, say the condition again.
 

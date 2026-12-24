@@ -10,12 +10,12 @@ import kotlin.math.pow
 class BadSum(message: String) : IllegalArgumentException(message)
 
 /**
- * Works out sums, so that no model does (ADR 0011): + - * / % ^, brackets, and the functions of [FUNCTIONS]. Angles are in
- * degrees, as in the field. Written as on paper too: × ÷ −, full-width digits and signs, and 1,234.5 (not inside a function, where a comma parts two numbers). Decimal arithmetic, so that
+ * Works out sums, so that no model does (ADR 0011): + - * / ^, brackets, and the functions of [FUNCTIONS]. 5% is 0.05, as people
+ * write it in the field; what is left of a division is mod(a, b). Angles are in degrees. Written as on paper too: × ÷ −, full-width digits and signs, and 1,234.5 (not inside a function, where a comma parts two numbers). Decimal arithmetic, so that
  * 0.1 + 0.2 is 0.3; powers that are not whole and functions go through the usual 15 to 16 digits.
  */
 object Calculator {
-    val FUNCTIONS = listOf("sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "ln", "log10", "exp", "round", "floor", "ceil", "min", "max", "sum", "avg")
+    val FUNCTIONS = listOf("sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "ln", "log10", "exp", "round", "floor", "ceil", "min", "max", "sum", "avg", "mod", "azimuth")
 
     /** What [sum] comes to, to 12 digits, with no zeros at the end: 0.3, 1200, 1.5E+20. */
     fun work(sum: String): String = shown(value(sum))
@@ -66,7 +66,6 @@ object Calculator {
                 v = when {
                     take('*') -> v.multiply(signed(depth), EXACT)
                     take('/') -> v.divide(divisor(depth), EXACT)
-                    take('%') -> v.remainder(divisor(depth), EXACT)
                     else -> return v
                 }
             }
@@ -93,6 +92,12 @@ object Calculator {
         }
 
         fun one(depth: Int): BigDecimal {
+            var v = bare(depth)
+            while (take('%')) v = v.movePointLeft(2)
+            return v
+        }
+
+        fun bare(depth: Int): BigDecimal {
             if (take('(')) return sum(depth + 1).also { if (!take(')')) throw BadSum("a bracket is left open") }
             val c = next() ?: throw BadSum("the sum stops before its end")
             if (c.isDigit() || c == '.') return number()
@@ -135,6 +140,13 @@ object Calculator {
                 "acos" -> of { neat(Math.toDegrees(StrictMath.acos(it))) }
                 "atan" -> of { neat(Math.toDegrees(StrictMath.atan(it))) }
                 "atan2" -> { count(2..2); real(neat(Math.toDegrees(StrictMath.atan2(a[0].toDouble(), a[1].toDouble()))), name) }
+                // The bearing from north, clockwise, to a place that far east and north.
+                "azimuth" -> {
+                    count(2..2)
+                    if (a.all { it.signum() == 0 }) throw BadSum("azimuth to the same place has no value")
+                    real(neat(Math.toDegrees(StrictMath.atan2(a[0].toDouble(), a[1].toDouble()))).let { if (it < 0) it + 360 else it }, name)
+                }
+                "mod" -> { count(2..2); if (a[1].signum() == 0) throw BadSum("division by zero"); a[0].remainder(a[1], EXACT) }
                 "ln" -> of { StrictMath.log(it) }
                 "log10" -> of { StrictMath.log10(it) }
                 "exp" -> of { StrictMath.exp(it) }

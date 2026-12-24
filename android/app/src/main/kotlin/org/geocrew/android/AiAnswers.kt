@@ -97,6 +97,9 @@ fun AnswerCard(a: Answered, onFeature: (layer: String, fid: Long) -> Unit, onTab
                 }
             }
             out.number("hidden").takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.ai_answer_hidden, it, it), style = MaterialTheme.typography.bodySmall, color = faint) }
+            out.number("blank").takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.ai_answer_blank, it, it), style = MaterialTheme.typography.bodySmall, color = faint) }
+            out.number("unread").takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.ai_answer_unread, it, it), style = MaterialTheme.typography.bodySmall, color = faint) }
+            if (((out["agree"] as? JsonPrimitive)?.doubleOrNull ?: 1.0) < 0.5) Text(stringResource(R.string.ai_answer_scattered), style = MaterialTheme.typography.bodySmall, color = faint)
             out.number("undated").takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.ai_answer_undated, it, it), style = MaterialTheme.typography.bodySmall, color = faint) }
             // Those not saved yet have no row in the table to pick.
             val found = (out["fids"] as? JsonObject)?.entries?.singleOrNull()?.let { (layer, fids) -> layer to (fids as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.longOrNull } }

@@ -25,7 +25,7 @@ object Units {
         "cm²|cm2|平方厘米" by "0.0001", "acre|acres|英亩" by "4046.8564224", "sq ft|ft2|ft²|平方英尺" by "0.09290304", "sq mi|mi2|平方英里" by "2589988.110336",
     ) + kind(
         "volume", "m³|m3|立方米|方" by "1", "L|l|litre|liter|升" by "0.001", "mL|ml|毫升" by "0.000001", "cm³|cm3|cc|立方厘米" by "0.000001", "km³|km3|立方千米" by "1000000000",
-        "万m³|万立方米|万方" by "10000", "ft³|ft3|立方英尺" by "0.028316846592", "gal|US gallon|美制加仑" by "0.003785411784",
+        "万m³|万立方米|万方" by "10000", "ft³|ft3|立方英尺" by "0.028316846592", "ML|megalitre|megaliter|兆升" by "1000", "GL|gigalitre|gigaliter" by "1000000", "gal|US gallon|美制加仑" by "0.003785411784",
     ) + kind(
         "flow", "L/s|l/s|升每秒|升/秒" by "0.001", "m³/s|m3/s|立方米每秒|方每秒" by "1", "m³/h|m3/h|立方米每小时|方每小时" to ratio("1", "3600"), "m³/d|m3/d|立方米每天|方每天|t/d|吨每天" to ratio("1", "86400"),
         "L/min|l/min|升每分钟|升/分" to ratio("1", "60000"),
@@ -35,7 +35,7 @@ object Units {
         "content", "g/t|ppm|mg/kg|克每吨|克/吨" by "1", "ppb|µg/kg|ug/kg|十亿分之一" by "0.001", "%|percent|百分之一" by "10000", "‰|permil|千分之一" by "1000",
     ) + kind(
         "angle", "°|deg|degree|degrees|度" by "1", "′|arcmin|分" to ratio("1", "60"), "″|arcsec|角秒" to ratio("1", "3600"), "rad|radian|弧度" to 180.0.toBigDecimal().divide(Math.PI.toBigDecimal(), MC),
-        "gon|grad|百分度" by "0.9", "mil|密位" by "0.06",
+        "gon|grad|百分度" by "0.9", "密位" by "0.06",
     ) + kind(
         "pressure", "Pa|pa|帕" by "1", "hPa|hpa|百帕" by "100", "kPa|kpa|千帕" by "1000", "MPa|mpa|兆帕" by "1000000", "bar|巴" by "100000", "mbar|毫巴" by "100", "atm|标准大气压" by "101325",
         "mmHg|毫米汞柱" by "133.322387415", "psi" by "6894.757293168",
@@ -45,11 +45,15 @@ object Units {
         "time", "s|sec|second|seconds|秒" by "1", "min|minute|minutes|分钟" by "60", "h|hour|hours|小时" by "3600", "d|day|days|天|日" by "86400", "week|weeks|周|星期" by "604800",
     ) + kind("temperature", "°C|C|celsius|摄氏度" by "1", "°F|F|fahrenheit|华氏度" by "1", "K|kelvin|开尔文" by "1")
 
-    /** The unit called [name], in Chinese or English; capitals count only where they tell two apart (mL is not ML). */
+    /** The unit called [name], in Chinese or English; capitals count only where they tell two apart: mPa is not MPa, nor MG mg. */
     fun of(name: String): Unit? {
         val n = name.trim()
         return ALL.firstOrNull { n in it.names } ?: ALL.filter { u -> u.names.any { it.equals(n, ignoreCase = true) } }.distinct().singleOrNull()
+            ?.takeUnless { u -> n.length > 1 && n[0] in "mM" && n.drop(1).lowercase() in PREFIXED && u.names[0].first() != n[0] }
     }
+
+    // What milli and mega are both said of.
+    private val PREFIXED = setOf("l", "pa", "g")
 
     fun convert(value: BigDecimal, from: String, to: String): BigDecimal {
         val a = of(from) ?: throw BadSum("no unit \"$from\" is known")

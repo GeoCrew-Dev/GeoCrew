@@ -45,6 +45,31 @@ class TallyTest {
     }
 
     @Test
+    fun saysWhatItCouldNotRead() {
+        val f = listOf("65°", "65度", "约70", "30-75", "62", "").map { F("""{"倾角": "$it", "岩性": ${if (it.isEmpty()) "null" else "\"砂岩\""}}""") }
+        ask(Question(listOf(Condition("倾角", Op.GREATER, "60°"))), f).run { assertEquals(3L to 2L, all.count to unread) }
+        ask(Question(listOf(Condition("岩性", Op.NOT_EQUALS, "灰岩"))), f).run { assertEquals(6L to 1L, all.count to blank) }
+        // Another condition is not met either: that one is not left out for what it says.
+        ask(Question(listOf(Condition("倾角", Op.GREATER, "60"), Condition("岩性", Op.EQUALS, "灰岩"))), f).run { assertEquals(0L to 0L, all.count to unread) }
+        val days = listOf("2026/12/23", "2026年3月5日", "2026-12-24", "2026-12-23T08:00:00", "去年").map { F("""{"日期": "$it"}""") }
+        ask(Question(listOf(Condition("日期", Op.LESS, "2026-12-24"))), days).run { assertEquals(3L to 1L, all.count to unread) }
+        assertEquals(listOf(false, true, true), listOf("陡", "60°", "2026-12").map { Condition("x", Op.GREATER, it).orders })
+    }
+
+    // 350 and 10 are north on average, and a strike of 170 is one of 350.
+    @Test
+    fun directionsGoRound() {
+        fun mean(field: String, vararg v: Int) = ask(Question(figure = Figure(Figure.What.MEAN, field)), v.map { F("""{"$field": $it}""") }).all
+        fun near(expected: Double, got: Double?, round: Double) = assertTrue(got != null && got in 0.0..<round && abs((got - expected + round / 2).mod(round) - round / 2) < 1e-9, "$got")
+        near(0.0, mean("倾向", 350, 10, 355, 5).of(Figure.What.MEAN), 360.0)
+        near(100.0, mean("Dip_Direction", 80, 120).of(Figure.What.MEAN), 360.0)
+        near(0.0, mean("走向", 170, 10).of(Figure.What.MEAN), 180.0)
+        assertNull(mean("方位角", 0, 180).of(Figure.What.MEAN))
+        assertEquals(180.0, mean("倾角", 350, 10).of(Figure.What.MEAN))
+        assertNull(mean("倾角", 1).agree)
+    }
+
+    @Test
     fun countsByDayWhereThePhoneIs() {
         val made = listOf("2026-12-23T15:59:59Z", "2026-12-23T16:00:00Z", "2026-12-24T15:59:00Z", null).map { F("{}", made = it) }
         val today = LocalDate.parse("2026-12-24")

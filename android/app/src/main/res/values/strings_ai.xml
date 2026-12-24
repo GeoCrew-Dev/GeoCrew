@@ -55,6 +55,15 @@
         <item quantity="one">%1$d more was collected on a day not known (imported, a teammate\'s, or from before) and is not counted</item>
         <item quantity="other">%1$d more were collected on a day not known (imported, a teammate\'s, or from before) and are not counted</item>
     </plurals>
+    <plurals name="ai_answer_blank">
+        <item quantity="one">%1$d of these is not filled in</item>
+        <item quantity="other">%1$d of these are not filled in</item>
+    </plurals>
+    <plurals name="ai_answer_unread">
+        <item quantity="one">%1$d more is not a number or a date there (like “30–75”) and was left out</item>
+        <item quantity="other">%1$d more are not a number or a date there (like “30–75”) and were left out</item>
+    </plurals>
+    <string name="ai_answer_scattered">These point every way: the mean direction says little</string>
     <string name="ai_answer_no_day">Day not known</string>
     <string name="ai_answer_no_value">Not filled in</string>
     <string name="ai_answer_on_map">See it on the map</string>

@@ -26,8 +26,8 @@ class ToolActions(private val now: () -> ZonedDateTime = ZonedDateTime::now) {
     val actions: List<Action> = listOf(
         Tool(
             CALCULATE, "Calculate",
-            "Works out a sum exactly: + - * / % ^, brackets, pi and ${Calculator.FUNCTIONS.joinToString()}. Angles are in degrees. " +
-                "Inside a function a comma parts two numbers. Use it for every sum, however small",
+            "Works out a sum exactly: + - * / ^, brackets, pi and ${Calculator.FUNCTIONS.joinToString()}. 5% is 0.05; mod(a, b) is what is left of a / b. " +
+                "Angles are in degrees; azimuth(east, north) is the bearing from north of that way, atan2(y, x) the angle from east. Inside a function a comma parts two numbers. Use it for every sum, however small",
             """{"type": "object", "additionalProperties": false, "required": ["sum"], "properties": {"sum": {"type": "string"}}}""",
             """{"sum": "120 * sin(35)"}""",
         ) { p -> buildJsonObject { put("result", Calculator.work(p.text("sum").orEmpty())) } },
