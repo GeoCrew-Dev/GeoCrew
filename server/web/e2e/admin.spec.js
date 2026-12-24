@@ -48,6 +48,13 @@ test('the leader makes a role, gives it, changes it, and removes someone', async
   await expect(person(guest)).toContainText(words('removeMemberSure', { name: guest.nickname }))
   await person(guest).getByRole('button', { name: words('removeMember') }).click()
   await expect(person(guest)).toHaveCount(0)
+
+  await button('actionLog').click()
+  const log = admin.locator('.log li')
+  await expect(log.first()).toContainText(words('logRemoved', { by: leader.nickname, name: words('leftTeam') }))
+  await expect(admin.locator('.log')).toContainText(words('logRolesGiven', { by: leader.nickname, name: li.nickname, roles: '副队长' }))
+  await expect(admin.locator('.log')).toContainText(words('logRoleMade', { by: leader.nickname, role: '副队长' }))
+  await shot('a4-log')
 })
 
 test('someone who manages roles changes only what stands below them', async ({ page, baseURL, words, shot }) => {
@@ -62,6 +69,7 @@ test('someone who manages roles changes only what stands below them', async ({ p
   const admin = page.locator('.admin')
   const of = (who) => admin.locator('.people > li', { hasText: who.nickname })
   await expect(of(leader).getByRole('button')).toHaveCount(0)
+  await expect(admin.getByRole('button', { name: words('actionLog') })).toHaveCount(0)
   await expect(of(zhang).getByRole('button', { name: '顾问' })).toBeDisabled()
   await of(zhang).getByRole('button', { name: '采样员' }).click()
   await expect(of(zhang).getByRole('button', { name: '采样员' })).toHaveAttribute('aria-pressed', 'true')

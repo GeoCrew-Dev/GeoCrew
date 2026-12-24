@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api } from './api.js'
-import { whyNot } from './Chat.jsx'
+import { when, whyNot } from './Chat.jsx'
 import { t, tOr } from './i18n.js'
+import { said } from './log.js'
 import { BASE, byRank, GROUPS, levelOf, mayGrant, mayMember, mayRole, rankOf } from './roles.js'
 
 // Who is in the team and what they may do (protocol v1 5), over the map. [stamp] changes when the server says that
 // members or roles did.
-export function Admin({ ws, me, access, stamp, onClose }) {
+export function Admin({ ws, me, access, names, layers, stamp, onClose }) {
   const base = `/api/v1/workspaces/${ws}`
   const [got, setGot] = useState(null)
   const [tab, setTab] = useState('members')
@@ -35,12 +36,13 @@ export function Admin({ ws, me, access, stamp, onClose }) {
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       <div class="chips" role="group" aria-label={t('manage')}>
-        {['members', 'roles'].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
+        {['members', 'roles', ...(team?.leader === me ? ['actionLog'] : [])].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
       </div>
       {error && <p class="warn" role="alert">{error}</p>}
       {!team && !error && <p class="muted">{t('loading')}</p>}
       {team && tab === 'members' && <Members team={team} act={act} />}
       {team && tab === 'roles' && <Roles team={team} act={act} />}
+      {team?.leader === me && tab === 'actionLog' && <Log {...{ base, names, layers, stamp }} roles={team.roles} />}
     </section>
   )
 }
@@ -211,5 +213,31 @@ function Role({ role: opened, team, act, onClose }) {
         </div>
       )}
     </form>
+  )
+}
+
+const PAGE = 100
+
+// Who changed what, the latest first.
+function Log({ base, names, layers, roles, stamp }) {
+  const [entries, setEntries] = useState(null)
+  const [more, setMore] = useState(false)
+  const [error, setError] = useState('')
+  const read = (before) => api('GET', `${base}/audit?limit=${PAGE}${before ? `&before=${before}` : ''}`).then(({ data }) => {
+    setEntries((known) => (before ? [...known, ...data] : data))
+    setMore(data.length === PAGE)
+    setError('')
+  }).catch((e) => setError(whyNot(e)))
+  useEffect(() => void read(), [base, stamp])
+  return (
+    <>
+      <p class="muted">{t('logHint')}</p>
+      {error && <p class="warn" role="alert">{error}</p>}
+      {entries?.length === 0 && <p class="muted">{t('logEmpty')}</p>}
+      <ul class="people log">
+        {entries?.map((e) => <li key={e.id}><span class="muted small">{when(e.at)}</span> {said(e, { names, roles, layers, entries })}</li>)}
+      </ul>
+      {more && <button class="link" onClick={() => read(entries.at(-1).id)}>{t('older')}</button>}
+    </>
   )
 }

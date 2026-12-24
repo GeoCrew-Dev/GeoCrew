@@ -853,6 +853,13 @@ button:disabled {
   flex: none;
   width: auto;
 }
+.admin .log > li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.admin .log .small {
+  margin-right: 6px;
+}
 .tag {
   flex: none;
   padding: 1px 8px;

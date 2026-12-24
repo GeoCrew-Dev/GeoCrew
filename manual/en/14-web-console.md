@@ -193,7 +193,9 @@ Click **Manage** at the top. Anyone can look; what you can change depends on you
 
 Phones that are online follow at once. When two people change the same role, the second to save is told, and does not overwrite the first.
 
-The kind of team and codes for moving to another phone are on the phone (chapter 9). Permissions of a single layer, devices and the record of changes are not on the web page yet.
+**Record**: only the leader sees it. Who removed someone, changed a role, moved to another phone or signed in on a computer, and when; no one can delete it.
+
+The kind of team and codes for moving to another phone are on the phone (chapter 9). Permissions of a single layer and devices are not on the web page yet.
 
 ## When you are done
 
