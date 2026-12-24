@@ -86,12 +86,13 @@ object LayerFilters {
             if (now != filter) ds.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
         }
         for ((id, style) in project.styles) {
-            val rules = style["rules"] as? JsonArray ?: continue
-            val now = JsonArray(rules.map { r ->
+            val rules = (style["rules"] as? JsonArray)?.map { r ->
                 val where = ((r as? JsonObject)?.get("where") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@map r
                 JsonObject(r + ("where" to JsonPrimitive(Calls.layerRenamed(where, from, to))))
-            })
-            if (now != rules) ds.sql("UPDATE ${ProjectFormat.STYLE_TABLE} SET style = ${quote(JsonObject(style + ("rules" to now)).toString())} WHERE layer_id = ${quote(id)}")
+            }
+            val words = labelExprOf(style)?.let { Calls.layerRenamed(it, from, to) }
+            val now = JsonObject(style + listOfNotNull(rules?.let { "rules" to JsonArray(it) }, words?.let { "label_expr" to JsonPrimitive(it) }))
+            if (now != style) ds.sql("UPDATE ${ProjectFormat.STYLE_TABLE} SET style = ${quote(now.toString())} WHERE layer_id = ${quote(id)}")
         }
     }
 
@@ -162,6 +163,37 @@ object LayerFilters {
             // One that fails must not take the others with it: each is tried by itself, on the table, which tells it as well.
             val fine = whole.filter { runCatching { check(project, ds, layer, wheres[it]) }.isSuccess }
             runCatching { Ruled(run(fine), (wheres.indices - fine.toSet()).toList()) }.getOrElse { Ruled(emptyMap(), wheres.indices.toList()) }
+        }
+    }
+
+    /**
+     * What [expression], the words of layer [layer]'s labels, comes to for
+     * each feature, by its fid: the saved ones, with [filtered] only those the
+     * layer's filter lets through, and in place of those they change what the
+     * edits not saved yet make of the layer ([unsaved]). Nothing for one it
+     * gives nothing. Null when the layer cannot use it (a field it names has gone, say).
+     */
+    fun worded(project: Project, layer: String, expression: String, unsaved: Unsaved?, filtered: Boolean = false): Map<Long, String>? {
+        if (';' in expression || missing(project, layer, expression) != null) return null
+        return try {
+            project.data { ds ->
+                val only = if (filtered) usable(project, layer) else null
+                val found = HashMap<Long, String>()
+                fun take(ready: String, from: String, skip: Set<Long>) = rows(ds, "SELECT (fid + 0) AS $FID, CAST(($ready) AS TEXT) AS $WORDS FROM $from").forEach { row ->
+                    val words = row[WORDS]?.takeIf { it.isNotBlank() } ?: return@forEach
+                    row[FID]?.toDoubleOrNull()?.toLong()?.takeIf { it !in skip }?.let { found[it] = words }
+                }
+                take(project.expressions.ready(layer, expression), identifier(layer) + if (only == null) "" else " WHERE ($only)", unsaved?.touched.orEmpty())
+                if (unsaved != null) {
+                    val batches = batches(project.target(layer).store.fields, unsaved.features)
+                    project.expressions.on(layer, unsaved.features, batches, listOf(expression)) { (ready) -> batches.forEach { take(ready, "($it)", emptySet()) } }
+                }
+                found
+            }
+        } catch (e: LongWork.Stopped) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -352,6 +384,9 @@ object LayerFilters {
 
     // The column the place of the rule a feature meets comes back in.
     private const val RULE = "geocrew_rule"
+
+    // The column what a label says comes back in.
+    private const val WORDS = "geocrew_words"
 
     // SQLite takes at most 500 terms in a compound SELECT, and a statement of at most a million bytes.
     private const val BATCH_ROWS = 400

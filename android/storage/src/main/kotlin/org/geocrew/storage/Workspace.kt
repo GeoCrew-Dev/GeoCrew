@@ -193,6 +193,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
                 "lets through, with filter, how many it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
                 "for a layer drawn by rules (layer.style) each feature has rule, the place (from 0) of the first it meets, and rules_broken lists those the layer cannot use; " +
+                "for one labelled by an expression each has label, what it comes to, and label_broken is true when the layer cannot use it; " +
                 "a layer too big for this phone's memory is not read (too_big), unless filtered gives few enough of it; with fids only those features, whatever the filter. revision stands for the features given: given back as revision with the " +
                 "same srs and filtered, the answer is unchanged and has no features while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
@@ -232,6 +233,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 ?: (if (edited) editing.features(layer) else null) ?: store.packed()
             val wheres = rulesOf(project.styles[project.layers.first { it.name == layer }.id])
             val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, editing.unsaved(layer), filtered && asked == null)
+            val words = labelExprOf(project.styles[project.layers.first { it.name == layer }.id])
+            val worded = words?.let { LayerFilters.worded(project, layer, it, editing.unsaved(layer), filtered && asked == null) }
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
                 val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -244,6 +247,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                         put("geometry", geometry ?: JsonNull)
                         put("properties", f.properties)
                         ruled?.rules?.get(f.fid)?.let { put("rule", it) }
+                        worded?.get(f.fid)?.let { put("label", it) }
                     }
                 }
             }
@@ -254,6 +258,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (shown != null) LayerFilters.of(project, layer)?.let { put("filter", it) }
                     if (shown?.broken == true) put("filter_broken", true)
                     if (ruled != null && ruled.broken.isNotEmpty()) putJsonArray("rules_broken") { ruled.broken.forEach { add(it) } }
+                    if (words != null && worded == null) put("label_broken", true)
                     put("features", listed(features))
                     if (shown != null && shown.hidden > 0) put("hidden", shown.hidden)
                     state()
@@ -617,7 +622,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
                 "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
-                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
+                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; line (solid, dash, dot or dash_dot) how lines and the edges of areas run; stroke (a colour, #00000000 for none) goes round points and areas; " +
+                "a class, a range or a rule can have its own size, width, shape, line and stroke in place of the layer's; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
+                "label_halo is the colour round their letters (#00000000 for none), label_offset [right, down] moves them, in dp (-60 to 60); zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
         ) { p ->
@@ -985,8 +992,11 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             // A filter that asks what day it is, or for chance, may let others through each time.
             if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter ${project.expressions.stampOf(filter)}")
             for (f in project.target(layer).store.fields) add("${f.name}:${f.type}")
-            // By which rule each feature is drawn is given with it.
-            for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where ${project.expressions.stampOf(where)}")
+            // By which rule each feature is drawn, and what its label says, is given with it.
+            fun stamp(mark: String, expression: String) = add(if (Filters.changing(expression)) "${CALLS.incrementAndGet()}" else "$mark$expression ${project.expressions.stampOf(expression)}")
+            val style = project.styles[own.id]
+            for (where in rulesOf(style)) stamp("?", where)
+            labelExprOf(style)?.let { stamp("\"", it) }
         }.toString()
     }
 
@@ -1284,18 +1294,22 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         private val BOOKMARK_DELETE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}}""",
         )
+        // What a class, a range or a rule of a style may have of its own besides its colour.
+        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}"""
         private val STYLE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "style"], "properties": {"layer": {"type": "string"},
                 "style": {"type": "object", "additionalProperties": false, "properties": {"color": {"type": "string"}, "size": {"type": "number"},
                 "width": {"type": "number"}, "fill": {"type": "number"}, "field": {"type": "string"}, "label": {"type": "string"},
                 "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"}, "label_zoom": {"type": "number"}, "zoom": {"type": "number"},
-                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]},
+                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"},
+                "label_expr": {"type": "string", "maxLength": 2000}, "label_halo": {"type": "string"},
+                "label_offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],
-                "properties": {"value": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}}}},
+                "properties": {"value": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, $LOOK_PARAMS}}},
                 "rules": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["where", "color"],
-                "properties": {"where": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, "name": {"type": "string"}}}},
+                "properties": {"where": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, "name": {"type": "string"}, $LOOK_PARAMS}}},
                 "ranges": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["from", "to", "color"],
-                "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "color": {"type": "string"}}}}}}}}""",
+                "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "color": {"type": "string"}, $LOOK_PARAMS}}}}}}}""",
         )
         private val RENAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"], "properties": {"layer": {"type": "string"}, "to": {"type": "string"}}}""",
