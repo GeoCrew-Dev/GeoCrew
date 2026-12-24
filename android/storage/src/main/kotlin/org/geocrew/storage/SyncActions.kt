@@ -491,6 +491,17 @@ class SyncActions(
             }
         },
         SyncAction(
+            SAME_NAMES, "Points of the same name",
+            "The names that points of one layer of the open project have from two members or more (each phone counts from D001 by itself), as " +
+                "the project here is: the layer, the name and its points (fid, and whose: collector, mine, or left for someone no longer in the " +
+                "team), at most 200 names, count telling how many there are. Nothing is changed",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) {
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            ActionResult.Done(SameNames.list(project, account.member, accounts.nicknames(project.id)))
+        },
+        SyncAction(
             CONFLICTS, "Conflicts",
             "The conflicts of the open project waiting to be settled (protocol v1 6.5), as their records came: the layer, the feature (fid, " +
                 "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when, and whether this phone may settle it (settles: " +
@@ -847,6 +858,7 @@ class SyncActions(
             val nicknames = accounts.nicknames(project.id)
             val collected = (p["collected"] as? JsonPrimitive)?.booleanOrNull == true
             val editors = project.data { if (collected) Outbox.owners(it, id) else Outbox.editors(it, id) }
+            val unknown = if (collected) project.data { Outbox.unowned(it, id) } else emptyList()
             ActionResult.Done(
                 buildJsonObject {
                     putJsonArray("editors") {
@@ -858,7 +870,7 @@ class SyncActions(
                             add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else if (nickname != null) put("nickname", nickname) else put("left", true) })
                         }
                     }
-            val unknown = if (collected) project.data { Outbox.unowned(it, id) } else emptyList()
+                    if (unknown.isNotEmpty()) putJsonArray("unknown") { unknown.forEach { add(JsonPrimitive(it)) } }
                 },
             )
         },
@@ -870,7 +882,6 @@ class SyncActions(
         ) { p -> changeField(p.text("layer")!!, p.text("field")!!, p.text("to")!!.trim()) },
         SyncAction(
             FIELD_DELETE, "Delete shared field",
-                    if (unknown.isNotEmpty()) putJsonArray("unknown") { unknown.forEach { add(JsonPrimitive(it)) } }
             "Deletes a field of a layer the open project shares with its team, there (its values stay in the server's history) and " +
                 "here with every value in it, online only; it cannot be undone. The team having changed the layer meanwhile fails stale",
             Risk.DELETE, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "备注"}""",
@@ -1119,6 +1130,7 @@ class SyncActions(
                 put("rejected", pushed.rejected)
                 put("conflicts", pushed.conflicts + (pulled?.conflicts ?: 0))
                 put("open_conflicts", Conflicts.open(sync.project))
+                put("same_names", SameNames.count(sync.project, account.member))
                 put("structure", sync.project.data { SharedSchema.unsent(it, sync.project) }.size)
                 renamed(sync)
                 if (pulled == null || pulled.held) put("pulled", JsonNull) else put("pulled", pulled.rows)
@@ -1306,6 +1318,7 @@ class SyncActions(
         const val STATUS = "sync.status"
         const val KEY = "sync.key"
         const val CONFLICTS = "sync.conflicts"
+        const val SAME_NAMES = "sync.same_names"
         const val FILE = "sync.file"
         const val RESOLVE = "sync.resolve"
         const val REJECTED = "sync.rejected"

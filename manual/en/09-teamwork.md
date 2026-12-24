@@ -25,6 +25,7 @@ The team page from top to bottom:
 | **Tasks** | Tasks given to you and by you; see "Tasks" below |
 | **Review** | Features returned to you, and those still to be reviewed; see "Review" below |
 | **Statistics** | How much everyone collected each day; see "Statistics" below |
+| **Names used twice** | Points of two people with the same name; see "Names used twice" below |
 | **Open in QGIS** | The team's data in QGIS on a computer; see "Open in QGIS" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
@@ -391,7 +392,7 @@ For a Shared team, the whole project stays on the phone.
 - **Layers and fields**: which can be changed offline and which need a connection, see chapter 6, "Changing layers and fields in a team project".
 - **Layers deleted by a teammate**: see chapter 6.
 - **Daily backups**: a team project cannot go back to how it was before; you can only **Save as a new project**; see chapter 2.
-- **Point numbers clash**: the point name filled in when placing a point (chapter 4, "Point names numbered for you") only looks at the points on this phone. When two people each place a point while offline, both get the same number, for example `D013`; in an **Individual** team everyone only sees their own points and each starts from `D001`. GeoCrew does not warn about repeated numbers. What to do: agree in advance that each person uses their own prefix for point names (for example Zhang San starts from `Z001`, changing each point by hand), or have the leader renumber them after the day's work.
+- **Point names repeat**: each phone numbers its own points from `D001`; see "Names used twice" below.
 - **Sharing my position**: see "Sharing positions" below.
 - **Showing names**: on the map, tap **Menu** → **Map** → **Show names**, and under each feature's label is who last changed it, or who collected it; see chapter 3.
 - **Chat**: see chapter 10.
@@ -409,6 +410,28 @@ For a Shared team, the whole project stays on the phone.
   - **Do not allow a code or QR code that someone else sent you.** Whoever's computer shows the code on its web page signs in with your account.
   - The computer's name in the confirm box (for example "Windows · Chrome") is what the computer says about itself, and is no proof.
   - Always tap **Sign out** on the web page when you are done. The confirm box says it can be signed out later from the team's device list, but the phone has no device list yet. If you forget to sign out, or allowed the wrong one, for now the only way is for the leader to remove you from the team (which also stops the web page), and for you to join again with an invite code, as a new member. (To be checked: whether a device list will come.)
+
+## Names used twice
+
+The point name filled in when placing a point (chapter 4, "Point names numbered for you") only looks at the points on this phone. When two people each place a point while offline, both get the same number; in an **Individual** team everyone only sees their own points and starts from `D001`.
+
+### First, a prefix of your own
+
+1. On the home page tap **Settings**, and under **Team** tap **Prefix for my points' names**.
+2. Enter a letter or two, your initials for example, and tap **Save**.
+
+From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own. Other projects get no prefix, and points already there keep their names.
+
+### When names repeat already
+
+If, after a sync, points of two people in one layer have the same name, you see **n point names are used by two people**; tap **View**. The same ones are said only once; later, tap **Names used twice** on the team page.
+
+That page lists them name by name, says whose each point is, and opens it on the map. **GeoCrew renames nothing**: agree on it, then whoever collected a point renames their own, saves and syncs.
+
+- Only point layers are looked at. Lines and areas are often named after a rock unit or a road, and may well share a name.
+- Only points on this phone count: in an **Individual** team, only those who see everyone's points (the leader, for example) are told.
+
+<!-- Screenshot: the Names used twice page; the dialog with the prefix -->
 
 ## Tasks
 

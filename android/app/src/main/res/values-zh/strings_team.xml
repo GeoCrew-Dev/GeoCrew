@@ -330,4 +330,19 @@
     <plurals name="names_uncollected">
         <item quantity="other">有 %1$d 个没标名字：同勘升级以前收到的，不知道是谁采的</item>
     </plurals>
+    <string name="settings_name_prefix">我的点名前缀</string>
+    <string name="settings_name_prefix_none">没有。团队里每个人都从 D001 编起，会重号</string>
+    <string name="settings_name_prefix_on">新点叫 %1$s</string>
+    <string name="settings_name_prefix_body">在团队工程里定点时，自动编的点名前面加上它，和队友的分得开。比如填姓「李」。已经有的点不改名。</string>
+    <string name="settings_name_prefix_label">前缀（最多 8 个字）</string>
+    <string name="same_names_title">重复的点名</string>
+    <plurals name="same_names_found">
+        <item quantity="other">%1$d 个点名两个人都用了</item>
+    </plurals>
+    <string name="same_names_about">同一个图层里，两个人的点用了同一个名字。点一下到地图上看，由采的人改自己的。同勘不会替你们改名。</string>
+    <string name="same_names_none">没有重复的点名</string>
+    <string name="same_names_mine">我的</string>
+    <string name="same_names_of">%1$s 的</string>
+    <string name="same_names_unknown">不知道谁采的</string>
+    <string name="same_names_more">还有 %1$d 个点名重复。先改这些，再打开这一页</string>
 </resources>

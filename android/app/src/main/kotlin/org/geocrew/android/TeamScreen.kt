@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
@@ -82,6 +83,7 @@ fun TeamScreen(
     onBack: () -> Unit,
     onMembers: () -> Unit,
     onConflicts: () -> Unit,
+    onSameNames: () -> Unit,
     onRejected: () -> Unit,
     onTasks: () -> Unit,
     onReviews: () -> Unit,
@@ -392,6 +394,15 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.BarChart, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onStats),
+                    )
+                }
+                // Points two members gave the same name.
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.same_names_title)) },
+                        leadingContent = { Icon(Icons.Rounded.ContentCopy, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onSameNames),
                     )
                 }
                 // The team's data in QGIS on a computer (protocol v1 17).

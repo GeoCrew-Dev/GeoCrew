@@ -154,6 +154,7 @@ private sealed interface Screen {
     data class Team(val name: String) : Screen { override val key = "project-team:$name" }
     data class Members(val name: String) : Screen { override val key = "project-members:$name" }
     data class Conflicts(val name: String) : Screen { override val key = "project-conflicts:$name" }
+    data class SameNames(val name: String) : Screen { override val key = "project-same-names:$name" }
     data class Rejected(val name: String) : Screen { override val key = "project-rejected:$name" }
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
     data class Chat(val name: String) : Screen { override val key = "project-chat:$name" }
@@ -176,6 +177,7 @@ private sealed interface Screen {
             key.startsWith("project-team:") -> Team(key.removePrefix("project-team:"))
             key.startsWith("project-members:") -> Members(key.removePrefix("project-members:"))
             key.startsWith("project-conflicts:") -> Conflicts(key.removePrefix("project-conflicts:"))
+            key.startsWith("project-same-names:") -> SameNames(key.removePrefix("project-same-names:"))
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
             key.startsWith("project-stats:") -> Stats(key.removePrefix("project-stats:"))
@@ -386,6 +388,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onLayers = { push(Screen.Layers(screen.name)) },
                 onFiles = { push(Screen.Files()) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
+                onSameNames = { push(Screen.SameNames(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
                 onTasks = { push(Screen.Tasks(screen.name)) },
                 onReviews = { push(Screen.Reviews(screen.name)) },
@@ -404,6 +407,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onMembers = { push(Screen.Members(screen.name)) },
                 onGone = { stack = listOf(Screen.Home.key) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
+                onSameNames = { push(Screen.SameNames(screen.name)) },
                 onRejected = { push(Screen.Rejected(screen.name)) },
                 onTasks = { push(Screen.Tasks(screen.name)) },
                 onReviews = { push(Screen.Reviews(screen.name)) },
@@ -412,6 +416,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             )
             is Screen.Members -> MembersScreen(graph, screen.name, onBack = ::pop)
             is Screen.Conflicts -> ConflictsScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
+            is Screen.SameNames -> SameNamesScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
             is Screen.Rejected -> RejectedScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
             is Screen.Layers -> LayersScreen(
                 graph, screen.name, onBack = ::pop,
@@ -461,6 +466,7 @@ private fun projectOf(screen: Screen): String? = when (screen) {
     is Screen.Team -> screen.name
     is Screen.Members -> screen.name
     is Screen.Conflicts -> screen.name
+    is Screen.SameNames -> screen.name
     is Screen.Rejected -> screen.name
     is Screen.Layers -> screen.name
     is Screen.Table -> screen.name

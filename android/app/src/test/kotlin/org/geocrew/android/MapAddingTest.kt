@@ -32,6 +32,7 @@ class MapAddingTest {
     private val measuring = MeasuringState()
     private val remembered = HashMap<String, String?>()
     private var trackLayer: String? = null
+    private var prefix = ""
 
     private val edits = MapEdits(
         invoke = { action, params ->
@@ -54,6 +55,7 @@ class MapAddingTest {
         language = { "zh" },
         crosshair = { LatLng(30.123456789, 114.0) },
         onTrackLayer = { trackLayer = it },
+        namePrefix = { prefix },
     )
 
     private fun layer(name: String, geometry: String, visible: Boolean = true, count: Int = 3) = MapLayer(name, "id-$name", Color.Red, count, visible, geometry)
@@ -167,6 +169,11 @@ class MapAddingTest {
         adds.place()
         assertEquals(Draft("野外点", 114.0, 30.1234568, JsonObject(mapOf("点名" to JsonPrimitive("D008")))), adding.draft)
         assertEquals(false, adding.placing)
+        // A member's own prefix: counted on its own, so theirs and a teammate's D001 differ.
+        prefix = "李"
+        adds.startPlacing("野外点")
+        adds.place()
+        assertEquals(JsonPrimitive("李D001"), adding.draft?.values?.get("点名"))
         adds.startPlacing("没有名字")
         adds.place()
         assertEquals(emptyMap(), adding.draft?.values?.toMap())

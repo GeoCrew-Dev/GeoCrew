@@ -17,6 +17,9 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
  * The app's own settings, kept in its preferences. They are Compose state, so
  * the screens change as soon as a setting does.
  */
+/** How long a prefix of point names may be: names stay readable on the map. */
+internal const val MOST_PREFIX = 8
+
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("geocrew", Context.MODE_PRIVATE)
 
@@ -107,6 +110,15 @@ class AppSettings(context: Context) {
     fun changeSyncOnSave(on: Boolean) {
         syncOnSave = on
         prefs.edit { putBoolean(SYNC_ON_SAVE, on) }
+    }
+
+    /** Put before the names GeoCrew gives the user's points in a team's project (D001 becomes 李D001), so two members' differ. */
+    var namePrefix by mutableStateOf(prefs.getString(NAME_PREFIX, null).orEmpty())
+        private set
+
+    fun changeNamePrefix(prefix: String) {
+        namePrefix = prefix.trim().take(MOST_PREFIX)
+        prefs.edit { putString(NAME_PREFIX, namePrefix) }
     }
 
     /** Whether drawing snaps to the vertices and edges of features near the crosshair. */
@@ -218,6 +230,13 @@ class AppSettings(context: Context) {
         prefs.edit { putString(NAMES_SHOWN + projectId, names.name) }
     }
 
+    /** How many point names members share in project [projectId] the user was last told of: said again only when there are more. */
+    fun sameNamesTold(projectId: String): Int = prefs.getInt(SAME_NAMES_TOLD + projectId, 0)
+
+    fun tellSameNames(projectId: String, count: Int) {
+        prefs.edit { putInt(SAME_NAMES_TOLD + projectId, count) }
+    }
+
     fun setBasemapKind(projectId: String, kind: String) {
         prefs.edit { putString(BASEMAP_KIND + projectId, kind) }
     }
@@ -296,6 +315,8 @@ class AppSettings(context: Context) {
         const val SNAPPING = "snapping"
         const val FILES_ON_WIFI = "files_on_wifi"
         const val SYNC_ON_SAVE = "sync_on_save"
+        const val NAME_PREFIX = "name_prefix"
+        const val SAME_NAMES_TOLD = "same_names_told-"
         const val SNAP_REACH = "snap_reach_dp"
         const val TRACK_INTERVAL = "track_interval_s"
         const val TRACK_STEP = "track_step_m"

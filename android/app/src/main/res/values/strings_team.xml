@@ -341,4 +341,20 @@
         <item quantity="one">%1$d has no name: it came before GeoCrew was updated, and who collected it is not known</item>
         <item quantity="other">%1$d have no name: they came before GeoCrew was updated, and who collected them is not known</item>
     </plurals>
+    <string name="settings_name_prefix">Prefix for my points\' names</string>
+    <string name="settings_name_prefix_none">None. Everyone in a team counts from D001, so names repeat</string>
+    <string name="settings_name_prefix_on">A new point is called %1$s</string>
+    <string name="settings_name_prefix_body">In a team project, this goes before the names GeoCrew gives your new points, to tell them from your teammates\'. Your initials, for example. Points already there keep their names.</string>
+    <string name="settings_name_prefix_label">Prefix (up to 8 characters)</string>
+    <string name="same_names_title">Names used twice</string>
+    <plurals name="same_names_found">
+        <item quantity="one">%1$d point name is used by two people</item>
+        <item quantity="other">%1$d point names are used by two people</item>
+    </plurals>
+    <string name="same_names_about">In one layer, points of two people have the same name. Tap one to see it on the map; whoever collected it renames their own. GeoCrew never renames them for you.</string>
+    <string name="same_names_none">No names are used twice</string>
+    <string name="same_names_mine">Mine</string>
+    <string name="same_names_of">%1$s\'s</string>
+    <string name="same_names_unknown">Who collected it is not known</string>
+    <string name="same_names_more">%1$d more names are used twice. Settle these, then open this page again</string>
 </resources>

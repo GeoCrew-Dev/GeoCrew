@@ -105,6 +105,7 @@ fun MapScreen(
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
+    onSameNames: () -> Unit,
     onTable: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -288,6 +289,7 @@ fun MapScreen(
         language = { AppLanguage.speaking(context) },
         crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
         onTrackLayer = { saving.layer = it },
+        namePrefix = { if (team.linked) graph.settings.namePrefix else "" },
     )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
@@ -485,6 +487,14 @@ fun MapScreen(
         onMoved = graph::storageMoved,
         onConflicts = onConflicts,
         onTeam = onTeam,
+        sameNames = { n ->
+            data.id?.let { id ->
+                val told = graph.settings.sameNamesTold(id)
+                if (n != told) graph.settings.tellSameNames(id, n)
+                if (n > told) context.resources.getQuantityString(R.plurals.same_names_found, n, n) else null
+            }
+        },
+        onSameNames = onSameNames,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
     if (open.names) {
