@@ -128,6 +128,24 @@ Draws a table of beds with their depths, of a borehole, a well, a trench or a lo
 - Patterns go by the words for the rock or soil. One that is not known stays blank, and it says which.
 - A filter on the layer makes no difference: all rows of the hole are drawn.
 
+## Section across the map
+
+Draw a line on the map and see what lies under it, as far as the map can say: the ground comes from the heights (DEM), the units and faults the line crosses are set on it, and attitudes nearby are drawn at their apparent dips. On the map: Menu → Analysis → Section across the map.
+
+1. **What it needs**: a raster of heights, added on the layers page (chapter 8). Units, faults and attitudes are used where you have them; leave out the rest.
+2. **The section line**: tap Draw a section line on the map, tap the start, the bends and the end, then Done. It goes into the layer Section lines, where it can be changed or deleted like any other. Back on the page it is picked already. Any other line will do too: a fault, a road, a river.
+3. With edits not saved, the page has Save the edits: tap it and the section is drawn.
+4. **The layers**: under Units pick a layer of areas, then the field of their names; where the rocks are in another field, pick it for the patterns. Under Attitudes pick a layer of points and the fields of the dip direction and dip; with strikes, turn on This field holds the strike. Faults with a dip direction and dip run down at their apparent dip; the others get a short stroke at the ground.
+5. **Reading it**: A, the start, is on the left, A′ on the right. Tap a unit for its name and where it begins and ends; Show on map goes to its area.
+6. Save to a file, at the top right: PDF, Word, PNG or SVG, at the scale picked under Scale when saved.
+
+- **Only a narrow strip under the ground is drawn**. Nobody has seen what lies deeper, and the map does not say. The dashed lines between units run down as the nearest attitude on the section does: they are inferred. Without attitudes they are not drawn.
+- **Draw heights larger**: for gentle ground. Slopes and dips then look steeper than they are; the attitudes written stay as measured, and a line under the section says so.
+- **Which attitudes**: each is taken to the line along its strike, and used when that is no farther than a tenth of the line's length; pick 50 m to 5000 m instead if you like. How many were too far off or not filled in is said under the section.
+- Where there are no heights nothing is drawn; where no unit is, it is left blank; where units lie over each other, the smaller is drawn. Each is said with its distances.
+- With a filter on, only what it lets through is used.
+- The section line must be whole: one in several parts will not do.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".
@@ -140,4 +158,5 @@ Features marked from a figure have an orange ring, or an orange edge for lines a
 - The projections, mean planes and densities were checked against the open-source mplstereonet; the mean of a rose diagram and the statistics against numpy and scipy.
 - **Smoothed** density is Kamb's (1959), smoothed as Vollmer (1995) does.
 - "No direction stands out" is Rayleigh's test at 5%.
+- Apparent dip in a section across the map: tan apparent dip = tan dip × cos(way of the section − dip direction).
 - True thickness in a measured section: slope length × (sin dip × cos slope × cos(azimuth − dip direction) + sin slope × cos dip). Checked against the 17 legs of table 1 in Xu Bianyuan, Regional Geology of China 17(1), 1998, pp. 81–86, to within 0.05 m.

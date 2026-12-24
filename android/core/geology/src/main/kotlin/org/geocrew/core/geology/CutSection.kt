@@ -5,7 +5,6 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import org.geocrew.core.project.Planes
 import org.geocrew.core.project.Shapes
@@ -18,6 +17,11 @@ class CutLine(places: List<Xy>) {
     init {
         require(points.size >= 2) { "a section needs a line with two places" }
     }
+
+    private val west = points.minOf { it.x }
+    private val east = points.maxOf { it.x }
+    private val south = points.minOf { it.y }
+    private val north = points.maxOf { it.y }
 
     /** How far along each of [points] lies. */
     val marks: List<Double> = points.zipWithNext().runningFold(0.0) { sum, (a, b) -> sum + hypot(b.x - a.x, b.y - a.y) }
@@ -43,6 +47,9 @@ class CutLine(places: List<Xy>) {
 
     /** The stretches of this line inside an area of [rings], its holes among them. */
     fun inside(rings: List<List<Xy>>): List<ClosedFloatingPointRange<Double>> {
+        // Most areas of a map lie nowhere near: told by their extent, before anything is worked out.
+        val outline = rings.firstOrNull()?.takeIf { it.size > 2 } ?: return emptyList()
+        if (outline.maxOf { it.x } < west || outline.minOf { it.x } > east || outline.maxOf { it.y } < south || outline.minOf { it.y } > north) return emptyList()
         val cuts = (listOf(0.0, length) + marks + rings.flatMap { r -> crossings(if (r.first() == r.last()) r else r + r.first()) }).distinct().sorted()
         val out = ArrayList<ClosedFloatingPointRange<Double>>()
         for ((from, to) in cuts.zipWithNext()) {
@@ -97,15 +104,16 @@ class CutBoundary(val name: String, val at: Double, val plane: Planes.Plane?, va
 /** An attitude taken to the section from [away] metres off. */
 class CutAttitude(val at: Double, val away: Double, val plane: Planes.Plane, val id: Long)
 
-/** What is wrong with a cut section, from [from] to [to] metres along: no height there, no unit of the map, or more than one. */
-class CutProblem(val kind: Kind, val from: Double, val to: Double) {
+/** What is wrong with a cut section, from [from] to [to] metres along: no height there, no unit of the map, or more than one, of which [hidden] are not drawn. */
+class CutProblem(val kind: Kind, val from: Double, val to: Double, val hidden: List<String> = emptyList()) {
     enum class Kind { NO_HEIGHT, NO_UNIT, TWO_UNITS }
 }
 
 /**
  * A section cut along [line]: the [ground] as heights at distances along it,
  * null where there is none, and what the map has there. Where units lie over
- * one another the one that began first is kept, and [problems] says so.
+ * one another the one that takes the shorter stretch is kept, as a small body
+ * drawn on a large one without a hole for it shows on the map; [problems] says so.
  */
 class CutSection private constructor(val line: CutLine, val ground: List<Pair<Double, Double?>>, val units: List<CutUnit>, val boundaries: List<CutBoundary>, val attitudes: List<CutAttitude>, val problems: List<CutProblem>) {
     /** The ground's height at [s], between the two read on its sides; null where either is not known. */
@@ -124,6 +132,10 @@ class CutSection private constructor(val line: CutLine, val ground: List<Pair<Do
         // Slivers between neighbours drawn a little apart are not worth a word.
         private fun sliver(line: CutLine) = max(line.length * 1e-4, 0.01)
 
+        /** A section worked out before by [of], put together from what it held. */
+        fun again(line: CutLine, ground: List<Pair<Double, Double?>>, units: List<CutUnit>, boundaries: List<CutBoundary>, attitudes: List<CutAttitude>, problems: List<CutProblem>): CutSection =
+            CutSection(line, ground, units, boundaries, attitudes, problems)
+
         fun of(line: CutLine, ground: List<Pair<Double, Double?>>, units: List<CutUnit>, boundaries: List<CutBoundary>, attitudes: List<CutAttitude>): CutSection {
             val problems = ArrayList<CutProblem>()
             val least = sliver(line)
@@ -140,16 +152,28 @@ class CutSection private constructor(val line: CutLine, val ground: List<Pair<Do
             from?.let { problems += CutProblem(CutProblem.Kind.NO_HEIGHT, it, rows.last().first) }
 
             val kept = ArrayList<CutUnit>()
-            var done = 0.0
-            for (u in units.sortedWith(compareBy({ it.from }, { it.to }))) {
-                if (u.from - done > least) problems += CutProblem(CutProblem.Kind.NO_UNIT, done, u.from)
-                if (done - u.from > least) problems += CutProblem(CutProblem.Kind.TWO_UNITS, u.from, min(done, u.to))
-                val start = max(u.from, done)
-                if (u.to - start > least) kept += if (start == u.from) u else CutUnit(u.name, u.rock, start, u.to, u.id)
-                done = max(done, u.to)
+            val marks = (units.flatMap { listOf(it.from, it.to) } + 0.0 + line.length).filter { it in 0.0..line.length }.distinct().sorted()
+            // One of what is said going on from the one before it, all but touching.
+            fun say(kind: CutProblem.Kind, a: Double, b: Double, hidden: List<String> = emptyList()) {
+                val last = problems.lastOrNull { it.kind == kind }
+                if (last != null && a - last.to <= least && last.hidden == hidden) problems[problems.indexOf(last)] = CutProblem(kind, last.from, b, hidden) else problems += CutProblem(kind, a, b, hidden)
             }
-            if (units.isNotEmpty() && line.length - done > least) problems += CutProblem(CutProblem.Kind.NO_UNIT, done, line.length)
-            return CutSection(line, rows, kept, boundaries.sortedBy { it.at }, attitudes.sortedBy { it.at }, problems.sortedBy { it.from })
+            var shown: CutUnit? = null
+            for ((a, b) in marks.zipWithNext()) {
+                val here = units.filter { it.from <= a && it.to >= b }
+                val top = here.minWithOrNull(compareBy({ it.to - it.from }, { -it.id }))
+                if (top == null) say(CutProblem.Kind.NO_UNIT, a, b)
+                if (here.size > 1) say(CutProblem.Kind.TWO_UNITS, a, b, (here - top!!).map { it.name }.distinct())
+                if (top == null) shown = null
+                else if (top === shown) kept[kept.size - 1] = kept.last().let { CutUnit(it.name, it.rock, it.from, b, it.id) }
+                else {
+                    shown = top
+                    kept += CutUnit(top.name, top.rock, a, b, top.id)
+                }
+            }
+            if (units.isEmpty()) problems.removeAll { it.kind == CutProblem.Kind.NO_UNIT }
+            problems.removeAll { it.kind != CutProblem.Kind.NO_HEIGHT && it.to - it.from <= least }
+            return CutSection(line, rows, kept.filter { it.to - it.from > least }, boundaries.sortedBy { it.at }, attitudes.sortedBy { it.at }, problems.sortedBy { it.from })
         }
     }
 }

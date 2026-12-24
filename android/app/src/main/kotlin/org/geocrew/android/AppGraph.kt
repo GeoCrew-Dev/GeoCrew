@@ -53,7 +53,7 @@ import org.maplibre.android.camera.CameraPosition
  * A layer to show in full, or one feature of it ([fid]), which the map then
  * opens; or with [bounds] (west, south, east, north) a place to show, as a
  * raster's extent. With [profile] the chart of the profile it holds opens too.
- * With [fids], those features of the layer.
+ * With [fids], those features of the layer. With [draw] a line is begun in it.
  */
 data class Zoom(
     val layer: String,
@@ -62,6 +62,7 @@ data class Zoom(
     val layers: List<String> = emptyList(),
     val profile: Boolean = false,
     val fids: Set<Long> = emptySet(),
+    val draw: Boolean = false,
 )
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
@@ -231,7 +232,7 @@ class AppGraph(private val app: Application) {
         SampleActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
         ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
-        CutActions(ws).actions.forEach(registry::register)
+        CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online

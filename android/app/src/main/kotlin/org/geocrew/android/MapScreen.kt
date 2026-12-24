@@ -243,6 +243,12 @@ fun MapScreen(
                         // A raster's extent, from the layers page.
                         val (west, south, east, north) = bounds
                         mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
+                    } else if (zoom.draw) {
+                        // A line into that layer, from where the map stands.
+                        adding.placing = false
+                        measuring.stop()
+                        draw.start(zoom.layer, area = false)
+                        draw.center = mapView.awaitMap().cameraPosition.target?.wrap()
                     } else {
                         // A layer's features, or those of a group's layers together.
                         val shown = if (zoom.fids.isNotEmpty()) {
@@ -543,6 +549,7 @@ fun MapScreen(
             MapTool.ROSE -> onChart(ChartKind.ROSE)
             MapTool.STATS -> onChart(ChartKind.STATS)
             MapTool.COLUMN -> onChart(ChartKind.COLUMN)
+            MapTool.CUT -> onChart(ChartKind.CUT)
             MapTool.NOTEBOOK -> onNotebook()
             MapTool.SECTION -> onSection()
             MapTool.SAMPLES -> onSamples()

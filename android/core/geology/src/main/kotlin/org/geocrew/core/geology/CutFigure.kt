@@ -88,7 +88,8 @@ object CutFigure {
         val legend = RockLegend(section.units.mapNotNull { RockPatterns.of(it.rock) }.distinct(), chinese, MARGIN, whole - MARGIN, foot, width)
         val side = HeightSide(MARGIN + SIDE - 1.0, low, top, unit * high)
 
-        val patches = strips.mapIndexed { i, s -> Patch(s.top + s.foot.reversed(), listOf(s.unit.id), i) }
+        // Each by the unit it is of, by its place in the section's.
+        val patches = strips.map { s -> Patch(s.top + s.foot.reversed(), listOf(s.unit.id), section.units.indexOf(s.unit)) }
         return Figure(whole, frame.height(legend.foot), patches = patches) { inks ->
             frame.title(this, inks)
             frame.notes(this, inks, legend.foot)

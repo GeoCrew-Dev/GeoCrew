@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
@@ -110,6 +111,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ROSE("rose", R.string.menu_analysis, R.string.geo_rose, Icons.Rounded.DataUsage),
     STATS("stats", R.string.menu_analysis, R.string.geo_stats, Icons.Rounded.BarChart),
     COLUMN("column", R.string.menu_analysis, R.string.geo_column, Icons.Rounded.ViewAgenda),
+    CUT("cut", R.string.menu_analysis, R.string.geo_cut, Icons.Rounded.Landscape),
     SECTION("section", R.string.menu_analysis, R.string.geo_section, Icons.Rounded.AreaChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),

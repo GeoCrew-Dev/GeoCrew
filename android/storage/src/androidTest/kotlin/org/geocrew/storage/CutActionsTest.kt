@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,6 +14,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.geology.Figure
+import org.geocrew.core.project.Shapes.Xy
+import org.geocrew.core.report.Glyph
+import org.geocrew.core.report.Glyphs
+import org.geocrew.core.report.Picture
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +26,8 @@ import org.junit.runner.RunWith
 /** Sections cut across a map drawn here: a slope rising to the east, two units, a fault and attitudes (ADR 0027). */
 @RunWith(AndroidJUnit4::class)
 class CutActionsTest : AnalysisBench("cut") {
+    private val exports = File(outside, "导出")
+
     // One layer is edited at a time.
     private fun add(layer: String, vararg rows: Pair<String, String>, begin: Boolean = true) {
         if (begin) done(run(Editing.START, """{"layer": "$layer"}"""))
@@ -32,7 +40,13 @@ class CutActionsTest : AnalysisBench("cut") {
 
     @Before
     fun map() {
-        registry.apply { CutActions(workspace).actions.forEach(::register) }
+        val hands = object : ReportHands {
+            override fun glyphs() = Glyphs { _, _ -> Glyph(0.5, listOf(listOf(Xy(0.0, 0.0), Xy(0.5, 0.0), Xy(0.5, -1.0)))) }
+            override fun picture(figure: Figure) = Picture(10, 10, png = true) { byteArrayOf(1, 2, 3) }
+            override fun photo(file: File, pixels: Int): Picture? = null
+            override fun code(text: String): List<BooleanArray>? = null
+        }
+        CutActions(workspace, exports, hands, { t, s, _ -> t.length * s * 0.6 }, registry).actions.forEach(registry::register)
         done(run(Workspace.CREATE, """{"name": "图切", "language": "zh"}"""))
         // 10 a column, whose middles are 0.001° apart.
         val dem = File(outside, "高程.asc")
@@ -87,6 +101,41 @@ class CutActionsTest : AnalysisBench("cut") {
     }
 
     @Test
+    fun whatThePageReadsIsTheWholeSection() {
+        val rounded = done(run(CutActions.CUT, "{$whole}"))
+        assertTrue("ground" !in rounded && CutNumbers.read(rounded) == null)
+        val made = assertNotNull(CutNumbers.read(done(run(CutActions.CUT, "{$whole, \"whole\": true}"))))
+        val s = made.section
+        assertEquals(rounded.number("length"), s.line.length, 0.005)
+        // 601 places along it, one end to the other.
+        assertEquals(601, s.ground.size)
+        assertEquals(125.0, s.height(s.boundaries.single().at)!!, 0.1)
+        assertEquals(270.0 to 30.0, s.attitudes.single().plane.let { it.dipDirection to it.dip })
+        assertEquals(listOf("灰岩", "砂岩"), s.units.map { it.rock })
+        assertEquals(listOf(1, 1), listOf(made.far, made.none))
+        val notes = CutTexts.notes(made, 2, zh = true).map { it.text }
+        assertTrue(notes.any { "没有地层面" in it } && notes.any { "高度放大了 2 倍" in it } && notes.any { it.startsWith("1 个产状") } && notes.any { it.startsWith("1 个点") }, notes.toString())
+        // Taken for strikes it dips north, and its strike runs along the line and never meets it; far off counts as well.
+        val struck = assertNotNull(CutNumbers.read(done(run(CutActions.CUT, "{$whole, \"strike\": true, \"reach\": 300, \"whole\": true}"))))
+        assertEquals(0 to 2, struck.section.attitudes.size to struck.far)
+    }
+
+    @Test
+    fun aSectionIsDrawnIntoAFile() {
+        fun file(more: String) = File(done(run(CutActions.DRAW, "{$whole$more}")).getValue("path").jsonPrimitive.content)
+        val svg = file(", \"format\": \"svg\", \"high\": 2, \"name\": \"A 线\"")
+        assertTrue(svg.name.startsWith("图切-A 线 图切剖面"), svg.name)
+        svg.readText().let { t -> for (w in listOf("灰岩", "砂岩", "F1", "270°∠30°", "高度放大了 2 倍")) assertTrue(w in t, w) }
+        assertEquals("%PDF-", file("").readBytes().decodeToString(0, 5))
+        assertEquals(CutActions.TOO_LARGE, failure(run(CutActions.DRAW, "{$whole, \"scale\": 10}")))
+        // Read from what is saved: with edits that are not, neither draws nor counts as if they were not there.
+        done(run(Editing.ADD, """{"layer": "断层", "geometry": ${line(116.001 to 40.0, 116.001 to 40.005)}, "properties": {}}"""))
+        assertEquals("unsaved", failure(run(CutActions.CUT, "{$whole}")))
+        assertEquals("unsaved", failure(run(CutActions.DRAW, "{$whole}")))
+        assertTrue(exports.listFiles()!!.size == 2)
+    }
+
+    @Test
     fun whatStandsInTheWayIsSaid() {
         assertEquals(ReportActions.NO_LAYER, failure(run(CutActions.CUT, """{"line": "没有", "raster": "高程"}""")))
         assertEquals(ReportActions.NO_LAYER, failure(run(CutActions.CUT, """{"line": "剖面线", "raster": "没有"}""")))
@@ -95,6 +144,9 @@ class CutActionsTest : AnalysisBench("cut") {
         assertEquals(AnalysisActions.NO_LINES, failure(run(CutActions.CUT, """{"line": "产状", "raster": "高程"}""")))
         add("剖面线", line(116.004 to 40.0025, 116.02 to 40.0025) to "\"号\": \"B\"", begin = false)
         assertEquals(CutActions.MANY_LINES, failure(run(CutActions.CUT, """{"line": "剖面线", "raster": "高程"}""")))
+        add("剖面线", """{"type": "MultiLineString", "coordinates": [[[116.001, 40.002], [116.002, 40.002]], [[116.003, 40.002], [116.004, 40.002]]]}""" to "\"号\": \"C\"", begin = false)
+        assertEquals(CutActions.IN_PARTS, failure(run(CutActions.CUT, """{"line": "剖面线", "fid": 3, "raster": "高程"}""")))
+        assertEquals(AnalysisActions.NOT_PICKED, failure(run(CutActions.CUT, """{"line": "剖面线", "fid": 1, "raster": "高程", "faults": "断层", "fault_dip": "角"}""")))
         // Most of the second lies off the raster.
         val off = done(run(CutActions.CUT, """{"line": "剖面线", "fid": 2, "raster": "高程"}"""))
         assertEquals("no_height", off.rows("problems").single().getValue("what").jsonPrimitive.contentOrNull)

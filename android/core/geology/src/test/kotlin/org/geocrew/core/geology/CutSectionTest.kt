@@ -58,13 +58,25 @@ class CutSectionTest {
         CutSection.of(straight, ground, units.mapIndexed { i, (n, a, b) -> CutUnit(n, n, a, b, i + 1L) }, faults, attitudes)
 
     @Test
+    fun aSmallBodyDrawnOnALargeUnitIsNotLostUnderIt() {
+        // No hole was cut in the granite for the dyke, nor for the lens; neighbours drawn a hair over each other are not worth a word.
+        val s = section(listOf(0.0 to 10.0, 100.0 to 10.0), Triple("花岗岩", 0.0, 80.0), Triple("岩脉", 20.0, 22.0), Triple("砂岩", 79.995, 100.0))
+        assertEquals(listOf("花岗岩 0.0", "岩脉 20.0", "花岗岩 22.0", "砂岩 79.995"), s.units.map { "${it.name} ${it.from}" })
+        assertEquals(listOf(Triple(20.0, 22.0, listOf("花岗岩"))), s.problems.map { Triple(it.from, it.to, it.hidden) })
+        // An area far off is told so by its extent.
+        assertEquals(emptyList(), straight.inside(listOf(listOf(Xy(5000.0, 5000.0), Xy(6000.0, 5000.0), Xy(6000.0, 6000.0), Xy(5000.0, 5000.0)))))
+    }
+
+    @Test
     fun whatIsMissingOrTwiceIsSaid() {
         val s = section(listOf(0.0 to 10.0, 50.0 to 20.0, 60.0 to null, 70.0 to null, 80.0 to 30.0, 100.0 to 0.0), Triple("灰岩", 0.0, 40.0), Triple("砂岩", 30.0, 60.0), Triple("页岩", 70.0, 100.0))
         assertEquals(
             listOf(Triple("TWO_UNITS", 30.0, 40.0), Triple("NO_HEIGHT", 50.0, 80.0), Triple("NO_UNIT", 60.0, 70.0)),
             s.problems.map { Triple(it.kind.name, it.from, it.to) },
         )
-        assertEquals(listOf(0.0 to 40.0, 40.0 to 60.0, 70.0 to 100.0), s.units.map { it.from to it.to })
+        // Of two, the shorter is drawn, and the other named as hidden.
+        assertEquals(listOf(0.0 to 30.0, 30.0 to 60.0, 70.0 to 100.0), s.units.map { it.from to it.to })
+        assertEquals(listOf("灰岩"), s.problems.first().hidden)
         assertEquals(15.0, s.height(25.0))
         assertNull(s.height(55.0))
         assertEquals(15.0, s.height(90.0))

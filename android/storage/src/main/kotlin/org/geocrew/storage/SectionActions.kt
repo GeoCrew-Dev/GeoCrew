@@ -49,7 +49,7 @@ object SectionTexts {
         if (zh) ColumnWords("深度\n（米）", "厚度\n（米）", "地层", "层号", "层厚\n（米）", "柱状图", "岩性描述", "比例尺", "第 %1\$d 页，共 %2\$d 页", "（接上页）")
         else ColumnWords("Depth\n(m)", "Height\n(m)", "Unit", "Bed", "Thick\n(m)", "Column", "Description", "Scale", "Page %1\$d of %2\$d", "(from the page before)")
 
-    private fun attitude(p: Planes.Plane): String {
+    internal fun attitude(p: Planes.Plane): String {
         fun n(v: Double) = (Math.round(v * 10) / 10.0).let { if (it % 1 == 0.0) it.toLong().toString() else it.toString() }
         return (p.dipDirection?.let { n(it % 360) } ?: "-") + "°∠" + n(p.dip) + "°"
     }

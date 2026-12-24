@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -73,6 +74,9 @@ enum class ChartKind(val id: String, val title: Int, val icon: ImageVector) {
 
     /** Has a page of its own ([ColumnScreen]): it is of one hole at a time, whatever the filter. */
     COLUMN("column", R.string.geo_column, Icons.Rounded.ViewAgenda),
+
+    /** Has a page of its own ([CutScreen]): it is of several layers and a DEM. */
+    CUT("cut", R.string.geo_cut, Icons.Rounded.Landscape),
     ;
 
     companion object {
@@ -210,7 +214,7 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
                     ChartKind.STEREONET -> StereonetBody(from, output, source, onFeature = { onFeature(from.name, it) })
                     ChartKind.ROSE -> RoseBody(from, output, source, onMarked = { onMarked(from.name, it) })
                     ChartKind.STATS -> StatsBody(from, output, source, onFeature = { onFeature(from.name, it) }, onMarked = { onMarked(from.name, it) })
-                    ChartKind.COLUMN -> Unit
+                    ChartKind.COLUMN, ChartKind.CUT -> Unit
                 }
             }
         }
