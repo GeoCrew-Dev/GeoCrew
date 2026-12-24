@@ -36,6 +36,7 @@ import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.DraftActions
 import org.geocrew.storage.CoordinateTool
+import org.geocrew.storage.FormActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -243,6 +244,7 @@ class AppGraph(private val app: Application) {
         AnalysisActions(ws).actions.forEach(registry::register)
         CalculateActions(ws).actions.forEach(registry::register)
         DraftActions(ws).actions.forEach(registry::register)
+        FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)
         StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)

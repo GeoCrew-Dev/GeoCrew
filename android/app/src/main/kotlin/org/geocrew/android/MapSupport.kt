@@ -48,6 +48,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.storage.Workspace
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.SyncActions
 import org.maplibre.android.MapLibre
@@ -189,6 +190,8 @@ internal fun formFields(collection: JsonObject?): List<FormField> = collection?.
         ValueRange.of(f["range"]),
         f["unsent"] == JsonPrimitive(true),
         (f["options"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+        FieldRule.of(f["rule"]),
+        f["rule_broken"] == JsonPrimitive(true),
     )
 }
 

@@ -93,6 +93,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.sample.FirstStep
 import org.geocrew.core.project.Numbers
+import org.geocrew.storage.FormActions
 import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
 
@@ -292,10 +293,11 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         return outcome is Outcome.Done
     }
 
-    // A row with nothing in it, to be filled in here.
+    // A row with nothing in it but what the layer fills in, for the rest to be written here.
     fun addRow() = scope.launch {
         if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
-        if (layerEditing && act(Editing.ADD, buildJsonObject { put("layer", layer) })) changing = true
+        val given = ((graph.invoke(FormActions.DEFAULTS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("values")
+        if (layerEditing && act(Editing.ADD, buildJsonObject { put("layer", layer); given?.let { put("properties", it) } })) changing = true
         loads++
     }
 

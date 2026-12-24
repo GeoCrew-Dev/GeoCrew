@@ -497,6 +497,8 @@ internal class ProjectSync(
                 val behind = if (style != had[l.id]) project.records { draw(l.id, style) } else true
                 if (behind && l.id in sent) project.records { Outbox.recordLayer(it, l.id, Outbox.STYLE, project.styles[l.id] ?: JsonNull) }
             }
+            // By the fields' ids: no change of the fields leaves it behind but in its expressions, which whoever renamed one sends.
+            l.form?.let { form -> if (form != (project.forms[l.id] ?: JsonNull)) project.records { project.setForm(l.id, form) } }
             l.order?.let { places += l.id to it.toInt() }
             project.records { Outbox.seenSystemRow(it, l.id, l.seq) }
         }
@@ -597,6 +599,7 @@ internal class ProjectSync(
     fun changeField(layer: String, field: String, to: String?) {
         val layerId = project.layers.single { it.name == layer }.id
         var had = project.styles[layerId]
+        val form = project.forms[layerId]
         // Should the answer be lost, the pull that brings the change in sends the style that follows it.
         project.records { drawn(it, drawn(it) + layerId) }
         changeSchema(layer, field) { _, version, id ->
@@ -615,6 +618,8 @@ internal class ProjectSync(
             now
         }
         restyled(layerId, had, always = true)
+        val asks = project.forms[layerId]
+        if (asks != form) project.records { Outbox.recordLayer(it, layerId, Outbox.FORM, asks ?: JsonNull) }
     }
 
     // The style of layer [id], which was [had], followed a change of its fields: it goes to the team as it is now when it
@@ -749,6 +754,8 @@ internal class ProjectSync(
                     // lost: not kept as a change then, the layer not being shared yet, so it is one now.
                     val style = project.styles[layer.id]
                     if (style != made.style) Outbox.recordLayer(ds, layer.id, Outbox.STYLE, style ?: JsonNull)
+                    val form = project.forms[layer.id]
+                    if (form != made.form) Outbox.recordLayer(ds, layer.id, Outbox.FORM, form ?: JsonNull)
                     if (made.name != null && layer.name != made.name) Outbox.recordLayer(ds, layer.id, Outbox.NAME, JsonPrimitive(layer.name))
                 }
             }
@@ -1023,6 +1030,7 @@ internal class ProjectSync(
             return LayerSpec(
                 layer.id, layer.name, geometry, layer.srs ?: Crs.LONGITUDE_LATITUDE, fields,
                 style = project.styles[layer.id], order = project.layers.indexOf(layer).toDouble(),
+                form = project.forms[layer.id],
             )
         }
     }

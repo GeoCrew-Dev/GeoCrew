@@ -56,6 +56,9 @@ internal object Outbox {
     const val ORDER = "order"
     const val NAME = "name"
 
+    /** What a layer's form fills in and asks for (ADR 0004), merged as one property too. */
+    const val FORM = "form"
+
     /** The project's key in its own table naming the workspace it is linked to. */
     const val WORKSPACE_KEY = "workspace"
 

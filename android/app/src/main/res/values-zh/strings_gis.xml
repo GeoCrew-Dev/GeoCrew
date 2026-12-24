@@ -245,4 +245,47 @@
     <string name="table_too_big">这个表太大，手机装不下：最多 %1$d 行。请先在电脑上拆开。</string>
     <string name="table_old_excel">这是老格式的 Excel 文件（.xls），读不了。请用 Excel 或 WPS 另存为 .xlsx。</string>
     <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
+    <!-- 表单自动填什么、检查什么 -->
+    <string name="rule_item">默认值和检查</string>
+    <string name="rule_title">「%1$s」的默认值和检查</string>
+    <string name="rule_default">新加要素时自动填</string>
+    <string name="rule_none">不填</string>
+    <string name="rule_now">现在的时间</string>
+    <string name="rule_me">我的昵称</string>
+    <string name="rule_last">和上一个一样</string>
+    <string name="rule_value">固定的值</string>
+    <string name="rule_expr">用算式算</string>
+    <string name="rule_value_label">填什么</string>
+    <string name="rule_value_not_taken">这个字段不收这个值，看看它的取值范围或下拉列表</string>
+    <string name="rule_expr_label">算式</string>
+    <string name="rule_yes">是</string>
+    <string name="rule_no">否</string>
+    <string name="rule_me_about">你加入团队时起的昵称。</string>
+    <string name="rule_me_no_team">昵称是团队里用的。这个工程还没有团队，先不会填。</string>
+    <string name="rule_checks">检查</string>
+    <string name="rule_required">一定要填</string>
+    <string name="rule_unique">不能重复</string>
+    <string name="rule_check">自己写条件</string>
+    <string name="rule_check_label">填的值要满足的条件</string>
+    <string name="rule_message">不满足时提示什么（可以不填）</string>
+    <string name="rule_checks_about">填得不对时，表单里会当场说，但还是能存。</string>
+    <string name="rule_team">全队都会用上。</string>
+    <string name="rule_missing">还没填</string>
+    <string name="rule_repeated">和「%1$s」重复了</string>
+    <string name="rule_not_met">不满足这个字段设的条件</string>
+    <string name="rule_label_required">%1$s *</string>
+    <plurals name="rule_warn_title">
+        <item quantity="other">有 %1$d 处要看一下</item>
+    </plurals>
+    <string name="rule_warn_line">%1$s：%2$s</string>
+    <string name="rule_warn_back">回去改</string>
+    <string name="rule_warn_save">照样存</string>
+    <string name="rule_summary_fills">自动填：%1$s</string>
+    <string name="rule_summary_required">一定要填</string>
+    <string name="rule_summary_unique">不能重复</string>
+    <string name="rule_summary_check">有条件</string>
+    <string name="rule_summary_broken">算式里的字段已经没有了</string>
+    <string name="ai_action_layer_field_rule">设字段的默认值和检查</string>
+    <string name="ai_action_form_defaults">新要素自动填的值</string>
+    <string name="ai_action_form_check">检查一个要素</string>
 </resources>

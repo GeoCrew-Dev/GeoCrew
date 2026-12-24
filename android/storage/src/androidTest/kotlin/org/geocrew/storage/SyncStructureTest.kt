@@ -45,6 +45,7 @@ class SyncStructureTest {
         var deleted = false
         val gone = mutableSetOf<String>()
         var style: JsonObject? = null // as the server keeps it: the value, who set it, when and at which seq
+        var form: JsonObject? = null // likewise
     }
 
     // A server as far as structure goes (protocol v1 5.6, 7.3): layers made, fields added, rows taken; a pull gives the
@@ -67,6 +68,7 @@ class SyncStructureTest {
             put("schema_version", l.version)
             put("seq", l.seq)
             l.style?.let { put("style", it) }
+            l.form?.let { put("form", it) }
             if (l.deleted) put("deleted", buildJsonObject { put("value", true); put("by", "m1"); put("at", "2026-11-28T10:00:00Z"); put("seq", l.seq) }) else put("deleted", JsonNull)
         }
 
@@ -85,6 +87,13 @@ class SyncStructureTest {
             val l = layers.getValue(id)
             l.seq = ++seq
             l.style = buildJsonObject { put("value", style); put("by", member); put("at", "2026-12-23T04:00:00Z"); put("seq", l.seq) }
+        }
+
+        // Layer [id] given [form] by [member].
+        fun ask(id: String, form: JsonElement, member: String) {
+            val l = layers.getValue(id)
+            l.seq = ++seq
+            l.form = buildJsonObject { put("value", form); put("by", member); put("at", "2026-12-24T04:00:00Z"); put("seq", l.seq) }
         }
 
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
@@ -183,6 +192,7 @@ class SyncStructureTest {
             pushes += changes
             events += "rows"
             for (c in changes) {
+                ((c["set"] as? JsonObject)?.get("form") as? JsonObject)?.takeIf { c.text("layer") == "layers" }?.let { ask(c.text("row"), it.getValue("value"), "m1") }
                 val style = ((c["set"] as? JsonObject)?.get("style") as? JsonObject)?.takeIf { c.text("layer") == "layers" } ?: continue
                 draw(c.text("row"), style.getValue("value"), "m1")
             }
@@ -582,6 +592,34 @@ class SyncStructureTest {
         val came = workspace.current!!.styles.getValue(layerId)
         assertEquals("a-rock-of-later" to "3", came.text("pattern") to came.text("glow"))
         assertEquals("D001", output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject.text("点名"))
+    }
+
+    // What the form fills in and asks for goes to the team whole, by the fields' ids, follows a rename in its expressions, and comes back from
+    // a teammate with what only a newer phone knows left in.
+    @Test
+    fun whatAFormAsksForGoesToTheTeamAndComesBack() {
+        shared("默认值和检查", "岩性")
+        FormActions(workspace) { null }.actions.forEach(registry::register)
+        output(run(Workspace.FIELD_RULE, """{"layer": "野外点", "field": "岩性", "default": {"kind": "last"}, "required": true, "check": "\"岩性\" <> '土'"}"""))
+        output(run(SyncActions.NOW))
+        fun sent() = server.layers.getValue(layerId).form!!.getValue("value").jsonObject
+        assertEquals(workspace.current!!.forms.getValue(layerId), sent())
+        val id = ids().getValue("岩性")
+        assertEquals(Json.parseToJsonElement("""{"fields": {"$id": {"default": {"kind": "last"}, "required": true, "check": "\"岩性\" <> '土'"}}}"""), sent())
+
+        output(run(SyncActions.FIELD_RENAME, """{"layer": "野外点", "field": "岩性", "to": "岩石"}"""))
+        repeat(2) { output(run(SyncActions.NOW)) }
+        assertEquals(Json.parseToJsonElement("""{"fields": {"$id": {"default": {"kind": "last"}, "required": true, "check": "\"岩石\" <> '土'"}}}"""), sent())
+
+        server.ask(layerId, Json.parseToJsonElement("""{"tabs": 2, "fields": {"$id": {"unique": true}}}"""), "m2")
+        output(run(SyncActions.NOW))
+        assertEquals(Json.parseToJsonElement("""{"unique": true}"""), output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("fields").jsonArray.map { it.jsonObject }.single { it.text("name") == "岩石" }["rule"])
+        output(run(Workspace.FIELD_RULE, """{"layer": "野外点", "field": "岩石"}"""))
+        output(run(SyncActions.NOW))
+        assertEquals(Json.parseToJsonElement("""{"tabs": 2}"""), sent())
+        server.ask(layerId, JsonNull, "m2")
+        output(run(SyncActions.NOW))
+        assertEquals(emptyMap(), workspace.current!!.forms)
     }
 
     // A layer the team took, the answer lost, drawn otherwise before the next sync: the team hears how.

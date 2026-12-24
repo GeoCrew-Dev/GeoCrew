@@ -41,6 +41,7 @@ import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.LayerForm
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
@@ -835,6 +836,34 @@ class Project internal constructor(
             }.toMap()
         }
 
+    /** What each layer's form fills in and asks for ([LayerForm]) by layer id, for those that have any. */
+    val forms: Map<String, JsonObject>
+        get() {
+            if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.FORMS_TABLE}'").isEmpty()) return emptyMap()
+            return rows(dataset, "SELECT layer_id, form FROM ${ProjectFormat.FORMS_TABLE}").mapNotNull { row ->
+                val id = row["layer_id"] ?: return@mapNotNull null
+                val form = runCatching { Json.parseToJsonElement(row["form"].orEmpty()).jsonObject }.getOrNull() ?: return@mapNotNull null
+                id to form
+            }.toMap()
+        }
+
+    /** Gives layer [id] form [form], as this phone or the team has it; none for JsonNull or an empty one. */
+    internal fun setForm(id: String, form: JsonElement): Unit = changes.known {
+        if (form is JsonObject && form.isNotEmpty()) {
+            dataset.sql(ProjectFormat.FORMS_SCHEMA)
+            dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.FORMS_TABLE} (layer_id, form) VALUES (${quote(id)}, ${quote(form.toString())})")
+        } else if (id in forms) {
+            dataset.sql("DELETE FROM ${ProjectFormat.FORMS_TABLE} WHERE layer_id = ${quote(id)}")
+        }
+    }
+
+    // Layer [to] asks and fills in what layer [from] does, each by its own fields' ids.
+    private fun copyForm(from: Layer, to: Layer) {
+        val form = forms[from.id] ?: return
+        val into = fieldIds(to.name)
+        setForm(to.id, LayerForm.moved(form, fieldIds(from.name).mapNotNull { (name, id) -> into[name]?.let { id to it } }.toMap()))
+    }
+
     /**
      * Draws layer [id] as the team's workspace has it (protocol v1 7.1): with
      * [style] as it came, or the default one for JsonNull. Not checked as
@@ -1377,6 +1406,7 @@ class Project internal constructor(
         }
         layers = readLayers(dataset)
         val made = layers.single { it.name == name }
+        copyForm(source, made)
         val style = styles[source.id]
         if (style != null) {
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(made.id)}, ${quote(style.toString())})")
@@ -1689,6 +1719,7 @@ class Project internal constructor(
             }
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET column_name = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, to)
+            forms[id]?.let { had -> LayerForm.renamed(had, field, to).takeIf { it != had }?.let { setForm(id, it) } }
             val filter = filter(id) ?: return@changing false
             val now = Filters.renamed(filter, field, to)
             if (now != filter) dataset.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
@@ -1972,6 +2003,7 @@ class Project internal constructor(
             f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
         }
         layers = readLayers(dataset)
+        copyForm(source, layers.single { it.name == name })
         // Its style too, so a feature moved across keeps its look.
         styles[source.id]?.let { style ->
             val made = layers.single { it.name == name }.id
@@ -2119,6 +2151,7 @@ class Project internal constructor(
         dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         dataset.sql(ProjectFormat.FILTER_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
+        setForm(found.id, JsonNull)
         Outbox.forgetLayer(dataset, found.id)
         File(journals, "${found.id}.jsonl").delete()
     }

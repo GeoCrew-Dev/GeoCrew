@@ -34,6 +34,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Functions
 import org.geocrew.core.project.ProjectFormat
@@ -216,7 +217,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             // What is asked of a layer however its features stand.
             fun JsonObjectBuilder.state() {
                 put("revision", revision)
-                putJsonArray("fields") { for (f in store.fields) add(fieldJson(f)) }
+                putJsonArray("fields") { fieldsJson(project, layer, store.fields).forEach(::add) }
                 put("editing", layer in editing.layersBeingEdited)
                 put("modified", editing.isModified(layer))
                 put("projectModified", editing.layersBeingEdited.any(editing::isModified))
@@ -486,7 +487,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         },
         WorkspaceAction(
             LAYER_INFO, "Layer info",
-            "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited (count), and " +
+            "A layer of the open project: its fields with their types, ranges, options and rules in the form ($FIELD_RULE), how many features it has, as edited (count), and " +
                 "with a filter on how many of them it lets through (filtered; filter_broken when it cannot be used); " +
                 "too_big when it is too big for this phone's memory, and so not on the map (count and filtered are then of the saved features); " +
                 "whether it has edits not saved yet (modified); with extent true also the box around its features as edited " +
@@ -507,7 +508,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     put("template", project.layers.firstOrNull { it.name == layer }?.template)
                     if (unsent != null && id in unsent.layers) put("unsent", true)
                     putJsonArray("fields") {
-                        for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
+                        val fields = store.fields
+                        fieldsJson(project, layer, fields).forEachIndexed { i, o -> add(if (ids[fields[i].name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o) }
                     }
                     // Counted by the query: no feature is read but those with edits not saved yet.
                     val big = tooBig(project, layer, filtered = false)
@@ -918,7 +920,17 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         return ActionResult.Done(about(next), endsUndo = ended)
     }
 
-    // A field as actions give it: its name, its type, and its range or options when it has them.
+    // Fields as actions give them: each its name, its type, its range or options when it has them, and its rule in the
+    // form ([FieldRule]), with rule_broken when an expression in that names a field the layer has not.
+    private fun fieldsJson(project: Project, layer: String, fields: List<Field>): List<JsonObject> {
+        val rules = Forms.rules(project, layer)
+        return fields.map { f ->
+            val rule = rules[f.name] ?: return@map fieldJson(f)
+            val broken = rule.expressions.any { LayerFilters.missing(project, layer, it) != null }
+            JsonObject(fieldJson(f) + ("rule" to rule.json()) + if (broken) mapOf("rule_broken" to JsonPrimitive(true)) else emptyMap())
+        }
+    }
+
     private fun fieldJson(f: Field): JsonObject = buildJsonObject {
         put("name", f.name)
         put("type", f.type.name.lowercase())
@@ -1015,7 +1027,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     private fun <T> restyling(project: Project, layer: String, change: () -> T): T {
         val id = project.layers.first { it.name == layer }.id
         val had = project.styles[id]
+        val form = project.forms[id]
         return change().also {
+            val asks = current!!.forms[id]
+            if (asks != form) current!!.records { Outbox.recordLayer(it, id, Outbox.FORM, asks ?: JsonNull) }
             val now = current!!.styles[id]
             if (now != had) current!!.records { Outbox.recordLayer(it, id, Outbox.STYLE, now ?: JsonNull) }
         }
@@ -1215,6 +1230,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val FIELD_RENAME = "layer.field.rename"
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
+        const val FIELD_RULE = "layer.field.rule"
         const val FIELD_OPTIONS = "layer.field.options"
         const val FUNCTIONS = "expression.functions"
         const val NEXT_NAME = "layer.next_name"

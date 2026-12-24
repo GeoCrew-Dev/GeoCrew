@@ -123,6 +123,10 @@ A text field can have a set of choices (set as in chapter 6). Once set:
 - In the form, tap the field and pick from the list, or clear it.
 - A value filled in before that is not in the list still shows, marked **Not in the list** underneath.
 
+## Filled in and checked
+
+A field can be filled in for a new feature (the time, your nickname, the same as the last one, a value worked out), and can be set to **Must be filled in**, **No repeats** or a condition of your own; see “Default and checks” in chapter 6. When a value isn't right there are red words under the field, and saving asks once more; you can save anyway.
+
 ## Photos and files
 
 The **Photos and files** section of the form adds photos and files to a point.

@@ -198,7 +198,7 @@ object LayerFilters {
     }
 
     // The first name in double quotes in [expression] that is no field of [layer]; null when each is one.
-    private fun missing(project: Project, layer: String, expression: String): String? {
+    internal fun missing(project: Project, layer: String, expression: String): String? {
         val fields = project.target(layer).store.fields.map { it.name } + "fid"
         return Filters.quotedNames(expression).firstOrNull { name -> fields.none { it.equals(name, ignoreCase = true) } }
     }

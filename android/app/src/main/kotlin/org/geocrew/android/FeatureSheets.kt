@@ -2,6 +2,9 @@ package org.geocrew.android
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -156,12 +159,16 @@ private fun FeatureForms(
     val syncFailures = syncTexts()
     val missingFileText = stringResource(R.string.attachment_missing)
     draw.draft?.let { d ->
+        val shape = remember(d) { shapeGeoJson(d.vertices.map { it.longitude to it.latitude }, d.area) }
+        // What the form fills in for a new one is worked out first: the form opens with it.
+        val given by produceState<JsonObject?>(null, d) { value = edits.startValues(d.layer, shape, JsonObject(emptyMap())) }
         FeatureForm(
             handOut = !team.online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
             fields = formFields(data.collections[d.layer]),
-            properties = JsonObject(emptyMap()),
+            properties = given ?: return@let,
             coordinates = null,
+            check = { values, _ -> edits.breaks(d.layer, null, values, shape, Crs.LONGITUDE_LATITUDE) },
             isNew = true,
             onDismiss = {
                 draw.draft = null
@@ -184,6 +191,7 @@ private fun FeatureForms(
             title = stringResource(R.string.place_new_point_in, d.layer),
             fields = formFields(data.collections[d.layer]),
             properties = d.values,
+            check = { values, at -> edits.breaks(d.layer, null, values, point(at?.let { it.x to it.y } ?: (d.longitude to d.latitude)), at?.srs ?: Crs.LONGITUDE_LATITUDE) },
             coordinates = d.longitude to d.latitude,
             isNew = true,
             onDismiss = { adding.draft = null },
@@ -222,6 +230,7 @@ private fun FeatureForms(
                 title = title,
                 fields = formFields(collection),
                 properties = properties,
+                check = { values, at -> edits.breaks(layer, fid, values, at?.let { point(it.x to it.y) }, at?.srs ?: Crs.LONGITUDE_LATITUDE) },
                 coordinates = coordinatesOf(feature),
                 isNew = false,
                 onDismiss = { form.selected = null },
