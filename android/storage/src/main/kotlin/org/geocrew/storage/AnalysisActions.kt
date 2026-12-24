@@ -424,6 +424,23 @@ class AnalysisActions(private val workspace: Workspace) {
                         p.text("by"), p.text("name") ?: named(layer, id, "hinge"),
                     )
                 }
+                OUTCROP -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: OUTCROP_METRES
+                    if (!(metres >= 10 && metres <= MAX_OUTCROP_METRES)) return ActionResult.Failed(OUT_OF_RANGE, "metres is from 10 to ${MAX_OUTCROP_METRES.toInt()}")
+                    outcropLayer(
+                        project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
+                        p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: named(layer, id, "outcrop"),
+                    )
+                }
+                PLANE_THROUGH -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val byField = p.text("heights_by") == BY_FIELD
+                    val raster = p.text("raster").takeIf { !byField }
+                    val height = p.text("height_field").takeIf { byField }
+                    if (raster == null && height == null) return ActionResult.Failed(NOT_PICKED, if (byField) "height_field names the field of the points' heights" else "raster names the DEM the points' heights are read from")
+                    planeThroughLayer(project, layer, raster, height, p.text("by"), p.text("name") ?: named(layer, id, "attitude"))
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -472,6 +489,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(INVALID_SHAPES, e.message ?: "shapes that are not valid")
         } catch (e: NoSmallAreas) {
             return ActionResult.Failed(NO_SMALL, e.message ?: "no small area")
+        } catch (e: NoPlanes) {
+            return ActionResult.Failed(if (e.inLine) IN_LINE else TOO_FEW_FOR_A_PLANE, e.message ?: "no plane")
         } catch (e: OneLimb) {
             return ActionResult.Failed(ONE_LIMB, e.message ?: "one limb")
         } catch (e: NoDuplicates) {
@@ -522,6 +541,12 @@ class AnalysisActions(private val workspace: Workspace) {
         const val IDW = "analysis.idw"
         const val ROUTE = "analysis.route"
         const val APPARENT_DIP = "analysis.apparent_dip"
+        const val OUTCROP = "analysis.outcrop"
+        const val PLANE_THROUGH = "analysis.plane_through_points"
+
+        /** How far round a point its plane is followed, in metres: unless told, and at most, where the Earth's curve is still a few metres. */
+        const val OUTCROP_METRES = 500.0
+        const val MAX_OUTCROP_METRES = 10_000.0
         const val ATTITUDE_MEAN = "analysis.attitude_mean"
         const val FOLD_AXIS = "analysis.fold_axis"
 
@@ -625,6 +650,8 @@ class AnalysisActions(private val workspace: Workspace) {
             APPARENT_DIP to "视倾角",
             ATTITUDE_MEAN to "平均产状",
             FOLD_AXIS to "褶皱枢纽",
+            OUTCROP to "露线",
+            PLANE_THROUGH to "点求产状",
         )
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
@@ -739,6 +766,12 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The planes all dip about alike: one limb, no hinge. */
         const val ONE_LIMB = "one_limb"
 
+        /** No group has the three points a plane takes. */
+        const val TOO_FEW_FOR_A_PLANE = "too_few_for_a_plane"
+
+        /** The points lie nearly in one line, which holds no one plane. */
+        const val IN_LINE = "points_in_line"
+
         /** A layer's filter cannot be used (a field it names has gone, say), so there is no telling which features to work on. */
         const val BAD_FILTER = Workspace.BAD_FILTER
 
@@ -777,7 +810,7 @@ class AnalysisActions(private val workspace: Workspace) {
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
-            ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
+            ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, TOO_FEW_FOR_A_PLANE, IN_LINE, BAD_FILTER, FILTERED_OUT,
             NO_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
         ) + EXPRESSION_FAILURES
 
@@ -1545,6 +1578,45 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱", "name": "产状_枢纽"}""",
             ),
             spec(
+                OUTCROP, "Outcrop from an attitude",
+                "Adds a layer of lines: for each point of [layer], where the plane of its fields [dip_direction] and [dip] should come out " +
+                    "at the surface within [metres] metres of it: where that plane, through the point at the height raster [raster] (a DEM " +
+                    "in metres) has there and going on straight, is as high as the ground. A first guess of where to look for a bed, a seam " +
+                    "or a fault farther on: no fold, fault or change of dip is known to it. Each keeps the point's values. Named [name] (the " +
+                    "layer's name and _outcrop unless given). Points whose fields make no plane (no_value), off the raster or on no data " +
+                    "(no_data), lines and areas (not_point) and features with no place (empty) are left out and counted. Refused " +
+                    "(not_points) for a layer with no points, (not_heights) for a raster of colours, (no_values) when no point has a plane " +
+                    "and (too_many) past $MAX_OUTCROPS points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": 10, "maximum": ${MAX_OUTCROP_METRES.toInt()}, "default": ${OUTCROP_METRES.toInt()}},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "raster": "高程", "metres": 500, "name": "产状_露线"}""",
+            ),
+            spec(
+                PLANE_THROUGH, "Attitude from three points",
+                "Adds a layer of points: the attitude of the plane through three points on one bed, seam, water table or fault, of all " +
+                    "points of [layer] or of those of each value of field [by], at the middle of them. Their heights in metres come from " +
+                    "raster [raster] (a DEM, for points on the ground) or, with [heights_by] field, from field [height_field] (for a depth " +
+                    "in a borehole taken from its mouth, say). Of more than three points the plane nearest to all of them. With the value " +
+                    "of [by], the count, the dip direction (empty for a level plane) and dip, and how far the farthest point lies from the " +
+                    "plane, in fields count, dip_direction, dip and off_m (个数, 倾向, 倾角 and 离面最远_米 in Chinese). Named [name] (the " +
+                    "layer's name and _attitude unless given). Points with no height (no_value), of a group of fewer than three (too_few) or " +
+                    "of one nearly in a line (in_line), lines and areas (not_point) and features with no place (empty) are left out and " +
+                    "counted. Refused (too_few_for_a_plane, points_in_line) when no group makes a plane",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "by": {"type": "string", "x-field-of": "layer"},
+                    "heights_by": {"type": "string", "enum": ["raster", "$BY_FIELD"], "default": "raster"},
+                    "raster": {"type": "string", "x-layer": "dem", "x-when": {"heights_by": ["raster"]}},
+                    "height_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": ["高程", "标高", "海拔", "elevation", "height", "altitude"], "x-when": {"heights_by": ["$BY_FIELD"]}},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "煤层底板点", "by": "煤层", "heights_by": "field", "height_field": "高程", "name": "煤层底板_产状"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1591,7 +1663,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION, ROUTE to ELEVATION,
-            APPARENT_DIP to GEOLOGY, ATTITUDE_MEAN to GEOLOGY, FOLD_AXIS to GEOLOGY,
+            APPARENT_DIP to GEOLOGY, ATTITUDE_MEAN to GEOLOGY, FOLD_AXIS to GEOLOGY, OUTCROP to GEOLOGY, PLANE_THROUGH to GEOLOGY,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */

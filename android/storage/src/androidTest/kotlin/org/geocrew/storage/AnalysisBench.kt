@@ -270,6 +270,7 @@ abstract class AnalysisBench(private val name: String) {
             AnalysisActions.APPARENT_DIP to """{"dip_direction": "倾向", "dip": "倾角", "azimuth": 45}""",
             AnalysisActions.ATTITUDE_MEAN to """{"dip_direction": "倾向", "dip": "倾角"}""",
             AnalysisActions.FOLD_AXIS to """{"dip_direction": "倾向", "dip": "倾角"}""",
+            AnalysisActions.OUTCROP to """{"dip_direction": "倾向", "dip": "倾角", "metres": 100}""",
         )
     }
 }

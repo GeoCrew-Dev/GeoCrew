@@ -158,6 +158,12 @@ data class ToolResult(
         /** Left out of a fold's hinge for being one limb: planes that all dip about alike hold no one line. */
         const val ONE_LIMB = "one_limb"
 
+        /** Left out as one of fewer than three points of a group, which hold no plane. */
+        const val TOO_FEW = "too_few"
+
+        /** Left out as one of points nearly in a line, which hold no one plane. */
+        const val IN_LINE = "in_line"
+
         /** Not copied: a teammate's, of whose features the team lets this member keep none. */
         const val TEAMMATE = "teammate"
 

@@ -275,6 +275,8 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Geology** | **Apparent dip** | Given a section direction, works out each attitude's apparent dip in the section and which way it dips; a level bed (dip 0, dip direction may be empty) has an apparent dip of 0 |
 | **Geology** | **Mean attitude** | The mean dip direction and dip of a set of attitudes, optionally grouped by a field such as the formation, one point per group with the count, the K value and the 95% confidence angle; nearly vertical beds dipping both ways average correctly too |
 | **Geology** | **Fold hinge** | Works out the trend and plunge of a fold's hinge from attitudes on its two limbs, optionally grouped by fold; a group measured on only one limb can't give a hinge, and you're told |
+| **Geology** | **Outcrop from an attitude** | From a point's attitude and a DEM, where the bed should come out of the ground around it; see chapter 14 |
+| **Geology** | **Attitude from three points** | The dip direction and dip of a bed from three or more points on it, several beds at once by a field with their names; see chapter 14 |
 
 They all work the same way:
 

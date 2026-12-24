@@ -146,6 +146,29 @@ Draw a line on the map and see what lies under it, as far as the map can say: th
 - With a filter on, only what it lets through is used.
 - The section line must be whole: one in several parts will not do.
 
+## Outcrops and attitudes from three points
+
+Both are on the map under Menu → Analysis → Geology, and make a new layer; the points stay as they are.
+
+**Outcrop from an attitude**: you measured a bed, a seam, a vein or a fault in one place and want to know where to look for it farther on.
+
+1. Pick the **Layer**: points with a dip direction and a dip. For a single point, pick it in the attribute table and extract it into a layer first, or put a filter on.
+2. Pick the **DEM** and **How far from the point to follow it**, 500 m to start with.
+3. You get a layer of lines, each with its point's name and attitude. Walk to the line and look.
+
+- It takes the plane to go on straight, and draws where it meets the ground. Beds bend and faults cut them: the farther from the point, the less it is worth. Take it as a hint.
+- The plane goes through the point at the height the DEM has there, not a height written with the point. A coarse DEM gives a rough line.
+- Points outside the DEM are left out, and it says how many.
+
+**Attitude from three points**: you saw one bed in three places, or three boreholes met it, and want its dip direction and dip.
+
+1. Pick the **Layer** with the three points, or more. For several beds at once, **Group by field** takes the field with the beds' names; each group needs three points.
+2. **Where the points' heights come from**: the DEM for points on the ground; for a bed met in boreholes, or heights you surveyed, a field.
+3. You get a layer of points, each in the middle of its own, with the dip direction, the dip and how many points it is from.
+
+- The three must not lie nearly in a line: that holds no one plane, and it says so. The farther apart the better: with points close together, a metre or two of height changes the dip a lot.
+- Of more than three it takes the plane nearest to all of them; **off_m** is how far the farthest lies from it. When that is large, the points are not on one plane, or one of them is wrong.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".

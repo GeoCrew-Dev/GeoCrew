@@ -3,8 +3,8 @@ package org.geocrew.core.geology
 import kotlin.math.sqrt
 import org.geocrew.core.project.Shapes.Xy
 
-/** Values on a square grid: [columns] by [rows] places [step] apart from ([x0], [y0]), a row after another. */
-class ValueGrid(val x0: Double, val y0: Double, val step: Double, val columns: Int, val rows: Int, val values: DoubleArray) {
+/** Values on a square grid: [columns] by [rows] places [step] apart from ([x0], [y0]), a row after another, each [down] from the one before it or up. NaN for none. */
+class ValueGrid(val x0: Double, val y0: Double, val step: Double, val columns: Int, val rows: Int, val values: DoubleArray, val down: Boolean = false) {
     val highest: Double get() = values.maxOrNull() ?: 0.0
 }
 
@@ -14,7 +14,7 @@ object Isolines {
      * The lines along which [grid] is [level], straight across each cell
      * (marching squares): a closed one ends where it began, one that leaves
      * the grid ends at its edge. Where a cell's corners are high and low in
-     * turn, its middle says which way the lines go.
+     * turn, its middle says which way the lines go. A cell with a corner that has no value has no line.
      */
     fun at(grid: ValueGrid, level: Double): List<List<Xy>> {
         val w = grid.columns
@@ -28,7 +28,7 @@ object Isolines {
                 val a = value(c, r)
                 val b = if (down) value(c, r + 1) else value(c + 1, r)
                 val t = (level - a) / (b - a)
-                Xy(grid.x0 + (c + if (down) 0.0 else t) * grid.step, grid.y0 + (r + if (down) t else 0.0) * grid.step)
+                Xy(grid.x0 + (c + if (down) 0.0 else t) * grid.step, grid.y0 + (r + if (down) t else 0.0) * if (grid.down) -grid.step else grid.step)
             }
             return key
         }
@@ -37,6 +37,7 @@ object Isolines {
             next.getOrPut(b) { ArrayList(2) } += a
         }
         for (r in 0 until grid.rows - 1) for (c in 0 until w - 1) {
+            if (value(c, r).isNaN() || value(c + 1, r).isNaN() || value(c + 1, r + 1).isNaN() || value(c, r + 1).isNaN()) continue
             val a = value(c, r) >= level
             val b = value(c + 1, r) >= level
             val d = value(c + 1, r + 1) >= level

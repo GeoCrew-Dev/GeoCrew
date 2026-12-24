@@ -222,6 +222,8 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.OFF_RASTER -> stringResource(R.string.tool_left_out_off_raster)
     ToolResult.NO_DATA -> stringResource(R.string.tool_left_out_no_data)
     ToolResult.ONE_LIMB -> stringResource(R.string.tool_left_out_one_limb)
+    ToolResult.TOO_FEW -> stringResource(R.string.geo_left_out_too_few)
+    ToolResult.IN_LINE -> stringResource(R.string.geo_left_out_in_line)
     ToolResult.TEAMMATE -> stringResource(R.string.tool_left_out_teammate)
     ToolResult.NO_SIZE -> stringResource(R.string.tool_left_out_no_size)
     else -> stringResource(R.string.tool_left_out_other)
