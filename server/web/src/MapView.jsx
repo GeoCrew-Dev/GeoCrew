@@ -177,6 +177,36 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     if (ready) shaper.current.show(shaping?.shape ?? null, shaping?.corner ?? null)
   }, [ready, shaping?.shape, shaping?.corner])
 
+  // On a wide page the card of the shape being changed lies over the map: one that is all in sight, but has corners under the
+  // card, goes beside it. The card grows by a row of buttons and a line once something is changed.
+  const aside = useRef(null)
+  aside.current = () => {
+    const card = innerWidth > 720 && document.querySelector('.card.editing')
+    if (!card || shaper.current.gripped) return
+    const m = map.current
+    const at = shaping.shape.paths.flatMap((p) => p.corners.map((c) => c.at))
+    const [here, there] = [box.current.getBoundingClientRect(), card.getBoundingClientRect()]
+    const seen = at.map((c) => m.project(c))
+    if (!seen.length || seen.some((p) => p.x < 0 || p.y < 0 || p.x > here.width || p.y > here.height)) return
+    if (Math.max(...seen.map((p) => p.x)) < there.left - here.left - 20 || Math.min(...seen.map((p) => p.y)) > there.bottom - here.top + 100) return
+    const free = there.left - here.left
+    const room = Math.min(60, free / 4, here.height / 4)
+    m.fitBounds(at.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(at[0], at[0])), { padding: { top: room, bottom: room, left: room, right: here.width - free + room }, maxZoom: m.getZoom(), duration: 300 })
+  }
+  useEffect(() => {
+    if (!ready || !shaping) return
+    const m = map.current
+    const look = () => aside.current()
+    // On its way to the row still: only then is it known where that is.
+    if (m.isMoving()) m.once('moveend', look)
+    else look()
+    m.on('resize', look)
+    return () => {
+      m.off('moveend', look)
+      m.off('resize', look)
+    }
+  }, [ready, !!shaping])
+
   useEffect(() => {
     if (ready) reached.current.show(reach?.geometries, reach?.metres)
   }, [ready, reach])

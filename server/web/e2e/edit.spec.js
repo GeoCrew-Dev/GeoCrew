@@ -100,11 +100,23 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await page.locator('.table tbody tr:not(.gap)').first().dblclick()
   const card = page.locator('.card')
   const button = (key) => card.getByRole('button', { name: words(key), exact: true })
-  await button('changeShape').click()
   await page.locator('.table').getByRole('button', { name: words('close') }).click()
   await settle(page)
+  // The line lies right under the card, as it may after a look around.
+  if (page.viewportSize().width > 720) {
+    await page.evaluate(() => {
+      const box = document.querySelector('.map')
+      const [r, c, zoom] = [box.getBoundingClientRect(), document.querySelector('.card').getBoundingClientRect(), box.map.getZoom()]
+      const middle = box.map.getCenter()
+      box.map.jumpTo({ center: middle, zoom: zoom - 1.2 })
+      box.map.panBy([r.width / 2 - (c.left + c.width / 2 - r.left), r.height / 2 - (c.top + 100 - r.top)], { duration: 0 })
+    })
+  }
+  await button('changeShape').click()
   const corners = page.locator('.handle.corner')
   await expect(corners).toHaveCount(was.length)
+  // Each of its corners can be taken hold of all the same.
+  await expect.poll(async () => { await settle(page); return page.evaluate(() => [...document.querySelectorAll('.handle')].filter((h) => { const b = h.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== h }).length) }).toBe(0)
   await shot('83-shape')
   const at = async (l) => {
     // The handles are put anew after each change: one that has just gone is looked for again.
@@ -116,13 +128,6 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   const first = await at(corners.first())
   await drag(page, first, { x: first.x + 25, y: first.y - 20 })
   const middle = await at(page.locator('.handle.middle').last())
-  // What the mouse did and to what, said when the corner does not come: it has not come twice in CI, never elsewhere.
-  await page.evaluate(({ x, y }) => {
-    const name = (el) => `${el?.tagName}.${el?.className?.baseVal ?? el?.className}`
-    const box = (el) => el && [el.getBoundingClientRect()].map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '))[0]
-    window.seen = [`at ${Math.round(x)},${Math.round(y)} is ${name(document.elementFromPoint(x, y))}; card ${box(document.querySelector('.card'))}; map ${box(document.querySelector('.map'))}; handles ${[...document.querySelectorAll('.handle')].map((h) => `${name(h)} ${box(h)}`).join(', ')}`]
-    for (const e of ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click', 'resize', 'blur']) window.addEventListener(e, (x) => window.seen.push(`${Math.round(performance.now())} ${e} ${x.clientX},${x.clientY} ${name(x.target)}`), true)
-  }, middle)
   // The page is drawn anew while it is held, as it is when something comes in: it comes along all the same.
   await page.mouse.move(middle.x, middle.y)
   await page.mouse.down()
@@ -133,9 +138,7 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await page.mouse.move(middle.x + 10, middle.y + 25, { steps: 4 })
   await page.mouse.up()
   await page.setViewportSize({ width, height })
-  await expect(corners).toHaveCount(was.length + 1).catch(async (e) => {
-    throw new Error(`${e.message}\n${(await page.evaluate(() => window.seen)).join('\n')}`)
-  })
+  await expect(corners).toHaveCount(was.length + 1)
   await expect(page.locator('.handle.on')).toHaveCount(1)
   await button('dropCorner').click()
   await expect(corners).toHaveCount(was.length)
