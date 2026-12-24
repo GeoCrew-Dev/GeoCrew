@@ -432,6 +432,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // Only rows shown count as picked: a search that hides a picked row leaves it alone.
     val pickedRows = remember(now, picked) { if (picked.isEmpty()) emptyList() else shown.filter { it in picked } }
 
+    val tooMuch = stringResource(R.string.table_copy_too_much)
+
     // Puts rows [fids] on the clipboard as they are shown, the columns' names first; of a team's online project only what may leave it (protocol v1 4.9).
     fun copyText(fids: List<Long>?) = scope.launch {
         val from = now ?: return@launch
@@ -450,7 +452,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
             Triple(out.toString(), taken.first.size, taken.second.size)
         }
         if (text == null) {
-            problem = context.getString(R.string.table_copy_too_much)
+            problem = tooMuch
             return@launch
         }
         if (count > 0) clipboard.setText(AnnotatedString(text))
