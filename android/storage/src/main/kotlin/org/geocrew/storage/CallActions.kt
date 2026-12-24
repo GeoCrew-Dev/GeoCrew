@@ -227,7 +227,9 @@ class CallActions(
                     if (e.status >= 500 || e.status == 429 || e.status == 401) break
                     // One tried without an answer, and ended since, never arrived: it is over all the same.
                     val nothing = s.op == CallSend.Op.END && e.code == NOT_FOUND
-                    if (!nothing) refused[s.call] = e.code
+                    // Nor is what goes by itself anything to tell the user of.
+                    val byItself = s.op == CallSend.Op.PLACE || s.op == CallSend.Op.ANSWER && s.state == CallAnswers.SEEN
+                    if (!nothing && !byItself) refused[s.call] = e.code
                     change(project) { it.refused(s, e.code) }
                 }
             }

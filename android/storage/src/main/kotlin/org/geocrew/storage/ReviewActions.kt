@@ -65,6 +65,10 @@ class ReviewActions(
                     refresh(c, p.flag("again"))
                 } catch (e: IOException) {
                     offline = true
+                } catch (e: ServerError) {
+                    // Not the server's own word, but a network's that wants a sign-in, say: as without signal.
+                    if (e.own || e.status == 404 || e.status == 405) throw e
+                    offline = true
                 }
             }
             ActionResult.Done(listJson(c, p, offline))
@@ -262,7 +266,7 @@ class ReviewActions(
                 ActionResult.Failed(SyncActions.CLOSED, "the project was closed, or left its team, meanwhile")
             } catch (e: ServerError) {
                 // The path itself is not known there: a server from before reviews (protocol 3.3).
-                if (e.code == "http_404" || e.code == "http_405") ActionResult.Failed(OLD_SERVER, "the server has no reviews yet: update it") else ActionResult.Failed(e.code, e.message ?: "the server refused")
+                if (e.code == "http_404" || e.code == "http_405") ActionResult.Failed(OLD_SERVER, "the server has no reviews yet: update it") else ActionResult.Failed(if (e.own) e.code else ChatActions.OFFLINE, e.message ?: "the server refused")
             } catch (e: Untrusted) {
                 ActionResult.Failed(ChatActions.UNTRUSTED, "the server's certificate is not vouched for")
             } catch (e: KeyChanged) {

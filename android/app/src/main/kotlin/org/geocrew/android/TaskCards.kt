@@ -73,6 +73,10 @@ private fun stepLabel(step: String?): Int = when (step) {
     else -> R.string.task_step_seen
 }
 
+/** Whether the user's report on [t] waits on this phone with words or photos in it. */
+internal fun reportWaits(t: JsonObject): Boolean =
+    taskMine(t)?.let { it.text("waiting") == "true" && (!it.text("note").isNullOrEmpty() || !(it["files"] as? JsonArray).isNullOrEmpty()) } == true
+
 // Why a report did not go, by the server's code.
 private fun failedLabel(code: String?): Int = when (code) {
     "not_found" -> R.string.task_failed_gone
@@ -90,6 +94,17 @@ internal fun TaskCardContent(t: JsonObject, desk: TaskDesk, ways: TaskWays, away
     val cancelled = t.text("cancelled") == "true"
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val unread = stringResource(R.string.task_photo_unread)
+    // What was said and photographed as done has not gone yet: only the last report counts, so taking it back drops it.
+    var dropping by remember { mutableStateOf(false) }
+    if (dropping) {
+        AppDialog(
+            onDismissRequest = { dropping = false },
+            title = { Text(stringResource(R.string.task_not_done)) },
+            text = { Text(stringResource(R.string.task_not_done_drops)) },
+            confirmButton = { TextButton(onClick = { dropping = false; desk.report(t, "doing") }) { Text(stringResource(R.string.task_not_done)) } },
+            dismissButton = { TextButton(onClick = { dropping = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t.text("text").orEmpty(), style = MaterialTheme.typography.bodyLarge)
         val given = shownTime(t.text("at"))
@@ -116,7 +131,7 @@ internal fun TaskCardContent(t: JsonObject, desk: TaskDesk, ways: TaskWays, away
                 if (step != "done") {
                     Button(onClick = { desk.finishing = t }, enabled = !desk.busy) { Text(stringResource(R.string.task_done)) }
                 } else {
-                    OutlinedButton(onClick = { desk.report(t, "doing") }, enabled = !desk.busy) { Text(stringResource(R.string.task_not_done)) }
+                    OutlinedButton(onClick = { if (reportWaits(t)) dropping = true else desk.report(t, "doing") }, enabled = !desk.busy) { Text(stringResource(R.string.task_not_done)) }
                 }
             }
             if (t["geometry"] is JsonObject) {

@@ -260,7 +260,7 @@ class ChatActions(
                 when (sync.sendFile(account.workspace, account.token, file, sha, type, until = System.currentTimeMillis() + 60_000)) {
                     Sent.DONE -> Unit
                     Sent.LATER -> throw IOException("the file is still on its way")
-                    Sent.BROKEN -> throw ServerError(400, BROKEN, "the file changed on the phone", null)
+                    Sent.BROKEN -> throw ServerError(400, BROKEN, "the file changed on the phone", buildJsonObject { put("error", BROKEN) })
                 }
             }
         }
@@ -287,6 +287,8 @@ class ChatActions(
                     } catch (e: IOException) {
                         break
                     } catch (e: ServerError) {
+                        // Not the server's own word (a Wi-Fi's sign-in page): the message goes another time.
+                        if (!e.own) break
                         refused[id] = e
                         putQueue(c.project, queue(c.project).map { if (it.text("id") == id) JsonObject(it + ("failed" to JsonPrimitive(e.code))) else it })
                     }

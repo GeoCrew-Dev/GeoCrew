@@ -29,6 +29,7 @@
     <string name="task_failed_large">Photos not sent: over the server’s size limit</string>
     <string name="task_failed_archived">Not sent: the team was ended</string>
     <string name="task_failed_other">Not sent: the server refused it. Tap “Done” again to write it anew</string>
+    <string name="task_not_done_drops">What you wrote and photographed has not gone out yet. It will be dropped.</string>
     <string name="task_drop_report">Do not send</string>
     <string name="task_go">Go there</string>
     <string name="task_done">Done</string>

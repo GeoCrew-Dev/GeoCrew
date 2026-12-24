@@ -86,6 +86,10 @@ class TaskActions(
                     refresh(c, p.flag("again"))
                 } catch (e: IOException) {
                     offline = true
+                } catch (e: ServerError) {
+                    // Not the server's own word, but a network's that wants a sign-in, say: as without signal.
+                    if (e.own || e.status == 404 || e.status == 405) throw e
+                    offline = true
                 }
             }
             ActionResult.Done(listJson(c, offline))
@@ -418,7 +422,7 @@ class TaskActions(
                     // The path itself is not known there: a server from before tasks (protocol 3.3).
                     e.code == "http_404" || e.code == "http_405" -> ActionResult.Failed(OLD_SERVER, "the server has no tasks yet: update it")
                     e.code == CANNOT_SEE -> ActionResult.Failed(CANNOT_SEE, TaskClient.blindIn(e).map { accounts.nicknames(c.project)[it] ?: it }.joinToString("、"))
-                    else -> ActionResult.Failed(e.code, e.message ?: "the server refused")
+                    else -> ActionResult.Failed(if (e.own) e.code else ChatActions.OFFLINE, e.message ?: "the server refused")
                 }
             } catch (e: Untrusted) {
                 ActionResult.Failed(ChatActions.UNTRUSTED, "the server's certificate is not vouched for")

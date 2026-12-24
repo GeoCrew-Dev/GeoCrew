@@ -38,6 +38,7 @@ class ReviewActionsTest {
         var layers = listOf<String>()
         val reviews = LinkedHashMap<String, Pair<Int, String>>()
         val asked = mutableListOf<Pair<String, String?>>()
+        var page: Reply? = null // what answers in the server's place
         private var seq = 0
 
         fun put(layer: String, row: String, state: String, verdict: String = state, note: String = "", by: String = "m2") {
@@ -48,6 +49,7 @@ class ReviewActionsTest {
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
             if (offline) throw IOException("no signal")
             asked += "$method ${path.substringAfter("/w1/")}" to body
+            page?.let { return it }
             if (old) return Reply(404, "404 page not found")
             val o = body?.let { Json.parseToJsonElement(it).jsonObject }
             fun all() = layers.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
@@ -150,6 +152,11 @@ class ReviewActionsTest {
         // Without signal: what was read, and that it may be old.
         server.offline = true
         assertEquals("true" to 2, list().let { it.str("offline") to it.all("features").size })
+        server.offline = false
+        server.page = Reply(302, "<html>请先登录</html>")
+        assertEquals("true" to 2, list().let { it.str("offline") to it.all("features").size })
+        assertEquals(ChatActions.OFFLINE, code(mark("passed", "D3")))
+        server.page = null
         val one = output(run(ReviewActions.FEATURE, """{"layer": "野外点", "fid": ${fids["D1"]}}"""))
         assertEquals("true" to "缺产状", one.str("under_review") to one.getValue("feature").jsonObject.str("note"))
         assertEquals("true", output(run(ReviewActions.FEATURE, """{"layer": "野外点", "fid": ${fids["D4"]}}""")).getValue("feature").jsonObject.str("unsent"))
