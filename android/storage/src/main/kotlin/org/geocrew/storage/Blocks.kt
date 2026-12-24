@@ -18,7 +18,7 @@ internal class Block(val left: Int, val top: Int, val width: Int, val height: In
 }
 
 /** [s] as it is written in XML. */
-private fun xml(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+internal fun xml(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 /**
  * The first band of [raster] in [width] by [height] pixels from [column],

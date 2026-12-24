@@ -39,11 +39,13 @@ import org.geocrew.storage.OriginalActions
 import org.geocrew.storage.DraftActions
 import org.geocrew.storage.CoordinateTool
 import org.geocrew.storage.FormActions
+import org.geocrew.storage.GdalProcess
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
+import org.geocrew.storage.RasterTools
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.StyleActions
 import org.geocrew.storage.SyncActions
@@ -241,6 +243,8 @@ class AppGraph(private val app: Application) {
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
         BasemapActions(ws).actions.forEach(registry::register)
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        // GDAL's algorithms on them run in a process of their own, which a tool the user stops can end.
+        RasterTools(ws, GdalProcess(app), aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).

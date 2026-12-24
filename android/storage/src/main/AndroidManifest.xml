@@ -8,5 +8,11 @@
             android:name="org.geocrew.storage.ProbeService"
             android:exported="false"
             android:process=":probe" />
+        <!-- Runs the raster tools' long GDAL work in a process of its own: GDAL cannot be told to stop,
+             but its process can be ended, and one that fills the memory takes only itself down. -->
+        <service
+            android:name="org.geocrew.storage.GdalService"
+            android:exported="false"
+            android:process=":gdal" />
     </application>
 </manifest>

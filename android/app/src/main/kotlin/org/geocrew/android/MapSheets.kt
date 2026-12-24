@@ -147,6 +147,7 @@ internal fun MapToolSheets(
             graph, spec, data.layers, data.rasters, onRan = { about -> edits.show(about) }, onDismiss = { open.analysis = null }, onTable = onTable,
             onZoom = { layer -> scope.launch { (data.collections[layer]?.get("features") as? JsonArray)?.let { fit(mapView.awaitMap(), it, density) } } },
             onProfile = { open.profile = it },
+            onRaster = { name -> scope.launch { data.rasters.firstOrNull { it.name == name }?.extent?.let { box -> showBox(mapView.awaitMap(), box, density) } } },
         )
     }
     if (open.editingToolbar) {

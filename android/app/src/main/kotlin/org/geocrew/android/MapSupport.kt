@@ -220,6 +220,13 @@ internal fun positionsOf(feature: JsonObject): List<LatLng> = buildList {
     walk((feature["geometry"] as? JsonObject)?.get("coordinates"))
 }
 
+/** Moves the camera to show [box] (west, south, east, north), as a raster's extent. */
+internal fun showBox(map: MapLibreMap, box: List<Double>, density: Float) {
+    val (west, south, east, north) = box
+    if (north - south + east - west < 1e-6) map.cameraPosition = CameraPosition.Builder().target(LatLng(south, west)).zoom(15.0).build()
+    else map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
+}
+
 /** Moves the camera to show the features: one point close up, several (or a line, an area) all at once. */
 internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) {
     // A feature at a time: a layer of contours has hundreds of thousands of positions, too many to list.
