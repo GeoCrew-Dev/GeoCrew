@@ -49,6 +49,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.MapDrawing
 import org.geocrew.core.project.MapSheet
 import org.geocrew.core.project.Paper
@@ -323,7 +324,7 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
     AppDialog(
         onDismissRequest = { if (making == null) onDismiss() },
         twoPane = true,
-        title = { Text(stringResource(R.string.tool_pdf)) },
+        title = { TitleWithHelp(stringResource(R.string.tool_pdf), Help.PDF) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (making != null) {

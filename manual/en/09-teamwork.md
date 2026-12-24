@@ -213,7 +213,7 @@ Some changes the server does not take, for example when you do not have permissi
    - Tapping the entry (not a button) goes back to the map, moves it to the point and opens its form. If the layer was deleted, or the point is no longer on your phone, it only goes back to the map, which does not move.
 3. Choose:
    - **Send again**: for example after the leader gives you permission. It syncs at once, and any refused again come back to the list.
-   - **Send all again**: at the top right.
+   - **Send all again**: above the list.
    - **Discard**: confirm **Stop sending this change?**. It only stops sending it to the server; **the data on the phone does not change**.
 
 Notes:

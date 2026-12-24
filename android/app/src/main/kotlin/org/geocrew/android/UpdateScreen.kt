@@ -53,6 +53,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import org.geocrew.core.files.manual.Help
 
 /**
  * A newer GeoCrew (protocol/docs/releases.md): this build's version and the
@@ -93,6 +94,7 @@ fun UpdateScreen(updates: Updates, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.update_page)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = { HelpButton(Help.UPDATES) },
             )
         },
     ) { padding ->

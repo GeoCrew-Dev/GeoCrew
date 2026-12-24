@@ -34,6 +34,17 @@ val lanServerBuilds = mapOf("arm64-v8a" to "arm64").map { (abi, arch) ->
     }
 }
 
+// The user manual (manual/zh, manual/en) goes into the app, to be read with no signal: a chapter by its number, zh/02.md, as
+// names in Chinese do not get through every tool that packs an app.
+val manualOut = layout.buildDirectory.dir("manualAssets")
+val copyManual = tasks.register<Sync>("copyManual") {
+    from(rootProject.file("../manual")) {
+        include("zh/**", "en/**")
+        rename("""(\d\d)-.*\.md""", "$1.md")
+    }
+    into(manualOut.map { it.dir("manual") })
+}
+
 // The version, from -Pgeocrew.version (the release workflow gives the tag's), and its versionCode as
 // protocol/docs/releases.md (section 4) has it, so that a newer version always installs over an older one. Without it,
 // a development build of the version main is heading for (android/version.properties), 0.1.0-dev: versionCode 1, and
@@ -108,6 +119,7 @@ android {
         buildConfig = true
     }
     sourceSets["main"].jniLibs.srcDir(lanServerOut)
+    sourceSets["main"].assets.srcDir(manualOut)
     // The LAN server is run as a program from the native library folder, so it has to be there as a file (ADR 0021).
     packaging {
         jniLibs {
@@ -127,6 +139,7 @@ val nativeAar = rootProject.file("native/geocrew-native.aar")
 
 tasks.named("preBuild") {
     dependsOn(lanServerBuilds)
+    dependsOn(copyManual)
     doFirst { check(nativeAar.exists()) { "${nativeAar.path} is missing: run android/scripts/fetch-native.sh" } }
 }
 

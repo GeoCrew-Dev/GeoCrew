@@ -102,6 +102,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FormDraft
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 
@@ -360,6 +361,7 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }

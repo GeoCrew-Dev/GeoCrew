@@ -108,6 +108,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
     }
 
+    /** The id project [name] was given when made, which stays when it is renamed or moved; null when there is no such project, or it cannot be read. */
+    fun projectId(name: String): String? = current?.takeIf { it.name == name }?.id ?: projects.idOf(name)
+
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 

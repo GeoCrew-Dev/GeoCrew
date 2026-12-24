@@ -90,6 +90,8 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.files.manual.Help
+import org.geocrew.core.project.sample.FirstStep
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
@@ -239,6 +241,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         start = stringResource(R.string.start_failed),
     )
 
+    LaunchedEffect(project) { if (project == graph.firstSteps.project) graph.firstSteps.tick(FirstStep.TABLE) }
     LaunchedEffect(project, layer, loads) {
         failure = null
         val opened = graph.open(project)
@@ -433,6 +436,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                             }
                             if (!changing && acted) MoreMenu(listOf(MoreItem(R.string.calculate, Icons.Rounded.Calculate) { calculating = emptyList() }))
                         }
+                        if (!changing) HelpButton(Help.TABLE)
                     },
                 )
             }

@@ -47,6 +47,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /**
@@ -111,11 +112,7 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
-                actions = {
-                    if (!changes.isNullOrEmpty()) {
-                        TextButton(onClick = { retry(null) }, enabled = !busy) { Text(stringResource(R.string.rejected_retry_all)) }
-                    }
-                },
+                actions = { HelpButton(Help.REJECTED) },
             )
         },
     ) { padding ->
@@ -130,6 +127,10 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Not in the bar: beside it the title had a letter to a line, with big letters.
+                item(key = "all") {
+                    TextButton(onClick = { retry(null) }, enabled = !busy) { Text(stringResource(R.string.rejected_retry_all)) }
+                }
                 items(shown, key = { it.text("id").orEmpty() }) { c ->
                     val id = c.text("id").orEmpty()
                     val layer = c.text("layer")

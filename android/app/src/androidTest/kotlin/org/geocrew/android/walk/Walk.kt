@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -153,16 +155,20 @@ abstract class Walk {
      * Taps what says [text] (a button's words, or its icon's name for screen readers), scrolling to it if it must.
      * When several do, [beside] says next to which other words (the menu of one layer among many), [nth] which one, from 0.
      */
-    fun tap(text: String, beside: String? = null, nth: Int? = null) {
+    fun tap(text: String, beside: String? = null, nth: Int? = null, once: Boolean = false) {
         val (node, scrolled) = reached(text, beside, nth)
         steps += "tap $text" + (beside?.let { " beside $it" } ?: "") + node.fetchSemanticsNode().boundsInWindow.let { " (%.0f,%.0f)".format(it.center.x, it.center.y) }
-        val before = if (scrolled) tree() else null
+        // A button may wait for something (the camera to come on, a field to be filled in).
+        until("\"$text\" to be tapped: it is greyed out") { SemanticsProperties.Disabled !in node.fetchSemanticsNode().config }
+        val before = if (scrolled && !once) said() else null
+        // A second tap on a switch turns it back: it is given longer to show the first, as it may be kept in a file before.
+        val turns = node.fetchSemanticsNode().config.let { SemanticsProperties.ToggleableState in it || SemanticsProperties.Selected in it }
         node.performClick()
         settle()
         // A tap on a list just scrolled may only stop it, as on a phone, where the user taps again: so when nothing came of it.
         if (before == null) return
-        repeat(10) {
-            if (tree() != before) return
+        repeat(if (turns) 60 else 10) {
+            if (said() != before) return
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(30)
         }
@@ -171,7 +177,7 @@ abstract class Walk {
         settle()
     }
 
-    fun tap(@StringRes id: Int, beside: String? = null, nth: Int? = null) = tap(words(id), beside, nth)
+    fun tap(@StringRes id: Int, beside: String? = null, nth: Int? = null, once: Boolean = false) = tap(words(id), beside, nth, once)
 
     /** Holds a finger on what says [text]. */
     fun hold(text: String, beside: String? = null, nth: Int? = null) {
@@ -209,6 +215,9 @@ abstract class Walk {
     fun tapMap(longitude: Double, latitude: Double) {
         mapSettled()
         val at = onScreen(longitude, latitude)
+        nodes(hasClickAction()).filter { inFront(it) && Rect(it.positionOnScreen, it.size.toSize()).contains(Offset(at.x, at.y)) }.minByOrNull { it.size.width * it.size.height }?.let {
+            throw AssertionError("$longitude, $latitude lies under ${it.config.getOrNull(SemanticsProperties.ContentDescription) ?: it.config.getOrNull(SemanticsProperties.Text)}: tap another place on the map")
+        }
         Phone.touch(at.x, at.y)
         // MapLibre waits to see whether it is the first of two.
         Thread.sleep(500)
@@ -216,6 +225,27 @@ abstract class Walk {
     }
 
     // Where on the screen the map shows a place.
+    /** Taps the corners of a ring as big as the map has room for: under what says [hint], over the button [button]. */
+    fun ringOnMap(@StringRes hint: Int, @StringRes button: Int) {
+        mapSettled()
+        fun box(id: Int) = nodes(says(words(id)), unmerged = true).filter(::inFront).first().let { Rect(it.positionOnScreen, it.size.toSize()) }
+        val gap = onActivity { 16 * it.resources.displayMetrics.density }
+        // The buttons of the panel itself may reach lower than its words.
+        val panel = nodes(hasClickAction()).filter(::inFront).map { Rect(it.positionOnScreen, it.size.toSize()) }
+        val map = onMap { view, _ -> IntArray(2).also(view::getLocationOnScreen).let { Rect(it[0].toFloat(), it[1].toFloat(), it[0].toFloat() + view.width, it[1].toFloat() + view.height) } }
+        val top = maxOf(box(hint).bottom, box(R.string.measure_undo).bottom) + gap
+        val bottom = box(button).top - gap
+        val (left, right) = map.left + map.width * 0.25f to map.left + map.width * 0.75f
+        check(bottom - top > 4 * gap) { "no room for a ring between $top and $bottom" }
+        for ((x, y) in listOf(left to top, right to top, right to bottom, left to bottom)) {
+            check(panel.none { Offset(x, y) in it }) { "$x, $y lies under a button" }
+            steps += "touch the map (%.0f,%.0f)".format(x, y)
+            Phone.touch(x, y)
+            Thread.sleep(500)
+            settle()
+        }
+    }
+
     private fun onScreen(longitude: Double, latitude: Double): PointF = onMap { view, map ->
         val p: PointF = map.projection.toScreenLocation(LatLng(latitude, longitude))
         val corner = IntArray(2).also(view::getLocationOnScreen)
@@ -315,6 +345,7 @@ abstract class Walk {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (true) {
             compose.waitForIdle()
+            inFrontAgain()
             if (met()) return
             if (System.nanoTime() > end) throw AssertionError("waited $seconds s for $what; the screen has:\n${tree()}")
             // The app's own clock (its delays, its animations) goes only as the test moves it.
@@ -388,7 +419,24 @@ abstract class Walk {
     private fun says(text: String): SemanticsMatcher = hasText(text) or hasContentDescription(text)
 
     private fun nodes(matcher: SemanticsMatcher, unmerged: Boolean = false): List<SemanticsNode> =
-        compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false).filter(::placed)
+
+    // A long list makes the row after the last on the screen ready before it is scrolled to: it has its words already, but
+    // no place, and says it is at the list's top. The user does not see it.
+    private fun placed(node: SemanticsNode): Boolean = generateSequence(node) { it.parent }.all { it.layoutInfo.isPlaced }
+
+    // The emulator's own "System UI isn't responding" lies over the app now and then, on a slow computer: it is told to wait.
+    // A window of the app's that has just opened or closed takes a moment too.
+    private fun inFrontAgain() {
+        if (scenario == null || nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
+        val end = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < end) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(50)
+            if (nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
+        }
+        steps += "in front of the app: ${Phone.focus()}" + if (Phone.keepWaiting()) ", told to wait" else ""
+    }
 
     // The page, or the dialog or menu over it: the one that has the phone's attention.
     private fun inFront(node: SemanticsNode): Boolean = (node.root as? ViewRootForTest)?.view?.hasWindowFocus() == true
@@ -408,6 +456,7 @@ abstract class Walk {
         val node = found!!
         val first = node.fetchSemanticsNode().positionOnScreen
         runCatching { node.performScrollTo() }
+        bringIn(node)
         // Three looks in a row at the same place: a page about to scroll stands still for the first.
         fun still() {
             var at = node.fetchSemanticsNode().positionOnScreen
@@ -432,7 +481,10 @@ abstract class Walk {
         over?.let { throw AssertionError("\"$text\" lies under $it, however far the list is scrolled: a user cannot tap it") }
         if (node.fetchSemanticsNode().positionOnScreen != first) scrolled = true
         // A sheet that does not scroll loses what does not fit, on a phone held sideways or with big letters.
-        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) { !node.fetchSemanticsNode().boundsInWindow.isEmpty }
+        // One that does scroll is scrolled again: its room may have become less meanwhile, as when a keyboard came back.
+        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) {
+            !node.fetchSemanticsNode().boundsInWindow.isEmpty || run { bringIn(node); still(); !node.fetchSemanticsNode().boundsInWindow.isEmpty }
+        }
         // A dialog moves up as the keyboard comes: a moment for that.
         fun under(): String? {
             val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
@@ -447,6 +499,31 @@ abstract class Walk {
         return node to scrolled
     }
 
+    // performScrollTo asks for one scroll, from where the node is just then: not enough where rows are still on their way
+    // to their places, as in a list one of whose rows has just unfolded. Scrolled again until all of it that fits is in.
+    private fun bringIn(node: SemanticsNodeInteraction) {
+        repeat(8) {
+            val n = node.fetchSemanticsNode()
+            val at = n.positionInWindow
+            var moved = false
+            for (list in generateSequence(n.parent) { it.parent }.filter { SemanticsActions.ScrollBy in it.config }) {
+                val room = list.boundsInWindow
+                if (room.isEmpty) continue
+                fun by(from: Float, size: Int, low: Float, high: Float) = if (from < low) from - low else if (from + size > high) minOf(from + size - high, from - low) else 0f
+                val dx = if (SemanticsProperties.HorizontalScrollAxisRange in list.config) by(at.x, n.size.width, room.left, room.right) else 0f
+                val dy = if (SemanticsProperties.VerticalScrollAxisRange in list.config) by(at.y, n.size.height, room.top, room.bottom) else 0f
+                if (abs(dx) <= 1 && abs(dy) <= 1) continue
+                onActivity { list.config[SemanticsActions.ScrollBy].action?.invoke(dx, dy) }
+                moved = true
+                break
+            }
+            settle()
+            compose.mainClock.advanceTimeBy(300)
+            settle()
+            if (!moved || node.fetchSemanticsNode().positionInWindow == at) return
+        }
+    }
+
     // What can be tapped that is drawn over the middle of [node], and is no part of it.
     private fun above(node: SemanticsNodeInteraction): String? {
         val wanted = node.fetchSemanticsNode()
@@ -455,9 +532,10 @@ abstract class Walk {
         val window = nodes(hasClickAction()).filter { it.root == wanted.root }
         val after = window.dropWhile { it.id != wanted.id }.drop(1)
         val parts = after.filter { generateSequence(it.parent) { p -> p.parent }.any { p -> p.id == wanted.id } }.map { it.id }.toSet()
-        // A field to pick from has something to tap laid over it, as big as itself, that opens the choice: that is the field.
+        // A field to pick from has something to tap laid over it, in the same place of the page and as big as itself, that
+        // opens the choice: that is the field. A round button over a small one is as big too, but is no part of its row.
         fun same(a: Rect, b: Rect) = maxOf(abs(a.left - b.left), abs(a.right - b.right), abs(a.top - b.top), abs(a.bottom - b.bottom)) <= 24
-        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow && !same(it.boundsInWindow, wanted.boundsInWindow) } ?: return null
+        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow && !(it.parent?.id == wanted.parent?.id && same(it.boundsInWindow, wanted.boundsInWindow)) } ?: return null
         return (over.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + over.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
             .joinToString(" ").ifEmpty { "a button" }
     }
@@ -474,16 +552,17 @@ abstract class Walk {
         val all = nodes(matcher).withIndex().toList()
         val here = all.filter { inFront(it.value) }.ifEmpty { all }
         if (here.isEmpty()) return null
-        val index = when {
+        val chosen = when {
             beside != null -> {
                 val row = nodes(says(beside), unmerged = true).filter(::inFront).firstOrNull() ?: return null
-                here.minBy { abs(middle(it.value) - middle(row)) }.index
+                here.minBy { abs(middle(it.value) - middle(row)) }.value
             }
-            nth != null -> here.getOrNull(nth)?.index ?: return null
-            here.size == 1 -> here.single().index
+            nth != null -> here.getOrNull(nth)?.value ?: return null
+            here.size == 1 -> here.single().value
             else -> throw AssertionError("${here.size} things say \"$text\" (at ${here.joinToString { it.value.boundsInWindow.toString() }}): say which with beside or nth")
         }
-        return compose.onAllNodes(matcher)[index]
+        // By its own number, not by its place among those that say the same: that changes as the list is scrolled.
+        return compose.onNode(SemanticsMatcher("\"$text\", node ${chosen.id}") { it.id == chosen.id })
     }
 
     private fun middle(node: SemanticsNode): Float = node.positionInWindow.y + node.size.height / 2f
@@ -494,7 +573,16 @@ abstract class Walk {
         for (list in lists) {
             val there = runCatching { compose.onAllNodes(hasScrollToNodeAction())[list.index].performScrollToNode(says(beside ?: text)) }.isSuccess
             settle()
-            if (there) wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) }?.let { return it }
+            if (!there) continue
+            // Found, but only made ready and not yet on the screen: the list goes on by half of what it shows.
+            repeat(4) {
+                wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) }?.let { return it }
+                val half = list.value.boundsInWindow.height / 2
+                onActivity { list.value.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, half) }
+                settle()
+                compose.mainClock.advanceTimeBy(300)
+                settle()
+            }
         }
         return null
     }
@@ -535,6 +623,12 @@ abstract class Walk {
         onActivity { view.removeOnDidBecomeIdleListener(listener) }
     }
 
+    // All the words of all the windows, and what is ticked: other after a tap that did something, whatever still moves.
+    private fun said(): List<String> = nodes(SemanticsMatcher("anything") { true }).map { n ->
+        "${n.root.hashCode()} ${n.config.getOrNull(SemanticsProperties.Text)} ${n.config.getOrNull(SemanticsProperties.ContentDescription)} " +
+            "${n.config.getOrNull(SemanticsProperties.Selected)} ${n.config.getOrNull(SemanticsProperties.ToggleableState)}"
+    }
+
     // What is on the screen, for the log of a walk that failed: each window's words with where they are, * those that can
     // be tapped, the window in front first.
     private fun tree(): String = runCatching {
@@ -542,7 +636,9 @@ abstract class Walk {
             (if (inFront(window.first())) "in front:" else "behind:") + window.mapNotNull { node ->
                 val said = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.EditableText)?.let { "[$it]" } +
                     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                val words = said.filterNotNull().joinToString(" | ")
+                // What is ticked, switched on or chosen, too: a switch says no more than that.
+                val state = node.config.getOrNull(SemanticsProperties.ToggleableState)?.let { "<$it>" } ?: node.config.getOrNull(SemanticsProperties.Selected)?.let { if (it) "<chosen>" else "<not chosen>" }
+                val words = (said.filterNotNull() + listOfNotNull(state)).joinToString(" | ")
                 if (words.isEmpty()) return@mapNotNull null
                 val at = node.boundsInWindow.let { b -> if (b.isEmpty) "off the screen" else "${b.left.toInt()},${b.top.toInt()} ${b.right.toInt()},${b.bottom.toInt()}" }
                 "\n  ${if (SemanticsActions.OnClick in node.config) "*" else " "} $words  ($at)"
@@ -582,7 +678,7 @@ abstract class Walk {
 
         override fun failed(e: Throwable, description: Description) {
             runCatching { picture("FAILED") }
-            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\n${tree()}".encodeToByteArray()) }
+            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\nthe phone's own focus: ${Phone.focus()}\n\n${tree()}".encodeToByteArray()) }
         }
 
         override fun finished(description: Description) {

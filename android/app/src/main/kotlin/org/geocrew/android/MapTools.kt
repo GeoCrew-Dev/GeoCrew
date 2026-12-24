@@ -67,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.files.manual.Help
 
 /**
  * A tool of the map: in the menu, under its [group] (a menu group's name;
@@ -149,6 +150,7 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         TextButton(onClick = { onChange(MapTool.DEFAULT) }, enabled = tools != MapTool.DEFAULT) { Text(stringResource(R.string.toolbar_default)) }
+                        HelpButton(Help.TOOLBAR)
                     },
                 )
             },

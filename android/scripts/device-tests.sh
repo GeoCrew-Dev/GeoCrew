@@ -22,6 +22,8 @@ fi
 adb shell wm size 720x1560
 adb shell wm density 320
 adb shell rm -rf /data/local/tmp/walks
+# The system's own programs may answer late on a busy computer: without a dialog about it over the app.
+adb shell settings put global hide_error_dialogs 1
 
 # A team's server on this computer, for the walks that need a team; the emulator reaches it at 10.0.2.2.
 port=18600

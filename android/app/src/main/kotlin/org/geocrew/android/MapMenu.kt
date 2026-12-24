@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
 @Composable
@@ -122,6 +123,17 @@ fun MapMenu(
                 else -> emptyList()
             }
             MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
+        },
+        help = { group ->
+            when (group?.icon) {
+                Icons.Rounded.EditLocationAlt -> Help.DRAWING
+                Icons.Rounded.Straighten -> Help.MEASURING
+                Icons.Rounded.GpsFixed -> Help.POSITION
+                Icons.Rounded.Calculate -> Help.ANALYSIS
+                Icons.Rounded.Storage -> Help.FILES
+                Icons.Rounded.Folder -> Help.PROJECT_SETTINGS
+                else -> Help.MENU
+            }
         },
         onDismiss = onDismiss,
     )

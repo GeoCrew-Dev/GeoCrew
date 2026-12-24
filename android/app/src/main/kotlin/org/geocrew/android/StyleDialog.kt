@@ -70,6 +70,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.style.BreakMethod
 import org.geocrew.core.style.DEFAULT_RANGES
 import org.geocrew.core.style.Drawn
@@ -252,7 +253,7 @@ fun StyleDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Palette, null) },
-        title = { Text(stringResource(R.string.style_title, layer)) },
+        title = { TitleWithHelp(stringResource(R.string.style_title, layer), Help.STYLE) },
         // How the features are coloured, and the preview: on the left on a phone in landscape.
         side = { sideBySide ->
             Column(if (sideBySide) Modifier.fillMaxHeight() else Modifier) {
