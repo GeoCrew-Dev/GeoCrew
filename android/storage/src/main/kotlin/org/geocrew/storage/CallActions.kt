@@ -166,7 +166,10 @@ class CallActions(
         },
     )
 
-    private class Context(val project: String, val folder: File, val online: Boolean, val account: SyncAccount, val calls: CallClient)
+    private class Context(val open: Project, val online: Boolean, val account: SyncAccount, val calls: CallClient) {
+        val project get() = open.id
+        val folder get() = open.folder
+    }
 
     // Makes a call: kept first, then sent if there is signal. What the server refuses at once is said, not kept, but for a call for help, which stays and says so.
     private fun start(c: Context, p: JsonObject, kind: CallKind): ActionResult {
@@ -210,7 +213,11 @@ class CallActions(
                     if (accounts.of(project)?.token != account.token) break
                     change(project) { it.sent(s) }
                     inTheWay.remove(project)
-                    open(project)?.let { c -> changeBook(c) { book -> book.filter { it.text("id") != s.call } + message } }
+                    try {
+                        open(project)?.let { c -> changeBook(c) { book -> book.filter { it.text("id") != s.call } + message } }
+                    } catch (_: Gone) {
+                        // Closed this moment: it went all the same, and the team's list is read when it opens again.
+                    }
                 } catch (e: IOException) {
                     inTheWay.remove(project)
                     break
@@ -243,11 +250,11 @@ class CallActions(
     private fun open(project: String): Context? {
         val now = workspace.current?.takeIf { it.id == project } ?: return null
         val account = accounts.of(project) ?: return null
-        return Context(project, now.folder, workspace.isOnline(now.name), account, CallClient(AsideTransport(transport(account.server, account.pin), lock)))
+        return Context(now, workspace.isOnline(now.name), account, CallClient(AsideTransport(transport(account.server, account.pin), lock)))
     }
 
     private fun stillHere(c: Context) {
-        if (accounts.of(c.project)?.token != c.account.token || workspace.current?.id != c.project) throw Gone()
+        if (accounts.of(c.project)?.token != c.account.token || workspace.current?.id != c.project || c.open.closed) throw Gone()
     }
 
     private class Gone : RuntimeException()
@@ -295,6 +302,9 @@ class CallActions(
     private fun queue(project: String) = outbox(project).queue
 
     private fun change(project: String, change: (CallQueue) -> CallQueue) = changeOutbox(project) { it.copy(queue = change(it.queue)) }
+
+    /** Runs [close], which puts a project's files away: nothing is written to them meanwhile ([Projects.whileClosing]). */
+    fun whileClosing(close: () -> Unit) = synchronized(files) { close() }
 
     /** Everything of [project]'s calls on this phone deleted: for a team the phone is no longer in. */
     fun forget(project: String) {

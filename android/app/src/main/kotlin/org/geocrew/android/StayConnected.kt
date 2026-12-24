@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,14 +52,19 @@ internal fun StayConnected(graph: AppGraph, team: JsonObject?, enabled: Boolean,
     // Connected either way: without notifications the page says what is missing.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { turnOn() }
     // Looked at again on coming back from the phone's settings.
-    val muted = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED) && !NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val back = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    val muted = back && !NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val helpMuted = back && TeamNotices.helpMuted(context)
+    val asleep = back && !unrestricted(context)
     ListItem(
         headlineContent = { Text(stringResource(R.string.team_background)) },
         supportingContent = {
             Column {
                 Text(stringResource(R.string.team_background_about))
-                if (on && muted) {
-                    Text(stringResource(R.string.team_background_muted), color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable { openNotificationSettings(context) })
+                // What keeps the news from the user, each with where to change it.
+                if (on) {
+                    if (muted) Missing(R.string.team_background_muted) { openNotificationSettings(context) } else if (helpMuted) Missing(R.string.team_background_help_muted) { openNotificationSettings(context) }
+                    if (asleep) Missing(R.string.team_background_asleep) { askUnrestricted(context) }
                 }
             }
         },
@@ -74,3 +82,7 @@ internal fun StayConnected(graph: AppGraph, team: JsonObject?, enabled: Boolean,
         },
     )
 }
+
+@Composable
+private fun Missing(@StringRes what: Int, onChange: () -> Unit) =
+    Text(stringResource(what), color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onChange).padding(vertical = 4.dp))

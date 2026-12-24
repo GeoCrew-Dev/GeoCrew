@@ -43,9 +43,6 @@ func (v *V1) StartUpload(ctx context.Context, workspaceID, actor, sha256 string,
 	if !shaPattern.MatchString(sha256) || size < 0 || checkAttachmentField("type", mustJSON(mimeType)) != "" {
 		return v1.Upload{}, false, store.ErrInvalid
 	}
-	if size > v1.MaxFileSize {
-		return v1.Upload{}, false, v1.ErrTooLarge
-	}
 	tx, ws, acc, err := v.begin(ctx, workspaceID)
 	if err != nil {
 		return v1.Upload{}, false, err

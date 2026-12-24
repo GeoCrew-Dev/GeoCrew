@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DriveFileMove
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
@@ -56,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +94,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var askSnap by remember { mutableStateOf(false) }
     var askTrackInterval by remember { mutableStateOf(false) }
     var askTrackStep by remember { mutableStateOf(false) }
+    var askPrefix by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(TiandituKey.read(context)) }
     val language = remember { AppLanguage.current(context) }
 
@@ -226,6 +231,27 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             item {
                 ListItem(
                     colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_name_prefix)) },
+                    supportingContent = {
+                        Text(if (settings.namePrefix.isEmpty()) stringResource(R.string.settings_name_prefix_none) else stringResource(R.string.settings_name_prefix_on, settings.namePrefix + "D001"))
+                    },
+                    leadingContent = { Icon(Icons.Rounded.Badge, null) },
+                    modifier = Modifier.clickable { askPrefix = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_sync_on_save)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sync_on_save_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Sync, null) },
+                    trailingContent = { Switch(checked = settings.syncOnSave, onCheckedChange = settings::changeSyncOnSave) },
+                    modifier = Modifier.clickable { settings.changeSyncOnSave(!settings.syncOnSave) },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
                     headlineContent = { Text(stringResource(R.string.settings_files_wifi)) },
                     supportingContent = { Text(stringResource(R.string.settings_files_wifi_body)) },
                     leadingContent = { Icon(Icons.Rounded.Wifi, null) },
@@ -326,6 +352,32 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             label = { stringResource(R.string.track_interval_value, it) },
             onDismiss = { askTrackInterval = false },
         ) { settings.changeTrackInterval(it) }
+    }
+    if (askPrefix) {
+        var prefix by rememberSaveable { mutableStateOf(settings.namePrefix) }
+        AppDialog(
+            onDismissRequest = { askPrefix = false },
+            title = { Text(stringResource(R.string.settings_name_prefix)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.settings_name_prefix_body))
+                    OutlinedTextField(
+                        prefix,
+                        { prefix = it.take(MOST_PREFIX) },
+                        label = { Text(stringResource(R.string.settings_name_prefix_label)) },
+                        supportingText = { Text(stringResource(R.string.settings_name_prefix_on, prefix.trim() + "D001")) },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askPrefix = false
+                    settings.changeNamePrefix(prefix)
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { askPrefix = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (askTrackStep) {
         ChoiceDialog(

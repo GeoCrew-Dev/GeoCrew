@@ -146,7 +146,7 @@ Look in **Conflicting changes**: your value is still there, and **Use the other 
 3. When the kind of team is **Individual**, you only see what you collected yourself, as intended.
 
 **I saved, but my teammates still cannot see it.**
-After you tap **Save**, changes usually stay on the phone until the next sync. After saving, tap **Menu** → **Data** → **Sync**; once your teammates sync, they see it. See chapter 9, "Automatic syncing".
+With signal, GeoCrew sends your changes as soon as you tap **Save**. Without signal, or with **Sync by itself after saving** turned off under **Settings** → **Team** on the home page, they stay on the phone first: they go up once it connects, or tap **Menu** → **Data** → **Sync**. See chapter 9, "Automatic syncing".
 
 **A point I deleted came back after syncing.**
 Most likely you had just changed it before deleting it, and the phone had not yet fetched back that change of yours, so the server thought someone changed it after you and did not delete it. Find **Not deleted: someone changed it at the same time** in **Conflicting changes** and settle it there, or save and sync once first and delete it again. See chapter 9, "Common situations".

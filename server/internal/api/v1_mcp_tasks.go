@@ -38,7 +38,7 @@ func (t mcpTeam) taskOut(task v1.Task, people people) map[string]any {
 	if task.Due != nil {
 		out["due"] = task.Due.UTC().Format(time.RFC3339)
 	}
-	if lon, lat, ok := placeOf(task.Geometry, geodesy.Places("OGC:CRS84")); ok {
+	if lon, lat, ok := placeOf(task.Geometry, geodesy.Degrees("OGC:CRS84")); ok {
 		out["lon"], out["lat"] = lon, lat
 	}
 	if r := task.Ref; r != nil && !r.Hidden {

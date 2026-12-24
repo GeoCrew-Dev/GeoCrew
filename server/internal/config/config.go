@@ -93,7 +93,7 @@ func Load(args []string) (Config, error) {
 	fs := flag.NewFlagSet("geocrew-server", flag.ContinueOnError)
 	var c Config
 	var level string
-	maxUpload, err := strconv.ParseInt(env("GEOCREW_MAX_UPLOAD_MB", "32"), 10, 64)
+	maxUpload, err := strconv.ParseInt(env("GEOCREW_MAX_UPLOAD_MB", "1024"), 10, 64)
 	if err != nil {
 		return c, fmt.Errorf("GEOCREW_MAX_UPLOAD_MB: %w", err)
 	}
@@ -101,7 +101,7 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&c.Name, "name", env("GEOCREW_NAME", "GeoCrew Server"), "server display name")
 	fs.StringVar(&c.DataDir, "data", env("GEOCREW_DATA_DIR", "./data"), "directory for the database and attachments")
 	fs.StringVar(&c.Database, "database", env("GEOCREW_DATABASE_URL", ""), "PostgreSQL URL (postgres://…); empty uses SQLite in the data directory")
-	fs.Int64Var(&c.MaxUploadMB, "max-upload-mb", maxUpload, "largest attachment accepted, in MiB")
+	fs.Int64Var(&c.MaxUploadMB, "max-upload-mb", maxUpload, "largest attachment accepted, in MiB, from phones of either protocol")
 	fs.StringVar(&level, "log-level", env("GEOCREW_LOG_LEVEL", "info"), "debug, info, warn or error")
 	fs.StringVar(&c.LogFormat, "log-format", env("GEOCREW_LOG_FORMAT", "text"), "text or json")
 	fs.StringVar(&c.HealthcheckURL, "healthcheck", "", "probe this URL's /healthz and exit (for container health checks)")

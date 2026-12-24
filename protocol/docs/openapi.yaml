@@ -27,6 +27,8 @@ tags:
   - name: mcp
   - name: v1
     description: Protocol v1, being implemented (M3)
+  - name: ogc
+    description: OGC API - Features for desktop GIS (v1 17)
 
 paths:
   /healthz:
@@ -748,8 +750,11 @@ paths:
     post:
       tags: [view]
       operationId: createViewLink
-      summary: Make a read-only, expiring view link (capability "view")
+      summary: Make a read-only, expiring view link (leader only, capability "view")
       description: |
+        Leaders only, for at most 24 hours: whoever holds the link needs no
+        login. A member gets `403 forbidden`.
+
         The token (prefix `v_`) reads as the calling member with the
         readonly role, and cannot write anything, post comments (urgent
         ones included), register push or send positions. Its realtime
@@ -763,7 +768,7 @@ paths:
             schema:
               type: object
               properties:
-                hours: { type: integer, minimum: 1, maximum: 168, default: 24 }
+                hours: { type: integer, minimum: 1, maximum: 24, default: 24 }
       responses:
         "201":
           description: New link
@@ -2354,6 +2359,171 @@ paths:
                   values: { type: integer, description: "With field: how many different values there are" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ogc-tokens:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListOgcTokens
+      summary: The caller's working tokens for desktop GIS, the leader's list is everyone's (v1 17.1)
+      responses:
+        "200":
+          description: The tokens, oldest first, without the tokens themselves
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens, unread]
+                properties:
+                  tokens: { type: array, items: { $ref: "#/components/schemas/V1OgcToken" } }
+                  unread: { type: array, items: { type: string }, description: "Ids of layers the caller may take away that no token reads, as the server cannot convert their coordinate systems" }
+    post:
+      tags: [v1]
+      operationId: v1CreateOgcToken
+      summary: A read-only token for a desktop GIS (export_data); too_many past 20 (v1 17.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: For people to tell it by }
+      responses:
+        "201":
+          description: The token, given only this once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/V1OgcToken"
+                  - type: object
+                    required: [token]
+                    properties:
+                      token: { type: string, example: K7QX2-MPAB3-WD9FH-T4RNC }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ogc-tokens/{token}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: token, in: path, required: true, schema: { type: string }, description: The token's id }
+    delete:
+      tags: [v1]
+      operationId: v1RevokeOgcToken
+      summary: End a token at once; its member and the leader may (v1 17.1)
+      responses:
+        "204": { description: It no longer works }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc:
+    get:
+      tags: [ogc]
+      operationId: ogcLanding
+      summary: "Landing page of OGC API - Features: links to everything else (v1 17.4)"
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: "Title, description and links", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /ogc/api:
+    get:
+      tags: [ogc]
+      operationId: ogcApi
+      summary: OpenAPI 3.0 document of the collections this token reads
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The document, content: { "application/vnd.oai.openapi+json;version=3.0": { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /ogc/conformance:
+    get:
+      tags: [ogc]
+      operationId: ogcConformance
+      summary: The conformance classes of OGC API - Features parts 1 and 2 this server meets
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The classes, content: { application/json: { schema: { type: object, required: [conformsTo], properties: { conformsTo: { type: array, items: { type: string } } } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /ogc/collections:
+    get:
+      tags: [ogc]
+      operationId: ogcCollections
+      summary: The layers the token's member may take away, a collection each (v1 17.3)
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The collections, content: { application/json: { schema: { type: object, required: [links, collections], properties: { links: { type: array, items: { type: object } }, collections: { type: array, items: { $ref: "#/components/schemas/OgcCollection" } } } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcCollection
+      summary: One layer
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The collection, content: { application/json: { schema: { $ref: "#/components/schemas/OgcCollection" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/schema:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcSchema
+      summary: The fields of a layer and their types, as JSON Schema
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The schema, content: { application/schema+json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/items:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcItems
+      summary: Features, a page at a time; besides these parameters any field by its name (v1 17.4)
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 10000, default: 1000 } }
+        - { name: bbox, in: query, required: false, explode: false, schema: { type: array, minItems: 4, maxItems: 6, items: { type: number } }, description: Only features that touch this box }
+        - { name: bbox-crs, in: query, required: false, schema: { type: string, format: uri } }
+        - { name: datetime, in: query, required: false, schema: { type: string }, description: "Collected at this time, or between two (start/end, .. for no end)" }
+        - { name: crs, in: query, required: false, schema: { type: string, format: uri }, description: "The coordinate system to answer in, one the collection lists" }
+        - { name: cursor, in: query, required: false, schema: { type: string }, description: Only as a next link has it }
+        - { name: f, in: query, required: false, schema: { type: string, enum: [json] } }
+      responses:
+        "200":
+          description: The features
+          headers:
+            Content-Crs: { schema: { type: string }, description: "The coordinate system, in angle brackets" }
+          content: { application/geo+json: { schema: { $ref: "#/components/schemas/OgcFeatures" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/items/{feature}:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+      - { name: feature, in: path, required: true, schema: { type: string }, description: The row's id }
+    get:
+      tags: [ogc]
+      operationId: ogcItem
+      summary: One feature
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      parameters:
+        - { name: crs, in: query, required: false, schema: { type: string, format: uri } }
+        - { name: f, in: query, required: false, schema: { type: string, enum: [json] } }
+      responses:
+        "200":
+          description: The feature
+          headers:
+            Content-Crs: { schema: { type: string } }
+          content: { application/geo+json: { schema: { type: object } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/workspaces/{ws}/ai-links:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2764,6 +2934,10 @@ components:
     bearer:
       type: http
       scheme: bearer
+    ogcBasic:
+      type: http
+      scheme: basic
+      description: "Under /ogc: any user name, and a token of v1 17.1 as the password"
 
   parameters:
     ws:
@@ -2771,6 +2945,12 @@ components:
       in: path
       required: true
       description: Workspace id
+      schema: { type: string }
+    ogcCollection:
+      name: collection
+      in: path
+      required: true
+      description: The layer's id
       schema: { type: string }
 
   responses:
@@ -2793,6 +2973,36 @@ components:
               layer: { $ref: "#/components/schemas/V1Layer" }
 
   schemas:
+    V1OgcToken:
+      type: object
+      required: [id, name, member, created_at, last_used_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        member: { type: string, description: Whose it is and as whom it reads }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    OgcCollection:
+      type: object
+      required: [id, title, links]
+      properties:
+        id: { type: string, description: The layer's id }
+        title: { type: string }
+        links: { type: array, items: { type: object } }
+        extent: { type: object, description: "Of the rows the token's member may take away: spatial.bbox in CRS84, temporal.interval" }
+        itemType: { type: string, const: feature }
+        crs: { type: array, items: { type: string } }
+        storageCrs: { type: string }
+    OgcFeatures:
+      type: object
+      required: [type, features, links, timeStamp, numberReturned]
+      properties:
+        type: { type: string, const: FeatureCollection }
+        features: { type: array, items: { type: object } }
+        links: { type: array, items: { type: object } }
+        timeStamp: { type: string, format: date-time }
+        numberMatched: { type: integer, description: On the first page when nothing is filtered }
+        numberReturned: { type: integer }
     Error:
       type: object
       required: [error, message]
@@ -3506,10 +3716,11 @@ components:
 
     V1Review:
       type: object
-      required: [layer, row, seq, state, verdict]
+      required: [layer, row, owner, seq, state, verdict]
       properties:
         layer: { type: string }
         row: { type: string }
+        owner: { type: string, description: "The member who collected the row" }
         seq: { type: integer, format: int64 }
         state: { type: string, enum: [pending, passed, returned], description: "As it is now; a row without a review is pending" }
         verdict:

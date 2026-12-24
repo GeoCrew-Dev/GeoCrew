@@ -52,7 +52,7 @@ import org.geocrew.core.sync.Untrusted
  * feature given to members, and how far each is. They are no features: they
  * are in no layer. The phone keeps those it was told of, to read without
  * signal; a report made without signal waits, with when it was made, and
- * goes with [FLUSH]. Files of reports are kept and sent as the chat's are
+ * goes with [FLUSH], its project open or not. Files of reports are kept and sent as the chat's are
  * ([chat]). What the phone keeps is read again after each wait on the server,
  * as other actions run meanwhile (ADR 0010).
  */
@@ -147,7 +147,8 @@ class TaskActions(
             )
             // Kept first, in place of an earlier one on the same task: only the last word on it counts.
             putReports(c.project, reports(c.project).filter { it.task != t.id } + report)
-            val refused = flush(c)[report.id]
+            val refused = flush(c.project)[report.id]
+            stillHere(c)
             if (refused != null && step == TaskStep.SEEN) putReports(c.project, reports(c.project).filter { it.id != report.id })
             ActionResult.Done(
                 buildJsonObject {
@@ -156,11 +157,33 @@ class TaskActions(
                 },
             )
         },
-        TaskAction(FLUSH, "Send waiting reports", "Sends the reports on tasks that waited on this phone for signal; one the team refuses stays, marked failed, until discarded", Risk.SEND, NONE) { _, c ->
-            val before = reports(c.project).size
-            flush(c)
-            val left = reports(c.project).size
-            ActionResult.Done(buildJsonObject { put("sent", (before - left).coerceAtLeast(0)); put("left", left) })
+        TaskAction(RETRY, "Send a refused report again", "Sends the user's report on [task] again, with its note and files, after the team refused it (failed)", Risk.SEND, TASK_PARAMS) { p, c ->
+            val r = reports(c.project).firstOrNull { it.task == p.text("task") } ?: return@TaskAction ActionResult.Failed(NOT_FOUND, "nothing waits on that task")
+            putReports(c.project, reports(c.project).map { if (it.id == r.id) it.copy(failed = null) else it })
+            val refused = flush(c.project)[r.id]
+            stillHere(c)
+            ActionResult.Done(
+                buildJsonObject {
+                    put("queued", reports(c.project).any { it.id == r.id && it.failed == null })
+                    refused?.let { put("failed", it.code) }
+                },
+            )
+        },
+        object : Action {
+            override val spec = ActionSpec(
+                FLUSH, "Send waiting reports",
+                "Sends the reports on tasks that waited on this phone for signal, of every team project, open or not; waiting: how many still do. One the team refuses stays, marked failed, until sent again or discarded",
+                NONE, Risk.SEND, Stability.PREVIEW,
+            )
+
+            override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+                val projects = accountsDir.listFiles().orEmpty().filter { it.name.endsWith(REPORTS) }.mapNotNull { kept.read(it)?.text("project") }
+                fun waiting() = projects.sumOf { p -> reports(p).count { it.failed == null } }
+                val before = waiting()
+                projects.filter { p -> reports(p).any { it.failed == null } }.forEach(::flush)
+                val left = waiting()
+                return ActionResult.Done(buildJsonObject { put("sent", (before - left).coerceAtLeast(0)); put("waiting", left) })
+            }
         },
         TaskAction(DISCARD, "Discard waiting report", "Drops the user's report on [task] that waits on this phone or was refused, unsent", Risk.DELETE, TASK_PARAMS) { p, c ->
             val id = p.text("task")
@@ -226,38 +249,49 @@ class TaskActions(
     // Sends the reports that wait, in order, stopping where signal fails; a refusal stays, marked, and the rest go on.
     // What the refusals were, by report id. While one waits on the server the user may report again on the same task,
     // or leave the team: so what waits is read again each time, and only the one that went is taken out.
-    private fun flush(c: Context): Map<String, ServerError> {
+    private fun flush(project: String): Map<String, ServerError> {
         val refused = LinkedHashMap<String, ServerError>()
-        if (!flushing.add(c.project)) return refused
+        if (!flushing.add(project)) return refused
         try {
-            while (accounts.of(c.project)?.token == c.account.token) {
-                val r = reports(c.project).firstOrNull { it.failed == null } ?: break
+            while (true) {
+                val account = accounts.of(project) ?: break
+                fun left() = accounts.of(project)?.token != account.token
+                val tasks = TaskClient(reach(account))
+                val r = reports(project).firstOrNull { it.failed == null } ?: break
                 try {
                     // The words first: photos take long over a weak signal, and the leader need not wait for them to know.
                     if (r.files.isNotEmpty() && !r.worded) {
-                        val answer = c.tasks.report(c.account.workspace, c.account.token, r.task, TaskReport(r.step, r.note, at = r.at))
-                        stillHere(c)
-                        putReports(c.project, reports(c.project).map { if (it.id == r.id) it.copy(worded = true) else it })
-                        putBook(c, book(c).with(answer))
+                        val answer = tasks.report(account.workspace, account.token, r.task, TaskReport(r.step, r.note, at = r.at))
+                        if (left()) break
+                        putReports(project, reports(project).map { if (it.id == r.id) it.copy(worded = true) else it })
+                        open(project)?.let { putBook(it, book(it).with(answer)) }
                     }
-                    if (r.files.isNotEmpty()) chat.upload(c.project, c.account, r.files)
-                    val answer = c.tasks.report(c.account.workspace, c.account.token, r.task, TaskReport(r.step, r.note, r.files, r.at))
-                    stillHere(c)
-                    putReports(c.project, reports(c.project).filter { it.id != r.id })
-                    putBook(c, book(c).with(answer))
+                    if (r.files.isNotEmpty()) chat.upload(project, account, r.files)
+                    val answer = tasks.report(account.workspace, account.token, r.task, TaskReport(r.step, r.note, r.files, r.at))
+                    if (left()) break
+                    putReports(project, reports(project).filter { it.id != r.id })
+                    open(project)?.let { putBook(it, book(it).with(answer)) }
                 } catch (e: IOException) {
                     break
                 } catch (e: ServerError) {
                     // The server's own trouble, the phone's sign-in's, or not the server's word at all (a Wi-Fi to sign in to): it goes another time.
                     if (!e.own || e.status >= 500 || e.status == 429 || e.status == 401) break
+                    if (left()) break
                     refused[r.id] = e
-                    putReports(c.project, reports(c.project).map { if (it.id == r.id) it.copy(failed = e.code) else it })
+                    putReports(project, reports(project).map { if (it.id == r.id) it.copy(failed = e.code) else it })
                 }
             }
         } finally {
-            flushing.remove(c.project)
+            flushing.remove(project)
         }
         return refused
+    }
+
+    // What an action needs of [project] while it is the open one; null otherwise: then only what waits is kept of it.
+    private fun open(project: String): Context? {
+        val now = workspace.current?.takeIf { it.id == project } ?: return null
+        val account = accounts.of(project) ?: return null
+        return Context(project, now.folder, workspace.isOnline(now.name), account, TaskClient(reach(account)))
     }
 
     // The project closed, or left its team, while the server was waited on: nothing of the team is written any more.
@@ -275,7 +309,7 @@ class TaskActions(
     /** What waits to go, and the versions of tasks the user was told of. */
     private data class Outbox(val reports: List<Waiting>, val told: Map<String, Long>)
 
-    private fun outboxFile(project: String) = File(accountsDir, kept.safe(project) + ".reports.json")
+    private fun outboxFile(project: String) = File(accountsDir, kept.safe(project) + REPORTS)
 
     private fun book(c: Context): TaskBook {
         val o = kept.read(c.project, c.folder, c.online) ?: return TaskBook()
@@ -308,6 +342,7 @@ class TaskActions(
     private fun putOutbox(project: String, out: Outbox) = kept.write(
         outboxFile(project),
         buildJsonObject {
+            put("project", project)
             putJsonArray("reports") {
                 for (r in out.reports) addJsonObject {
                     put("id", r.id)
@@ -411,8 +446,7 @@ class TaskActions(
             // A path on the phone could name any file the app can read: only the user, on screen, attaches (as in the chat).
             if (caller != Caller.USER && params["files"] != null) return ActionResult.Failed(ChatActions.USER_ONLY, "only the user attaches files, on screen")
             val project = workspace.current ?: return ActionResult.Failed(ChatActions.NO_PROJECT, "no project is open")
-            val account = accounts.of(project.id) ?: return ActionResult.Failed(ChatActions.NOT_LINKED, "the project is no team's")
-            val c = Context(project.id, project.folder, workspace.isOnline(project.name), account, TaskClient(reach(account)))
+            val c = open(project.id) ?: return ActionResult.Failed(ChatActions.NOT_LINKED, "the project is no team's")
             return try {
                 body(params, c)
             } catch (e: Gone) {
@@ -443,6 +477,7 @@ class TaskActions(
         const val UPDATE = "task.update"
         const val CANCEL = "task.cancel"
         const val REPORT = "task.report"
+        const val RETRY = "task.retry"
         const val FLUSH = "task.flush"
         const val DISCARD = "task.discard"
 
@@ -457,6 +492,7 @@ class TaskActions(
         const val OLD_SERVER = "old_server"
 
         private const val ASSIGN = "assign_tasks"
+        private const val REPORTS = ".reports.json"
 
         private fun obj(required: String, props: String) =
             Json.parseToJsonElement("""{"type": "object", "additionalProperties": false, "required": [$required], "properties": {$props}}""").jsonObject

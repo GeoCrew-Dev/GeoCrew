@@ -34,14 +34,17 @@ import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.CallActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.DesktopActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
+import org.geocrew.storage.NewDevices
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
-import org.geocrew.storage.SyncActions
 import org.geocrew.storage.ReviewActions
+import org.geocrew.storage.StatsActions
+import org.geocrew.storage.SyncActions
 import org.geocrew.storage.TaskActions
 import org.geocrew.storage.TeamLines
 import org.geocrew.storage.TeamNews
@@ -66,7 +69,7 @@ data class WebLink(val server: String, val code: String)
 
 /** What a team's notification is about: project [project], and there its [page]. */
 data class TeamLink(val project: String, val page: Page) {
-    enum class Page { MAP, CALLS, TASKS, CHAT }
+    enum class Page { MAP, CALLS, TASKS, REVIEWS, CHAT }
 }
 
 /** An invite's QR code (protocol v1 3.4): the server, the invite code, and the key to pin when it has one. */
@@ -151,6 +154,9 @@ class AppGraph(private val app: Application) {
 
     /** What the team projects that stay connected in the background have to tell. */
     val news = TeamNews(File(app.noBackupFilesDir, "sync"))
+
+    /** Which devices signed in as the user the app told them of (protocol v1 10.2). */
+    val newDevices = NewDevices(File(app.noBackupFilesDir, "sync"), NewDevices.APP)
 
     /** Whether the app is on the screen, and there, which project and which channel's messages: what is seen is not notified. */
     @Volatile
@@ -287,6 +293,10 @@ class AppGraph(private val app: Application) {
         // Which features passed the team's review (protocol v1 15).
         val reviews = ReviewActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
         reviews.actions.forEach(registry::register)
+        // What the team collected (protocol v1 16).
+        StatsActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
+        DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
+        projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
@@ -302,6 +312,7 @@ class AppGraph(private val app: Application) {
             callActions.forget(id)
             reviews.forget(id)
             news.forget(id)
+            newDevices.forget(id)
             TeamLineService.refresh(app)
             File(app.cacheDir, "chat-open").deleteRecursively()
         }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }, network = networkOf(app), wakes = wakes, backgroundChanged = { id, _ ->

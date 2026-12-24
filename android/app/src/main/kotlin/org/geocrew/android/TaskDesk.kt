@@ -178,6 +178,9 @@ internal class TaskDesk(private val graph: AppGraph, private val context: Contex
         load(cached = true)
     }
 
+    /** Sends the user's report on [t] again, which the team refused. */
+    fun retry(t: JsonObject) = act(TaskActions.RETRY, buildJsonObject { put("task", t.text("id")) })
+
     fun discard(t: JsonObject) = act(TaskActions.DISCARD, buildJsonObject { put("task", t.text("id")) })
 
     fun cancel(t: JsonObject, cancelled: Boolean) = act(TaskActions.CANCEL, buildJsonObject { put("task", t.text("id")); put("cancelled", cancelled) })

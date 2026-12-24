@@ -16,7 +16,8 @@ class TaskWalk : Walk() {
         tap(R.string.project_section)
         tap(R.string.task_give)
         shot("pick-place")
-        tapMap(Sample.LONGITUDE + 0.012, Sample.LATITUDE + 0.009)
+        // Right of and below the middle: with the phone on its side the panel lies over the upper half of the map.
+        tapMap(Sample.LONGITUDE + 0.024, Sample.LATITUDE + 0.001)
         shot("placed")
         tap(R.string.task_next)
         see(mate.name)
@@ -48,7 +49,8 @@ class TaskWalk : Walk() {
         tap(R.string.map_menu)
         tap(R.string.project_section)
         tap(R.string.task_title)
-        see(asked)
+        // Done, it stands at the end.
+        scrollTo(asked)
         shot("list")
     }
 }

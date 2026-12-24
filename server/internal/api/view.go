@@ -9,12 +9,13 @@ import (
 	"time"
 )
 
-// View links (protocol v0 §10): a member makes a read-only, expiring token
-// to look at the workspace in a browser, e.g. a leader at the office.
+// View links (protocol v0 §10): a leader makes a read-only token that ends
+// within a day, to look at the workspace in a browser at the office. Whoever
+// holds it needs no login, so it is short and a member cannot hand one out.
 
 const (
 	defaultViewHours = 24
-	maxViewHours     = 7 * 24
+	maxViewHours     = 24
 	defaultAIHours   = 8
 	maxAIHours       = 24
 )
@@ -43,7 +44,7 @@ func (s *Server) createViewLink(w http.ResponseWriter, r *http.Request) {
 		hours = *req.Hours
 	}
 	if hours < 1 || hours > maxViewHours {
-		writeErr(w, http.StatusBadRequest, "bad_hours", "hours must be between 1 and 168")
+		writeErr(w, http.StatusBadRequest, "bad_hours", "hours must be between 1 and 24")
 		return
 	}
 	m := member(r)

@@ -74,7 +74,7 @@ import org.geocrew.core.sync.Untrusted
  */
 class SyncActions(
     private val workspace: Workspace,
-    accountsDir: File,
+    private val accountsDir: File,
     private val keyOf: (String) -> ServerKey = { Pins.keyOf(it) },
     // What else the phone keeps of a team, deleted with its sign-in when the phone is no longer in it: its chat (ADR 0022).
     private val forgetTeam: (projectId: String) -> Unit = {},
@@ -491,6 +491,17 @@ class SyncActions(
             }
         },
         SyncAction(
+            SAME_NAMES, "Points of the same name",
+            "The names that points of one layer of the open project have from two members or more (each phone counts from D001 by itself), as " +
+                "the project here is: the layer, the name and its points (fid, and whose: collector, mine, or left for someone no longer in the " +
+                "team), at most 200 names, count telling how many there are. Nothing is changed",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) {
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            ActionResult.Done(SameNames.list(project, account.member, accounts.nicknames(project.id)))
+        },
+        SyncAction(
             CONFLICTS, "Conflicts",
             "The conflicts of the open project waiting to be settled (protocol v1 6.5), as their records came: the layer, the feature (fid, " +
                 "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when, and whether this phone may settle it (settles: " +
@@ -550,7 +561,26 @@ class SyncActions(
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             remote {
                 val device = SyncClient(transport(account.server, account.pin)).approveWebLogin(account.workspace, account.token, p.text("code")!!)
-                ActionResult.Done(buildJsonObject { put("device", device) })
+                // The user did this here and now: this phone need not tell them of it.
+                NewDevices.known(accountsDir, project.id, device.at)
+                ActionResult.Done(buildJsonObject { put("device", device.name) })
+            }
+        },
+        SyncAction(
+            SIGN_OUT_DEVICE, "Sign a device out",
+            "Signs device [id] out of the open project's team (protocol v1 5.3): one signed in as the user, that they did not let in. It can " +
+                "read and send nothing more, at once; what it had still to send is lost. Coming back takes a new transfer code or login",
+            Risk.DELETE, DEVICE_PARAMS, """{"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                try {
+                    SyncClient(transport(account.server, account.pin)).signOut(account.workspace, account.token, p.text("id")!!)
+                } catch (e: ServerError) {
+                    if (e.code != "not_found") throw e // signed out already
+                }
+                ActionResult.Done(buildJsonObject { put("signed_out", p.text("id")!!) })
             }
         },
         SyncAction(
@@ -817,26 +847,30 @@ class SyncActions(
         },
         SyncAction(
             EDITORS, "Feature editors",
-            "Who last edited each feature of a layer of the open project, as the team's workspace says (protocol v1 6.1): by fid, " +
-                "the member's nickname, or mine for this phone's own edits. Features no member edited are left out",
-            Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
+            "Who last edited each feature of a layer of the open project, or with [collected] who collected it, as the team's workspace says " +
+                "(protocol v1 6.1, 8.2): by fid, the member's nickname, mine for this phone's user, or left for someone no longer in the team. Features it is not known of are left out; with [collected], unknown lists those that came before the phone kept who collected them",
+            Risk.VIEW, EDITORS_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val layer = p.text("layer")!!
             val id = project.layers.firstOrNull { it.name == layer }?.id ?: return@SyncAction ActionResult.Failed("invalid", "there is no layer $layer")
             val account = accounts.of(project.id)
             val nicknames = accounts.nicknames(project.id)
-            val editors = project.data { Outbox.editors(it, id) }
+            val collected = (p["collected"] as? JsonPrimitive)?.booleanOrNull == true
+            val editors = project.data { if (collected) Outbox.owners(it, id) else Outbox.editors(it, id) }
+            val unknown = if (collected) project.data { Outbox.unowned(it, id) } else emptyList()
             ActionResult.Done(
                 buildJsonObject {
                     putJsonArray("editors") {
                         for ((fid, editor) in editors.toSortedMap()) {
                             val mine = editor == Outbox.ME || editor == account?.member
                             val nickname = nicknames[editor]
-                            if (!mine && nickname == null) continue // one who left the team, or not listed yet
-                            add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else put("nickname", nickname) })
+                            // Nobody listed yet: not known. The list comes with each sync, as the rows do.
+                            if (!mine && nickname == null && nicknames.isEmpty()) continue
+                            add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else if (nickname != null) put("nickname", nickname) else put("left", true) })
                         }
                     }
+                    if (unknown.isNotEmpty()) putJsonArray("unknown") { unknown.forEach { add(JsonPrimitive(it)) } }
                 },
             )
         },
@@ -1096,6 +1130,7 @@ class SyncActions(
                 put("rejected", pushed.rejected)
                 put("conflicts", pushed.conflicts + (pulled?.conflicts ?: 0))
                 put("open_conflicts", Conflicts.open(sync.project))
+                put("same_names", SameNames.count(sync.project, account.member))
                 put("structure", sync.project.data { SharedSchema.unsent(it, sync.project) }.size)
                 renamed(sync)
                 if (pulled == null || pulled.held) put("pulled", JsonNull) else put("pulled", pulled.rows)
@@ -1283,11 +1318,13 @@ class SyncActions(
         const val STATUS = "sync.status"
         const val KEY = "sync.key"
         const val CONFLICTS = "sync.conflicts"
+        const val SAME_NAMES = "sync.same_names"
         const val FILE = "sync.file"
         const val RESOLVE = "sync.resolve"
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+        const val SIGN_OUT_DEVICE = "sync.device_sign_out"
         const val TEAM_AI = "sync.team_ai"
         const val TEAM_AI_SET = "sync.team_ai_set"
 
@@ -1435,6 +1472,9 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}}}""",
         )
+        private val EDITORS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "collected": {"type": "boolean"}}}""",
+        )
         private val LAYER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}}}""",
         )
@@ -1466,6 +1506,7 @@ class SyncActions(
 
         private val WEB_LOGIN_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["code"], "properties": {"code": {"type": "string", "minLength": 8, "maxLength": 12}}}""")
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
+        private val DEVICE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string", "minLength": 1}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
         )

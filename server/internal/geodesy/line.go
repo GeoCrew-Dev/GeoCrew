@@ -99,15 +99,7 @@ func ofWKT(wkt string) Measure {
 		}
 		return nil
 	}
-	// The unit of the grid is the last one of length: those before it are the ellipsoid's and the parameters'.
-	metres := 0.0
-	for _, m := range wktUnit.FindAllStringSubmatch(wkt, -1) {
-		switch name := strings.ToLower(m[1]); {
-		case strings.HasPrefix(name, "degree"), strings.HasPrefix(name, "radian"), strings.HasPrefix(name, "grad"), strings.HasPrefix(name, "unity"), strings.HasPrefix(name, "arc"):
-		default:
-			metres, _ = strconv.ParseFloat(m[2], 64)
-		}
-	}
+	metres := unitOf(wkt)
 	if !(metres > 0) || math.IsInf(metres, 0) {
 		return nil
 	}
@@ -116,6 +108,20 @@ func ofWKT(wkt string) Measure {
 		return grid(east, scale, metres)
 	}
 	return grid(math.NaN(), 1, metres)
+}
+
+// unitOf is the unit of a grid in metres, 0 where none is said.
+func unitOf(wkt string) float64 {
+	// It is the last one of length: those before it are the ellipsoid's and the parameters'.
+	metres := 0.0
+	for _, m := range wktUnit.FindAllStringSubmatch(wkt, -1) {
+		switch name := strings.ToLower(m[1]); {
+		case strings.HasPrefix(name, "degree"), strings.HasPrefix(name, "radian"), strings.HasPrefix(name, "grad"), strings.HasPrefix(name, "unity"), strings.HasPrefix(name, "arc"):
+		default:
+			metres, _ = strconv.ParseFloat(m[2], 64)
+		}
+	}
+	return metres
 }
 
 func number(re *regexp.Regexp, s string) float64 {

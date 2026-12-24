@@ -55,13 +55,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.sync.NewCode
+import org.geocrew.core.sync.NewDevice
+import org.geocrew.storage.TaskActions
 import org.geocrew.storage.Workspace
 
 /**
  * Keeps the calls of the team whose [project] is on some screen, whichever
  * it is (null when none is): follows the team while the app is in front,
  * sends what waits, says where the user is while they call for help, and
- * rings for another's. [onWay] leads to a call's place on the map.
+ * rings for another's; and tells of devices signed in as the user. [onWay] leads to a call's place on the map.
  */
 @Composable
 internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit) {
@@ -69,10 +72,21 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     // What waited when the app went off goes now, of whatever project.
     LaunchedEffect(Unit) { desk.keepTrying() }
+    // The reports on tasks too, with their project closed as well, as long as the app is in front.
+    LaunchedEffect(inFront) {
+        while (inFront) {
+            graph.invoke(TaskActions.FLUSH)
+            delay(REPORTS_MS)
+        }
+    }
     var team by remember { mutableStateOf<String?>(null) }
+    var added by remember { mutableStateOf<List<NewDevice>>(emptyList()) }
+    var made by remember { mutableStateOf<NewCode?>(null) }
     LaunchedEffect(project) {
         desk.clear()
         team = null
+        added = emptyList()
+        made = null
         // The screen opens the project; this waits for it to.
         while (project != null && team == null) {
             val now = (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject
@@ -86,7 +100,12 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
         while (true) {
             while (!desk.load(cached = true)) delay(LINKED_MS)
             graph.followTeam(id) { m ->
+                val device = graph.newDevices.heard(id, m)
+                val code = NewCode.of(m)
                 withContext(Dispatchers.Main) {
+                    // One after the other: a second device does not take the first from sight.
+                    device?.let { added = added + it }
+                    code?.let { made = it }
                     when (m.text("type")) {
                         "hello" -> {
                             desk.keepTrying()
@@ -122,6 +141,11 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
     LaunchedEffect(desk.ringing, ringing?.text("open")) { if (desk.ringing != null && ringing?.text("open") != "true") desk.ringing = null }
     if (project != null && ringing != null && ringing.text("open") == "true") {
         CallAlarm(project, ringing, desk, onWay = { desk.ringing = null; onWay(it) })
+    }
+    // Only while its project is on screen: signing a device out is done in the project that is open.
+    if (project != null) {
+        added.firstOrNull()?.let { d -> NewDeviceDialog(graph, d) { added = added - d } }
+        made?.let { c -> NewCodeDialog(graph, c) { made = null } }
     }
     desk.failure?.let { code -> FailureDialog(callFailure(code)) { desk.failure = null } }
 }
@@ -231,6 +255,7 @@ private fun Ringing(id: String) {
 // How long to wait before looking again whether the project shown is open, and whether it has become a team's.
 private const val OPENED_MS = 300L
 private const val LINKED_MS = 10_000L
+private const val REPORTS_MS = 60_000L
 
 // How often the place of one calling for help is looked at.
 private const val MOVED_MS = 15_000L

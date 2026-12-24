@@ -65,6 +65,7 @@ func (s *suite) v1ReviewChecks() []check {
 	type review struct {
 		Layer   string `json:"layer"`
 		Row     string `json:"row"`
+		Owner   string `json:"owner"`
 		Seq     int64  `json:"seq"`
 		State   string `json:"state"`
 		Verdict *struct {
@@ -184,6 +185,9 @@ func (s *suite) v1ReviewChecks() []check {
 			}
 			if before == nil || before.State != "returned" || before.Verdict == nil {
 				return fmt.Errorf("组员应该看到退回的记录：%+v", before)
+			}
+			if before.Owner != s.v1.memberID {
+				return fmt.Errorf("记录里应该写着是谁采的（%s）：%+v", s.v1.memberID, before)
 			}
 			seq, err := push(0, "D001a")
 			if err != nil {

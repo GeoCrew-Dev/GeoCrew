@@ -166,15 +166,21 @@
         <item quantity="other">%1$d new tasks</item>
     </plurals>
     <string name="team_background">Stay connected in the background</string>
-    <string name="team_background_about">Calls for help, roll calls, messages to you and tasks reach you with the screen off or in another app, and sharing your location goes on. Uses more battery</string>
+    <string name="team_background_about">Calls for help, roll calls, messages to you and tasks reach you with the screen off or in another app, and sharing your location goes on. Uses more battery. After the phone restarts, open GeoCrew once</string>
     <string name="team_background_muted">Notifications are off: nothing will reach you. Tap to turn them on</string>
+    <string name="team_background_help_muted">Notifications of calls for help are off: none will reach you. Tap to turn them on</string>
+    <string name="team_background_asleep">To save power the phone may cut GeoCrew off with the screen off, and a call for help may not reach you. Tap to let it run</string>
     <string name="team_background_channel">Connected to the team</string>
     <string name="team_background_help_channel">Calls for help and people late back</string>
     <string name="team_background_news_channel">Roll calls, messages and tasks</string>
     <string name="team_background_on">%1$s: connected to the team</string>
     <string name="team_background_off">%1$s: no connection, trying again</string>
+    <string name="team_background_reading">%1$s: connected, but what was missed is not read yet; trying again</string>
+    <string name="team_background_not_sharing">Your team cannot see where you are now: open GeoCrew once to go on sharing</string>
+    <string name="team_background_gap">Not connected to the team from %1$s to %2$s</string>
+    <string name="team_background_gap_text">Nothing reached you in that time. Now connected, you will be told of what you missed</string>
     <string name="team_background_sharing">Sharing my location</string>
-    <string name="team_background_text">You are told here of calls for help, roll calls, messages and tasks</string>
+    <string name="team_background_text">You are told here of calls for help, roll calls, messages, tasks and features returned to you</string>
     <string name="team_news_help_text">Tap to see where they are and how to get there</string>
     <string name="team_news_roll_text">Tap to answer</string>
     <string name="team_news_mention">%1$s mentioned you</string>
@@ -182,6 +188,14 @@
     <string name="team_news_file">[Photo, voice or file]</string>
 
     <!-- Reviews (protocol v1 15). -->
+    <string name="names_none">None</string>
+    <string name="names_editor">Who last changed it</string>
+    <string name="names_collector">Who collected it</string>
+    <plurals name="review_news">
+        <item quantity="one">%1$d feature you collected was returned to complete</item>
+        <item quantity="other">%1$d features you collected were returned to complete</item>
+    </plurals>
+    <string name="review_news_by">%1$s: %2$s</string>
     <string name="review_title">Review</string>
     <string name="review_for_me">Returned to me</string>
     <string name="review_others">Returned to others</string>
@@ -208,7 +222,33 @@
     <string name="review_return_hint">For example: no dip measured, photo out of focus</string>
     <string name="review_undo">Take back</string>
     <string name="review_unsent">This feature has changes not sent yet. Sync first, then review it.</string>
-    <string name="review_fail_changed">It changed meanwhile. Sync, look at it again, then review it.</string>
+    <string name="review_form_unsaved">You changed it and have not saved. Save and sync first, then review it.</string>
+    <string name="review_changed_here">It changed while you were looking; below is how it is now. Look again, then review it.</string>
+    <string name="review_looked">I have looked</string>
+    <string name="review_fail_gone">Deleted, or no longer shown to you</string>
+    <string name="review_several">Review several</string>
+    <plurals name="review_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <plurals name="review_pass_several">
+        <item quantity="one">Pass this %1$d feature?</item>
+        <item quantity="other">Pass these %1$d features?</item>
+    </plurals>
+    <string name="review_pass_several_body">Those you did not open pass too. For one marked by mistake, tap it on the map and choose Take back.</string>
+    <plurals name="review_passed_several">
+        <item quantity="one">%1$d passed</item>
+        <item quantity="other">%1$d passed</item>
+    </plurals>
+    <plurals name="review_returned_several">
+        <item quantity="one">%1$d returned</item>
+        <item quantity="other">%1$d returned</item>
+    </plurals>
+    <plurals name="review_not_marked">
+        <item quantity="one">%1$d not marked: %2$s</item>
+        <item quantity="other">%1$d not marked: %2$s</item>
+    </plurals>
+    <string name="review_fail_changed">It changed meanwhile: look at it as it is now, then review it</string>
     <string name="review_fail_off">This layer is no longer under review</string>
     <string name="review_fail_old_server">The server is too old for reviews. Ask whoever runs it to update it</string>
     <string name="review_fail_forbidden">You may not review</string>
@@ -216,4 +256,105 @@
     <string name="review_fail_offline">No signal: a review needs the server</string>
     <string name="ai_action_review_mark">Review features</string>
     <string name="ai_action_review_layer">Put a layer under review</string>
+    <string name="stats_title">Statistics</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_week">Last 7 days</string>
+    <string name="stats_month">Last 30 days</string>
+    <string name="stats_all">All</string>
+    <string name="stats_own">Pick days</string>
+    <string name="stats_from">From %1$s</string>
+    <string name="stats_to">To %1$s</string>
+    <string name="stats_any_day">any day</string>
+    <string name="stats_wrong_days">The first day is after the last: change one of them</string>
+    <string name="stats_again">Count again</string>
+    <string name="stats_offline">No signal. The server does the counting: look again once connected</string>
+    <string name="stats_old_server">The server is too old for statistics. Ask whoever runs it to update it</string>
+    <string name="stats_none">Nobody collected anything on these days. Try others; what was just collected counts once synced</string>
+    <plurals name="stats_rows">
+        <item quantity="one">%1$d feature</item>
+        <item quantity="other">%1$d features</item>
+    </plurals>
+    <plurals name="stats_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="stats_tracks">tracks %1$s</string>
+    <plurals name="stats_unmeasured">
+        <item quantity="one">The length of %1$d line is left out: the server does not know its layer’s coordinate system</item>
+        <item quantity="other">The length of %1$d lines is left out: the server does not know their layers’ coordinate systems</item>
+    </plurals>
+    <string name="stats_by_person">Each person</string>
+    <string name="stats_by_day">Features each day</string>
+    <string name="stats_by_layer">Each layer (tap for its kinds)</string>
+    <string name="stats_by_field">Divide by</string>
+    <string name="stats_by_value">Each kind</string>
+    <string name="stats_layer_new">A layer not on this phone yet (named after a sync)</string>
+    <string name="stats_empty">Not filled in</string>
+    <string name="stats_other">Others</string>
+    <!-- The team's data in QGIS (protocol v1 17) -->
+    <string name="desktop_title">Open in QGIS</string>
+    <string name="desktop_address">Address</string>
+    <string name="desktop_steps">In QGIS on a computer: Layer → Add Layer → Add WFS / OGC API - Features Layer → New. Enter the address above, choose Basic for authentication, any user name, and the token as the password. It can be looked at, not changed.</string>
+    <string name="desktop_and">", "</string>
+    <string name="desktop_own">Only what you collected yourself of these layers: %1$s</string>
+    <string name="desktop_none">Not there, as the leader does not allow exporting them: %1$s</string>
+    <string name="desktop_unread">Not there, as the server cannot convert their coordinate systems: %1$s</string>
+    <string name="desktop_may_not">You are not allowed to export, so you cannot open the data in QGIS. Ask the leader</string>
+    <string name="desktop_tokens">Tokens</string>
+    <string name="desktop_no_tokens">None yet. Make one for each computer; should one be lost, end its token</string>
+    <string name="desktop_new">New token</string>
+    <string name="desktop_name">For which computer</string>
+    <string name="desktop_name_hint">For example: the office computer</string>
+    <string name="desktop_make">Make</string>
+    <string name="desktop_made">The token is ready</string>
+    <string name="desktop_once">It is shown only this once: enter it in QGIS now, or copy it. Whoever has it sees the data you may export, so do not post it to a group</string>
+    <string name="desktop_token">Token (the password)</string>
+    <string name="desktop_noted">I have it</string>
+    <string name="desktop_used">Last used %1$s</string>
+    <string name="desktop_unused">Not used yet</string>
+    <string name="desktop_end">End</string>
+    <string name="desktop_end_one">End “%1$s”</string>
+    <string name="desktop_end_title">End “%1$s”?</string>
+    <string name="desktop_end_body">The QGIS that uses it reads nothing more, at once; what was saved on the computer stays there. It cannot be brought back: make another when you need one</string>
+    <string name="desktop_offline">No signal. Tokens can be seen and made once the server is reached</string>
+    <string name="desktop_old_server">This team\'s server cannot be opened in QGIS yet. Ask whoever runs it to update it</string>
+    <string name="desktop_too_many">There are 20 tokens already. End those not in use, then make a new one</string>
+    <!-- Transfer codes and new devices (protocol v1 10.2) -->
+    <string name="device_added_title">You were signed in on another device</string>
+    <string name="device_added_news">“%1$s”. If it was not you, tap to sign it out</string>
+    <string name="device_added_code">“%1$s” signed in with a phone change code, %2$s. It can see and change everything you can.</string>
+    <string name="device_added_web">The computer “%1$s” signed in to the web page, %2$s. It can see and change everything you can.</string>
+    <string name="device_added_any">“%1$s” signed in as you, %2$s. It can see and change everything you can.</string>
+    <string name="device_mine">It was me</string>
+    <string name="device_not_mine">Not me: sign it out</string>
+    <string name="device_out">It is signed out. Someone else may have seen a phone change code of yours: do not post them to a group</string>
+    <string name="device_code_title">A phone change code was made for you</string>
+    <string name="device_code_own">It was made on another device of yours. Until %1$s, whoever has it can sign in as you. If it was not you, ask the leader</string>
+    <string name="device_code_leader">%1$s made it for you. Until %2$s, whoever has it can sign in as you. If you did not ask the leader to help you change phones, ask them about it</string>
+    <string name="conflict_deleted_by">Deleted: %1$s</string>
+    <string name="conflict_edited_by">Changed: %1$s</string>
+    <string name="settings_sync_on_save">Sync by itself after saving</string>
+    <string name="settings_sync_on_save_body">When a team project is saved, its changes go to the team at once and your teammates\' come in. With no signal they wait on the phone</string>
+    <string name="stats_unnamed">Name not synced yet</string>
+    <string name="review_listed">%1$d listed here, %2$d more waiting. Review these, then refresh</string>
+    <plurals name="names_uncollected">
+        <item quantity="one">%1$d has no name: it came before GeoCrew was updated, and who collected it is not known</item>
+        <item quantity="other">%1$d have no name: they came before GeoCrew was updated, and who collected them is not known</item>
+    </plurals>
+    <string name="settings_name_prefix">Prefix for my points\' names</string>
+    <string name="settings_name_prefix_none">None. Everyone in a team counts from D001, so names repeat</string>
+    <string name="settings_name_prefix_on">A new point is called %1$s</string>
+    <string name="settings_name_prefix_body">In a team project, this goes before the names GeoCrew gives your new points, to tell them from your teammates\'. Your initials, for example. Points already there keep their names.</string>
+    <string name="settings_name_prefix_label">Prefix (up to 8 characters)</string>
+    <string name="same_names_title">Names used twice</string>
+    <plurals name="same_names_found">
+        <item quantity="one">%1$d point name is used by two people</item>
+        <item quantity="other">%1$d point names are used by two people</item>
+    </plurals>
+    <string name="same_names_about">In one layer, points of two people have the same name. Tap one to see it on the map; whoever collected it renames their own. GeoCrew never renames them for you.</string>
+    <string name="same_names_none">No names are used twice</string>
+    <string name="same_names_mine">Mine</string>
+    <string name="same_names_of">%1$s\'s</string>
+    <string name="same_names_unknown">Who collected it is not known</string>
+    <string name="same_names_more">%1$d more names are used twice. Settle these, then open this page again</string>
 </resources>

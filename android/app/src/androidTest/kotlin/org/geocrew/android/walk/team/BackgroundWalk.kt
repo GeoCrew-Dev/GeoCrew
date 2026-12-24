@@ -3,8 +3,13 @@ package org.geocrew.android.walk.team
 import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
 import android.service.notification.StatusBarNotification
+import org.geocrew.android.EXTRA_TEAM_PAGE
+import org.geocrew.android.EXTRA_TEAM_PROJECT
+import org.geocrew.android.MainActivity
 import org.geocrew.android.R
+import org.geocrew.android.TeamLink
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
@@ -41,7 +46,11 @@ class BackgroundWalk : Walk() {
 
         // Its notification tapped opens the page it is about.
         // In the activity that is there (single top, clear top), by the action the test started it with: it loses sight of any other.
-        Phone.shell("am start -n ${Phone.context.packageName}/org.geocrew.android.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x24000000 --es org.geocrew.android.TEAM_PROJECT ${sample.project.replace(" ", "\\ ")} --es org.geocrew.android.TEAM_PAGE CALLS")
+        Phone.context.startActivity(
+            Intent(Phone.context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_TEAM_PROJECT, sample.project).putExtra(EXTRA_TEAM_PAGE, TeamLink.Page.CALLS.name),
+        )
         see(R.string.call_help_hold, seconds = 30)
         shot("opened")
         back()

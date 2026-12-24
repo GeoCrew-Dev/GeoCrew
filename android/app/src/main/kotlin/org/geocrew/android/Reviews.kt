@@ -63,6 +63,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.Goals
 import org.geocrew.core.sync.MAX_REVIEW_NOTE
+import org.geocrew.core.sync.MAX_REVIEW_ROWS
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ReviewActions
 import org.maplibre.android.maps.MapView
@@ -82,7 +83,8 @@ internal fun reviewTexts() = TaskTexts(
     sync = syncTexts(),
     own = mapOf(
         ReviewActions.CHANGED to stringResource(R.string.review_fail_changed),
-        ReviewActions.UNKNOWN_ROW to stringResource(R.string.review_unsent),
+        ReviewActions.UNKNOWN_ROW to stringResource(R.string.review_fail_gone),
+        ReviewActions.UNSENT to stringResource(R.string.review_unsent),
         "not_reviewed" to stringResource(R.string.review_fail_off),
         ReviewActions.NO_REASON to stringResource(R.string.review_fail_reason),
         ReviewActions.OLD_SERVER to stringResource(R.string.review_fail_old_server),
@@ -101,6 +103,9 @@ internal class ReviewDesk(private val graph: AppGraph, private val scope: Corout
     /** The features still to be reviewed, for the page that lists them ([pendingToo]). */
     var pending by mutableStateOf<List<JsonObject>>(emptyList())
         private set
+
+    // How far this phone had synced when [pending] was read: what a review of several is about.
+    private var pendingSeq = 0L
     var pendingToo = false
     var busy by mutableStateOf(false)
         private set
@@ -120,7 +125,10 @@ internal class ReviewDesk(private val graph: AppGraph, private val scope: Corout
             list = done.output.jsonObject
             if (pendingToo) {
                 val more = graph.invoke(ReviewActions.LIST, buildJsonObject { put("cached", true); put("state", "pending"); put("limit", LISTED) })
-                if (more is Outcome.Done) pending = more.output.jsonObject.objects("features")
+                if (more is Outcome.Done) {
+                    pending = more.output.jsonObject.objects("features")
+                    pendingSeq = more.output.jsonObject.text("seq")?.toLongOrNull() ?: 0
+                }
             }
         } else if (!quiet && !overtaken(done)) {
             failure = texts().of(done)
@@ -133,25 +141,73 @@ internal class ReviewDesk(private val graph: AppGraph, private val scope: Corout
     suspend fun of(layer: String, fid: Long): JsonObject? =
         (graph.invoke(ReviewActions.FEATURE, buildJsonObject { put("layer", layer); put("fid", fid) }) as? Outcome.Done)?.output as? JsonObject
 
-    /** Marks feature [fid] of [layer] as [state]; [after] runs once the server has it. */
-    fun mark(layer: String, fid: Long, state: String, note: String = "", after: () -> Unit = {}) = scope.launch {
+    private suspend fun send(state: String, note: String, features: List<Pair<String, Long>>, seen: Long?): Outcome = graph.invoke(
+        ReviewActions.MARK,
+        buildJsonObject {
+            put("state", state)
+            put("note", note.trim())
+            seen?.let { put("seen", it) }
+            putJsonArray("features") { for ((layer, fid) in features) addJsonObject { put("layer", layer); put("fid", fid) } }
+        },
+    )
+
+    /**
+     * Marks feature [fid] of [layer] as [state], as the phone had it at
+     * [seen]; [after] runs once the server has it, [changed] when it is no
+     * longer what was looked at: what it is now has been fetched then.
+     */
+    fun mark(layer: String, fid: Long, state: String, note: String = "", seen: Long? = null, changed: () -> Unit = {}, after: () -> Unit = {}) = scope.launch {
         busy = true
-        val done = graph.invoke(
-            ReviewActions.MARK,
-            buildJsonObject {
-                put("state", state)
-                put("note", note.trim())
-                putJsonArray("features") { addJsonObject { put("layer", layer); put("fid", fid) } }
-            },
-        )
-        busy = false
+        failure = null
+        val done = send(state, note, listOf(layer to fid), seen)
         val refused = ((done as? Outcome.Done)?.output as? JsonObject).objects("refused").firstOrNull()?.text("error")
         when {
+            refused == ReviewActions.CHANGED -> {
+                graph.sync()
+                changed()
+            }
             refused != null -> failure = texts().of(Outcome.Failed(refused, refused))
             done is Outcome.Done -> after()
             !overtaken(done) -> failure = texts().of(done)
         }
+        busy = false
         load(cached = true, quiet = true)
+    }
+
+    /** What marking several came to: how many are marked, why others are not and how many of each, and those left to look at again. */
+    class Several(val marked: Int, val refused: Map<String, Int>, val left: Set<Pair<String, Long>>)
+
+    /** Marks [features] of the list as [state], with one [note] for all. */
+    fun markSeveral(state: String, note: String, features: Set<Pair<String, Long>>, after: (Several) -> Unit) = scope.launch {
+        busy = true
+        failure = null
+        val seen = pendingSeq
+        val left = LinkedHashSet<Pair<String, Long>>()
+        val why = ArrayList<String>()
+        var marked = 0
+        var stopped: Outcome? = null
+        for (some in features.chunked(MAX_REVIEW_ROWS)) {
+            val done = if (stopped == null) send(state, note, some, seen) else stopped
+            val out = (done as? Outcome.Done)?.output as? JsonObject
+            if (out == null) {
+                // Out of signal half way: what went before stands, the rest is still to do.
+                stopped = done
+                left += some
+                some.forEach { _ -> why += texts().of(done) }
+                continue
+            }
+            marked += out.text("marked")?.toIntOrNull() ?: 0
+            for (r in out.objects("refused")) {
+                val code = r.text("error").orEmpty()
+                why += texts().of(Outcome.Failed(code, code))
+                // One that is deleted is not there to look at again.
+                if (code != ReviewActions.UNKNOWN_ROW) left += r.text("layer").orEmpty() to (r.text("fid")?.toLongOrNull() ?: continue)
+            }
+        }
+        if (left.isNotEmpty() && stopped == null) graph.sync()
+        busy = false
+        load(cached = true, quiet = true)
+        after(Several(marked, why.groupingBy { it }.eachCount(), left))
     }
 
     companion object {
@@ -287,14 +343,28 @@ internal fun reviewWho(f: JsonObject): String {
 
 /**
  * Where feature [fid] of [layer] stands, above its form: nothing for a layer
- * not under review. Who may review passes or returns it here.
+ * not under review. Who may review passes or returns it here, as it is
+ * [shown] (null for a part not read yet): when a teammate changes it
+ * meanwhile, only once they say that they looked again. Not while they have
+ * [edited] it in the form themselves: they would pass it as it was.
  */
 @Composable
-internal fun ReviewOfFeature(desk: ReviewDesk, layer: String, fid: Long) {
+internal fun ReviewOfFeature(desk: ReviewDesk, layer: String, fid: Long, shown: List<Any?>, edited: Boolean) {
     var stands by remember(layer, fid) { mutableStateOf<JsonObject?>(null) }
-    LaunchedEffect(layer, fid, desk.reads) { stands = desk.of(layer, fid) }
+    // What was looked at, and how far this phone had synced then.
+    var looked by remember(layer, fid) { mutableStateOf(shown) }
+    var seen by remember(layer, fid) { mutableStateOf<Long?>(null) }
+    var refused by remember(layer, fid) { mutableStateOf(false) }
+    LaunchedEffect(layer, fid, desk.reads) {
+        stands = desk.of(layer, fid)
+        if (seen == null) seen = stands?.text("seq")?.toLongOrNull()
+    }
+    val changed = refused || looked.zip(shown).any { (was, now) -> was != null && was != now }
+    LaunchedEffect(shown) { if (!changed) looked = shown }
     val f = stands?.get("feature") as? JsonObject ?: return
     var returning by rememberSaveable(layer, fid) { mutableStateOf(false) }
+    // Kept when it is refused because the feature changed: it is said again after a second look.
+    var why by rememberSaveable(layer, fid) { mutableStateOf("") }
     val state = f.text("state")
     val note = f.text("note").orEmpty()
     OutlinedCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -309,16 +379,23 @@ internal fun ReviewOfFeature(desk: ReviewDesk, layer: String, fid: Long) {
                     },
                 ),
                 style = MaterialTheme.typography.titleSmall,
-                color = if (state == "returned") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                color = when (state) { "returned" -> MaterialTheme.colorScheme.error; "passed" -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.onSurface },
             )
             if (note.isNotEmpty()) Text(if (f.text("before") == "returned") stringResource(R.string.review_before, note) else note)
             if (f.text("at") != null) Text(reviewWho(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (stands?.text("can_review") == "true") {
-                if (f.text("unsent") == "true") {
-                    Text(stringResource(R.string.review_unsent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (edited || f.text("unsent") == "true") {
+                    Text(stringResource(if (edited) R.string.review_form_unsaved else R.string.review_unsent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (changed) {
+                    Text(stringResource(R.string.review_changed_here), color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(enabled = !desk.busy, onClick = {
+                        looked = shown
+                        seen = stands?.text("seq")?.toLongOrNull()
+                        refused = false
+                    }) { Text(stringResource(R.string.review_looked)) }
                 } else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        if (state != "passed") Button(enabled = !desk.busy, onClick = { desk.mark(layer, fid, "passed") }) { Text(stringResource(R.string.review_pass)) }
+                        if (state != "passed") Button(enabled = !desk.busy, onClick = { desk.mark(layer, fid, "passed", seen = seen, changed = { refused = true }) }) { Text(stringResource(R.string.review_pass)) }
                         if (state != "returned") OutlinedButton(enabled = !desk.busy, onClick = { returning = true }) { Text(stringResource(R.string.review_return)) }
                         if (state != "pending") TextButton(enabled = !desk.busy, onClick = { desk.mark(layer, fid, "pending") }) { Text(stringResource(R.string.review_undo)) }
                     }
@@ -329,23 +406,23 @@ internal fun ReviewOfFeature(desk: ReviewDesk, layer: String, fid: Long) {
         }
     }
     if (returning) {
-        ReturnDialog(busy = desk.busy, failure = desk.failure, onDismiss = { returning = false; desk.failure = null }) { why -> desk.failure = null; desk.mark(layer, fid, "returned", why) { returning = false } }
+        ReturnDialog(why, { why = it }, busy = desk.busy, failure = desk.failure, onDismiss = { returning = false; desk.failure = null }) { desk.mark(layer, fid, "returned", why, seen, changed = { refused = true; returning = false }) { returning = false } }
     }
 }
 
+/** Asks why something is returned; [busy] while it goes, [failure] when it did not. */
 @Composable
-private fun ReturnDialog(busy: Boolean, failure: String?, onDismiss: () -> Unit, onReturn: (String) -> Unit) {
-    var why by rememberSaveable { mutableStateOf("") }
+internal fun ReturnDialog(why: String, onWhy: (String) -> Unit, busy: Boolean, failure: String?, onDismiss: () -> Unit, onReturn: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.review_return_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(why, { if (it.length <= MAX_REVIEW_NOTE) why = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.review_return_hint)) }, minLines = 2)
+                OutlinedTextField(why, { onWhy(it.take(MAX_REVIEW_NOTE)) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.review_return_hint)) }, minLines = 2)
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(enabled = why.isNotBlank() && !busy, onClick = { onReturn(why) }) { Text(stringResource(R.string.review_return)) } },
+        confirmButton = { TextButton(enabled = why.isNotBlank() && !busy, onClick = onReturn) { Text(stringResource(R.string.review_return)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

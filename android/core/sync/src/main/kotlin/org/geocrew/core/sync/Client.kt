@@ -339,10 +339,16 @@ class SyncClient(private val transport: Transport) {
     fun webLoginDevice(workspace: String, token: String, code: String): String =
         call("GET", "/api/v1/workspaces/${segment(workspace)}/web-logins/${segment(code.trim())}", token, null).text("device").orEmpty()
 
-    /** Lets the browser with login [code] in as this phone's member, as a new device (protocol v1 12.1): its name. */
-    fun approveWebLogin(workspace: String, token: String, code: String): String =
-        call("POST", "/api/v1/workspaces/${segment(workspace)}/web-logins", token, buildJsonObject { put("code", code.trim()) })
-            .obj("device").text("device").orEmpty()
+    /** Lets the browser with login [code] in as this phone's member, as a new device (protocol v1 12.1): that device. */
+    fun approveWebLogin(workspace: String, token: String, code: String): NewDevice {
+        val d = call("POST", "/api/v1/workspaces/${segment(workspace)}/web-logins", token, buildJsonObject { put("code", code.trim()) }).obj("device")
+        return NewDevice(d.text("id").orEmpty(), d.text("device").orEmpty(), d.text("created_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now(), NewDevice.WEB_LOGIN)
+    }
+
+    /** Signs device [device] out (protocol v1 5.3): one of the member's own, or of someone they can manage. */
+    fun signOut(workspace: String, token: String, device: String) {
+        request("DELETE", "/api/v1/workspaces/${segment(workspace)}/devices/${segment(device)}", token, null)
+    }
 
     /** The workspace's members, which every member may read (protocol v1 5.2). */
     fun members(workspace: String, token: String): List<Member> {

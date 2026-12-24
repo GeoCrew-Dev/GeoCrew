@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.annotation.SuppressLint
-import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -18,8 +17,10 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.storage.NewsStep
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.TaskActions
 
 /**
  * Keeps the team projects the user chose connected while the app is not in
@@ -43,7 +45,7 @@ class TeamLineService : Service() {
     // The projects followed, by id. Everything here is on the main thread.
     private val following = HashMap<String, Job>()
     private var names = emptyMap<String, String>()
-    private val connected = HashSet<String>()
+    private val connected = HashMap<String, TeamNotices.Line>()
     private var sharing = emptyList<String>()
     private var listener: LocationListener? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -64,10 +66,15 @@ class TeamLineService : Service() {
         // as the service is there.
         val lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeoCrew:team")?.apply { setReferenceCounted(false) }
         wakeLock = lock
+        // Ended by the phone, or off with it, and back only now: the user must know that nothing reached them meanwhile.
+        val seen = graph.settings.lineAlive
+        val now = System.currentTimeMillis()
+        if (seen != null && now - seen > UNWATCHED_MS) notices.gap(seen, now)
         scope.launch {
-            while (lock != null) {
-                lock.acquire(2 * HELD_MS)
-                delay(HELD_MS)
+            while (true) {
+                lock?.acquire(HELD_MS)
+                graph.settings.lineAlive = System.currentTimeMillis()
+                delay(BEAT_MS)
             }
         }
     }
@@ -88,10 +95,14 @@ class TeamLineService : Service() {
 
     private suspend fun refresh() {
         names = graph.stayConnected()
-        if (names.isEmpty()) return stopSelf()
+        if (names.isEmpty()) {
+            // By the user's own wish: no one is to be told of the time without it.
+            graph.settings.lineAlive = null
+            return stopSelf()
+        }
         for (gone in following.keys - names.keys) {
             following.remove(gone)?.cancel()
-            connected -= gone
+            connected.remove(gone)
             notices.clear(gone)
         }
         for (id in names.keys - following.keys) following[id] = scope.launch { follow(id) }
@@ -99,23 +110,59 @@ class TeamLineService : Service() {
         foreground()
     }
 
-    private suspend fun follow(id: String) {
+    private suspend fun follow(id: String): Unit = coroutineScope {
         while (true) {
             val listener = graph.news.of(id)
+            var up = false
+            var reading: Job? = null
             graph.followTeam(id) { m ->
-                val steps = withContext(Dispatchers.IO) { listener.heard(m) }
+                // What it noted as told is told, whatever ends meanwhile.
+                withContext(NonCancellable) {
+                    val steps = withContext(Dispatchers.IO) { listener.heard(m) }
+                    withContext(Dispatchers.Main) { tell(id, steps) }
+                }
                 withContext(Dispatchers.Main) {
-                    when ((m["type"] as? JsonPrimitive)?.contentOrNull) {
-                        "hello" -> if (connected.add(id)) foreground()
-                        SyncActions.LIVE_LOST -> if (connected.remove(id)) foreground()
+                    val type = (m["type"] as? JsonPrimitive)?.contentOrNull
+                    if (type == SyncActions.LIVE_LOST) {
+                        up = false
+                        line(id, null)
                     }
-                    for (step in steps) if (step is NewsStep.Over || !seen(id, step as NewsStep.Tell)) notices.take(id, names[id].orEmpty(), step)
+                    // Connected anew: what was missed is read at once, not when the pause of the last try is over.
+                    if (type == "hello") {
+                        up = true
+                        reading?.cancel()
+                    }
+                    if (listener.behind && reading?.isActive != true) {
+                        reading = launch {
+                            listener.keepUp { steps, behind ->
+                                withContext(Dispatchers.Main) {
+                                    tell(id, steps)
+                                    // Not said to be connected while a call for help may still be unread.
+                                    if (behind) line(id, TeamNotices.Line.READING)
+                                }
+                            }
+                            if (up) line(id, TeamNotices.Line.ON)
+                            // The server answers: what the user reported without signal goes, with the app out of sight too.
+                            scope.launch { graph.invoke(TaskActions.FLUSH) }
+                        }
+                    }
                 }
             }
+            reading?.cancel()
             // The server let this phone go: the next sync says so to the user. Until then it is asked now and then.
-            withContext(Dispatchers.Main) { if (connected.remove(id)) foreground() }
+            withContext(Dispatchers.Main) { line(id, null) }
             delay(REFUSED_MS)
         }
+    }
+
+    // How project [id]'s channel stands, null for not connected: the notification says so.
+    private fun line(id: String, now: TeamNotices.Line?) {
+        val was = if (now == null) connected.remove(id) else connected.put(id, now)
+        if (was != now) foreground()
+    }
+
+    private fun tell(id: String, steps: List<NewsStep>) {
+        for (step in steps) if (step is NewsStep.Over || !seen(id, step as NewsStep.Tell)) notices.take(id, names[id].orEmpty(), step)
     }
 
     // On the screen already: the calls come over every page of their project, a message on its channel's.
@@ -140,7 +187,7 @@ class TeamLineService : Service() {
 
     // From the notification: no longer shared with any of them, said to each at once.
     private fun stopSharing() {
-        for (id in sharing) {
+        for (id in names.keys.filter(graph.settings::sharingPosition)) {
             graph.settings.sharePosition(id, false)
             graph.lines.send(id, STOP_SHARING)
         }
@@ -150,12 +197,13 @@ class TeamLineService : Service() {
 
     /** Shows the notification that it is connected; false when the system does not let it stay. */
     private fun foreground(): Boolean {
-        val shown = names.map { (id, name) -> name to (id in connected) }
-        val notification: Notification = notices.standing(shown, sharing.isNotEmpty())
-        fun start(type: Int) = runCatching { startForeground(NOTIFICATION_ID, notification, type) }.isSuccess
-        // Brought back while the app is not in front, it may not say where the phone is, but it stays connected.
-        return sharing.isNotEmpty() && start(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) ||
-            start(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val shown = names.map { (id, name) -> name to connected[id] }
+        fun start(how: TeamNotices.Sharing, type: Int) = runCatching { startForeground(NOTIFICATION_ID, notices.standing(shown, how), type) }.isSuccess
+        // Brought back while the app is not in front, it may not say where the phone is, but it stays connected: and it must
+        // not say that the team sees the user.
+        if (sharing.isNotEmpty() && start(TeamNotices.Sharing.ON, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)) return true
+        val wanted = names.keys.any(graph.settings::sharingPosition)
+        return start(if (wanted) TeamNotices.Sharing.STOPPED else TeamNotices.Sharing.OFF, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     }
 
     override fun onDestroy() {
@@ -172,6 +220,8 @@ class TeamLineService : Service() {
         internal const val ACTION_STOP_SHARING = "org.geocrew.android.STOP_SHARING_POSITION"
         private const val NOTIFICATION_ID = 8
         private const val HELD_MS = 30 * 60 * 1000L
+        private const val BEAT_MS = 5 * 60 * 1000L
+        private const val UNWATCHED_MS = 20 * 60 * 1000L
         private const val REFUSED_MS = 10 * 60 * 1000L
 
         @Volatile

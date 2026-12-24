@@ -214,11 +214,15 @@ private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onS
                 }
             }
             else -> {
-                // A deletion refused, or undone by someone's edit: whose it was and when, kept or done after all.
+                // A deletion refused, or undone by someone's edit: whose each was and when, kept or done after all.
+                // Conflicts from before 2026-12-24 name only the deletion.
                 val what = if (kind == DELETE_REJECTED) R.string.conflict_delete_rejected else R.string.conflict_delete_overridden
                 ListItem(
                     headlineContent = { Text(stringResource(what)) },
-                    supportingContent = whoAndWhen(lost)?.let { { Text(it) } },
+                    supportingContent = listOfNotNull(
+                        whoAndWhen(lost)?.let { stringResource(R.string.conflict_deleted_by, it) },
+                        whoAndWhen(kept)?.let { stringResource(R.string.conflict_edited_by, it) },
+                    ).ifEmpty { null }?.let { { Text(it.joinToString("\n")) } },
                     colors = clear,
                 )
                 if (settles) Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.delete), onSettle) else NotYours()

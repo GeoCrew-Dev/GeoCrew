@@ -9,10 +9,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
@@ -80,9 +83,12 @@ fun TeamScreen(
     onBack: () -> Unit,
     onMembers: () -> Unit,
     onConflicts: () -> Unit,
+    onSameNames: () -> Unit,
     onRejected: () -> Unit,
     onTasks: () -> Unit,
     onReviews: () -> Unit,
+    onStats: () -> Unit,
+    onDesktop: () -> Unit,
     // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
     onGone: () -> Unit,
 ) {
@@ -379,6 +385,33 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.Verified, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onReviews),
+                    )
+                }
+                // What everyone collected (protocol v1 16).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.stats_title)) },
+                        leadingContent = { Icon(Icons.Rounded.BarChart, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onStats),
+                    )
+                }
+                // Points two members gave the same name.
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.same_names_title)) },
+                        leadingContent = { Icon(Icons.Rounded.ContentCopy, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onSameNames),
+                    )
+                }
+                // The team's data in QGIS on a computer (protocol v1 17).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.desktop_title)) },
+                        leadingContent = { Icon(Icons.Rounded.Computer, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onDesktop),
                     )
                 }
                 // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.

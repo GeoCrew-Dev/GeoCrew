@@ -22,8 +22,8 @@ import (
 // merge and conflicts with members and permissions (sections 4-8),
 // attachments (9), the realtime channel (10), chat (11), the web console
 // (12), the team's AI service (13), tasks (14), calls for help (11.6), reviews
-// (15), statistics (16) and the interface for AI tools (18).
-var v1Capabilities = []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls", "review", "stats", "mcp"}
+// (15), statistics (16), desktop GIS (17) and the interface for AI tools (18).
+var v1Capabilities = []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls", "review", "stats", "ogc", "mcp"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
@@ -46,6 +46,8 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1CallRoutes(mux)
 	s.v1ReviewRoutes(mux)
 	s.v1StatsRoutes(mux)
+	s.v1OGCTokenRoutes(mux)
+	s.v1OGCRoutes(mux)
 	s.v1AILinkRoutes(mux)
 	s.v1McpRoutes(mux)
 	// The web console itself, at the same address (ADR 0020, 0023).
@@ -74,7 +76,7 @@ func (s *Server) v1Info(w http.ResponseWriter, r *http.Request) {
 	if !s.DisableCreate {
 		caps = append(caps, "create")
 	}
-	writeJSON(w, http.StatusOK, v1InfoResp{1, "geocrew-server", s.Version, caps, v1Limits{s.MaxPushFeatures, v1.MaxPull, v1.MaxFileSize}})
+	writeJSON(w, http.StatusOK, v1InfoResp{1, "geocrew-server", s.Version, caps, v1Limits{s.MaxPushFeatures, v1.MaxPull, s.MaxFileSize}})
 }
 
 type v1WorkspaceJSON struct {
@@ -238,6 +240,9 @@ func (s *Server) v1Join(w http.ResponseWriter, r *http.Request) {
 	// The team hears of the new member, or of a member's new device (protocol 10.2).
 	if err == nil {
 		s.Live.MembersChanged(j.Workspace.ID)
+		if req.TransferCode != "" {
+			s.v1DeviceAdded(j.Workspace.ID, j.Member.ID, j.Device, "transfer_code", "")
+		}
 	}
 }
 

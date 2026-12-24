@@ -25,6 +25,7 @@
 | 任务：指派、进度、做完了（第 14 节） | 已写 |
 | 审核：要审核的图层、通过和退回、改过变回待审（第 15 节） | 已写 |
 | 统计：每人每天、每个图层和类别的条数和长度（第 16 节） | 已写 |
+| 桌面 GIS 直接连：OGC API – Features（第 17 节） | 已写 |
 | 给电脑上的 AI 工具用的接口（MCP）和 AI 链接（第 18 节） | 已写 |
 
 ## 3. 基本约定
@@ -66,6 +67,7 @@
 | 409 | `offset_mismatch` | 分块上传的位置不对；`offset` 写明服务端已经收到多少字节（9.2） |
 | 413 | `batch_too_large` | 一次提交的条数超过 `max_push_batch` |
 | 413 | `too_large` | 请求体或文件超过上限 |
+| 409 | `too_many` | 个数到了上限（17.1） |
 | 429 | `rate_limited` | 请求太频繁；`Retry-After` 头写明多少秒后再试 |
 
 提交里单条修改被拒，不按整个请求出错，见 8.1。
@@ -90,7 +92,7 @@ GET /api/v1/info
 
 - `protocol` 是协议的大版本，v1 为 `1`。客户端遇到自己不支持的大版本，提示用户升级应用或服务端，不要接着请求。
 - `version` 是服务端的版本号，比较规则见 [releases.md](releases.md)。
-- `limits`：`max_push_batch` 是一次最多提交几条修改（8.1）；`max_pull_batch` 是拉取时 `limit` 的上限，超过的按上限处理（8.2）；`max_file_size` 是单个附件的字节数上限。
+- `limits`：`max_push_batch` 是一次最多提交几条修改（8.1）；`max_pull_batch` 是拉取时 `limit` 的上限，超过的按上限处理（8.2）；`max_file_size` 是单个附件的字节数上限，由管服务器的人定。
 
 客户端只在服务端声明了某项能力时才打开对应的功能，没声明就隐藏，或者提示"服务器不支持"，不要靠请求失败来判断。自己写服务端的，可以只做核心部分，再一项项往上加。
 
@@ -107,6 +109,7 @@ GET /api/v1/info
 | `calls` | 紧急求助、点名、外出报备（11.6） |
 | `review` | 审核（第 15 节） |
 | `stats` | 统计（第 16 节），以及行里的 `made_at`（8.2） |
+| `ogc` | 桌面 GIS 用标准接口直接读（第 17 节） |
 | `mcp` | 给 AI 工具用的接口和 AI 链接（第 18 节） |
 | `gdal` | 服务端带 GDAL 辅助程序（[ADR 0013](../../docs/adr/0013-server-gdal-helper.md)），可以做坐标转换和多格式导出。某个平台上辅助程序不可用时，服务端不声明这一项，依赖它的功能隐藏 |
 
@@ -274,7 +277,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 - `GET /members/{id}/devices`：`[{id, device, created_at, last_seen_at}]`。本人和能管理他的人可以读。
 - `DELETE /devices/{id}`：吊销一台设备的令牌，本人和能管理设备主人的人可以操作。那台设备的实时连接立即以 `4401` 断开。
-- `POST /members/{id}/transfer-code`：生成一次性的转移码，返回 `{code, expires_at}`。只有本人和组长能生成：本人换手机时在旧手机上生成；手机丢了，由组长代为生成。别人不能生成，否则就能冒充这个成员。转移码 12 位，用的字符和邀请码一样，不区分大小写，输入时可以带空格和 `-`；10 分钟内有效，只能用一次，新生成的会让这个成员之前没用过的作废；生成和使用都记进操作日志，并通知这个成员的其他设备。
+- `POST /members/{id}/transfer-code`：生成一次性的转移码，返回 `{code, expires_at}`。只有本人和组长能生成：本人换手机时在旧手机上生成；手机丢了，由组长代为生成。别人不能生成，否则就能冒充这个成员。转移码 12 位，用的字符和邀请码一样，不区分大小写，输入时可以带空格和 `-`；10 分钟内有效，只能用一次，新生成的会让这个成员之前没用过的作废；生成和使用都记进操作日志，并通知这个成员的其他设备（10.2 的 `transfer_code`、`device_added`）。
 - 新手机拿转移码调用 `POST /api/v1/join` `{transfer_code, device}`，得到同一个成员的新令牌，身份和自己建的行都不变（3.4）。
 
 ### 5.4 身份
@@ -381,14 +384,16 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
   "lost": { "value": "from m1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } }
 ```
 
-| `kind` | 什么时候 | `lost` 是 |
-|---|---|---|
-| `value` | 规则 3 | 落败的值（可能是服务端原来的值，也可能是这次提交的值） |
-| `deleted_field` | 规则 4 | 这次提交的值 |
-| `delete_rejected` | 规则 5 | 这次提交的删除 |
-| `delete_overridden` | 规则 6 | 别人的那次删除 |
+| `kind` | 什么时候 | `lost` 是 | `kept` 是 |
+|---|---|---|---|
+| `value` | 规则 3 | 落败的值（可能是服务端原来的值，也可能是这次提交的值） | 留下的值 |
+| `deleted_field` | 规则 4 | 这次提交的值 | 没有 |
+| `delete_rejected` | 规则 5 | 这次提交的删除 | `false`（没有删），以及拦住删除的最后一次修改是谁、什么时候、`seq` |
+| `delete_overridden` | 规则 6 | 别人的那次删除 | `false`（恢复了），以及这次修改是谁、什么时候、`seq` |
 
 - 一次修改产生的冲突，先按字段 ID 排序列出字段冲突，再列删除冲突。
+- `delete_rejected` 的最后一次修改：`base_seq` 之后改过的字段里 `seq` 最大的；`seq` 一样的取 `at` 晚的，再一样取字段 ID 排在前面的。
+- 2026-12-24 以前产生的删除冲突没有 `kept`，只有删除的人和组长能处理；客户端要能读没有 `kept` 的。
 - 有未处理冲突的行标为"有冲突"。组长或当事人可以一键换成另一个值；换值就是一次普通修改，按同样的规则合并。
 
 ### 6.6 共用测试样例
@@ -565,7 +570,7 @@ POST /api/v1/workspaces/{ws}/conflicts/{id}/resolve
 - `choose` 是 `kept`（保留现在的值，只把冲突标为已处理）或 `lost`（换成落败的那个值）。
 - 选 `lost` 时，服务端以处理人的名义做一次普通修改，以冲突产生时的 `seq` 作 `base_seq`，按第 6 节合并；这期间如果字段又被别人改过，就会产生新的冲突，不会悄悄覆盖。
 - 冲突处理完后，所在行没有其他未处理冲突时，`conflicted` 变为 `false`。
-- 谁能处理冲突：组长，以及冲突两边的当事人。这不是一项可以分配的权限：除这三方之外，谁也不能替别人选（第 4 节）。
+- 谁能处理冲突：组长，以及冲突两边的当事人（`kept.by` 和 `lost.by`；删除的冲突，两边是删除的人和改了这一行的人）。这不是一项可以分配的权限：除这三方之外，谁也不能替别人选（第 4 节）。
 
 ### 8.4 推荐的客户端同步流程
 
@@ -679,10 +684,12 @@ GET /api/v1/workspaces/{ws}/ws
 
 | `type` | 方向 | 内容 |
 |---|---|---|
-| `hello` | 服务端→客户端 | 连上后的第一条：`{member, seq, access_version, online, positions}`。`seq` 是服务端当前的序号，比本地保存的大就去拉取；`access_version` 是这个成员权限的版本，他的实际权限每变一次就变一次，和本地保存的不同就按 10.4 处理；`online` 是在线成员的 ID；`positions` 是最近 15 分钟里每人最后的位置，只发给有 `view_locations` 的人 |
+| `hello` | 服务端→客户端 | 连上后的第一条：`{member, seq, access_version, online, positions}`。`seq` 是服务端当前的序号，比本地保存的大就去拉取；`access_version` 是这个成员权限的版本，他的实际权限每变一次就变一次，和本地保存的不同就按 10.4 处理；`online` 是在线成员的 ID；`positions` 是最近 15 分钟里每人最后的位置，只发给有 `view_locations` 的人；`last_device` 是这个成员除了这台以外最后加上的一台设备 `{id, device, created_at}`，没有是 `null`：没连着时错过的 `device_added` 靠它知道 |
 | `changes` | 服务端→客户端 | `{seq}`：有新的变化，客户端随后拉取。连续的变化可以合并成一条 |
 | `access_changed` | 服务端→客户端 | 收到这条的成员，自己的权限变了（身份、身份的权限或图层覆盖），见 10.4 |
 | `members_changed` | 服务端→客户端 | 成员、身份有变化，客户端重新读取成员和身份列表 |
+| `transfer_code` | 服务端→客户端 | `{by, expires_at}`：有人生成了这个成员的转移码（5.3），`by` 是生成的人（本人或组长）。只发给这个成员的其他设备，不带码 |
+| `device_added` | 服务端→客户端 | `{device: {id, device, created_at}, via}`：这个成员多了一台设备，`via` 是 `transfer_code`（5.3）或 `web_login`（12.1）。只发给这个成员的其他设备，同意登录的那台手机自己知道，也不发。客户端告诉用户，不是本人加的可以马上吊销（5.3） |
 | `settings_changed` | 服务端→客户端 | `{version}`：共享设置变了，客户端重新读取 |
 | `workspace_changed` | 服务端→客户端 | `{name, archived_at?}`：工作区改名、归档或重新打开 |
 | `presence` | 服务端→客户端 | `{member, online}`：成员上线或下线 |
@@ -891,7 +898,7 @@ GET /api/v1/workspaces/{ws}/ws
 2. **手机确认**：`POST /web-logins` `{code}`，带手机自己的令牌，路径前缀同第 5 节。
    - 给请求人添一台新设备，名字是网页报的 `device`，返回 `{device: {id, device, created_at}}`。
    - 登录码不对、过期或用过了，返回 `404 bad_code`。
-   - 记进操作日志（`web_login`），并通知这个成员的其他设备。
+   - 记进操作日志（`web_login`），并通知这个成员的其他设备（10.2 的 `device_added`）。
    - 手机上确认前要让用户看清设备名，确认的就是"让这台电脑用我的身份"：先用 `GET /web-logins/{code}` 读出 `{device, expires_at}`，不改变什么；码不对、过期或用过了，同样返回 `404 bad_code`。
 3. **网页取结果**：`POST /api/v1/web/logins/{id}/claim`，不要令牌。
    - 手机还没确认，返回 `202` `{status: "waiting"}`，网页隔 2 秒再问；过期返回 `404 not_found`。
@@ -1043,10 +1050,11 @@ GET /api/v1/workspaces/{ws}/ws
 ### 15.1 审核记录
 
 ```json
-{ "layer": "4f0e…", "row": "8d3c…", "seq": 12, "state": "returned",
+{ "layer": "4f0e…", "row": "8d3c…", "owner": "m2", "seq": 12, "state": "returned",
   "verdict": { "state": "returned", "note": "缺产状，补量一个", "by": "m1", "at": "2026-12-24T03:00:00Z" } }
 ```
 
+- `owner` 是采这一行的成员（8.2）：手机没打开工程、手上没有这一行时，也认得出退回的是不是自己采的。
 - `state` 是现在的状态：`pending` 待审、`passed` 通过、`returned` 退回。
 - `verdict` 是最近一次审的结果：谁、什么时候、标成什么、写了什么。改过以后 `state` 变回 `pending`，`verdict` 留着，再审的人看得到上次为什么退回；从来没审过、或者审的人自己收回了，是 `null`。
 - `seq` 是服务端给的序号，整个工作区的审核记录共用一个递增序号，状态一变就换成新的。
@@ -1110,11 +1118,73 @@ GET /api/v1/workspaces/{ws}/stats?tz=Asia/Shanghai&from=2026-12-01&to=2026-12-24
   - 图层没有这个字段返回 `404 not_found`；`json` 类型的字段不能分，返回 `400 invalid`。
 - `tz`、`from`、`to` 写得不对，只给 `field` 不给 `layer`，返回 `400 invalid`。
 
+## 17. 桌面 GIS 直接连：OGC API – Features
+
+QGIS、ArcGIS、GDAL 这些桌面软件用标准接口直接读团队的数据（[ADR 0020](../../docs/adr/0020-web-console.md) 第 4 节）。只读。服务端声明能力 `ogc`（3.3）才有这一节。
+
+### 17.1 令牌
+
+桌面软件不用手机的令牌：手机的令牌能改数据，丢在电脑的配置文件里不合适。每个连接用一枚单独的只读令牌，由本人建，随时能作废。
+
+- `POST /ogc-tokens` `{name}`：建一枚，`201`，返回 `{id, name, created_at, token}`。`name` 是给人看的，比如"办公室的 QGIS"，1 到 64 个字。`token` 只在这里返回一次，服务端只存哈希。
+  - 要有 `export_data`（4.2），否则 `403 forbidden`：接上桌面软件，数据就能存走。
+  - 每人最多 20 枚有效的，再建返回 `409 too_many`；工作区已归档返回 `409 archived`。
+- `GET /ogc-tokens`：`{tokens: [{id, name, member, created_at, last_used_at}], unread: [图层 id]}`。`tokens` 是没作废的，先建的在前，每个人看到自己的，组长看到全组的；`last_used_at` 是最近用它的时间，精确到分钟，没用过是 `null`。`unread` 是请求人能导出、可是桌面软件里不会出现的图层，因为服务端换算不了它的坐标系（17.4），界面上要说一声。
+- `DELETE /ogc-tokens/{id}`：作废，马上生效，`204`。本人和组长可以。别人的、没有的都是 `404 not_found`。
+- 令牌是 `XXXXX-XXXXX-XXXXX-XXXXX`，用的字符和邀请码一样：可能要照着手机屏幕敲进电脑，所以不分大小写，空格和 `-` 可有可无。
+- 这枚令牌在 `/api/v1/` 下没有用（`401`），手机的令牌在 `/ogc` 下也没有用。成员离开或被移出，他的令牌一起失效。
+- 建和作废记进操作日志：`create_ogc_token`、`revoke_ogc_token`，`target` 是令牌的 `id`，`detail` 带 `name` 和 `member`。
+
+### 17.2 怎么连
+
+地址是 `<根地址>/ogc`，所有团队都一样，是哪个团队看令牌。令牌放在请求头里，两种写法都行：
+
+- `Authorization: Bearer <令牌>`；
+- HTTP 基本认证，密码填令牌，用户名填什么都行。QGIS 新建连接时选「基本」就是这种。
+
+没带令牌或令牌不对，返回 `401`，带 `WWW-Authenticate: Basic realm="GeoCrew"`。令牌不能写在地址里。
+
+### 17.3 看得到什么
+
+等于这个人此刻能导出的（4.9），每次请求都重新算：
+
+- 没有 `export_data` 的，一律 `403 forbidden`（令牌是有权限时建的，后来收回了也一样）。
+- `view_layer`、`view_rows` 照常；在这之上，`keep_rows` 是 `none` 的图层不出现，是 `own`、`team` 的只有自己采的行。组长是全部。
+- 看不到的图层和没有的一样，`404`。条数（`numberMatched`）、范围（`extent`）、单个要素都只按看得到的行算，不会漏出别人的。
+- 已归档的工作区照常能读。
+
+### 17.4 接口
+
+按 OGC API – Features 第 1 部分（核心，OGC 17-069r4）的 Core、GeoJSON、OpenAPI 3.0 三个一致性类，和第 2 部分（坐标系，OGC 18-058r1）。只给 JSON；可以带 `f=json`，别的格式返回 `400`。
+
+| 路径 | 内容 |
+|---|---|
+| `/ogc` | 首页：各处的链接 |
+| `/ogc/api` | OpenAPI 3.0 文档，按这枚令牌看得到的图层写，桌面软件从里面读每个图层能按哪些属性筛选 |
+| `/ogc/conformance` | 符合哪些一致性类 |
+| `/ogc/collections` | 看得到的图层，一个图层一个集合 |
+| `/ogc/collections/{id}` | 一个集合。`id` 是图层的 UUID，`title` 是图层名，带范围、`crs`、`storageCrs` |
+| `/ogc/collections/{id}/schema` | 这个集合的字段和类型（JSON Schema）；集合里用 `describedby` 链接指过来 |
+| `/ogc/collections/{id}/items` | 要素 |
+| `/ogc/collections/{id}/items/{行 id}` | 一个要素 |
+
+- 要素的 `id` 是行的 UUID，属性名是字段名，值的类型照 7.2。另外多两个属性：`collected_by`（采的人的名字）、`collected_at`（采的时间，`made_at`，8.2，精确到毫秒）。图层自己有同名的字段时，加的这个叫 `collected_by_2`。
+- 没有几何的图层也是一个集合，要素的 `geometry` 是 `null`。附件不在里面。
+- **坐标系**：默认 `http://www.opengis.net/def/crs/OGC/1.3/CRS84`（经度在前）。`crs=` 可以选 CRS84、`EPSG/0/4326`、`EPSG/0/4490`、`EPSG/0/3857`，以及图层自己的坐标系（`storageCrs`，图层的 `crs` 写成 `EPSG:代码` 时才有）；图层自己的坐标系给出的是存着的原数。坐标顺序按各自的定义：4326、4490 和国内的高斯投影都是北在前。回答带 `Content-Crs` 头。
+  - 高程照原样放在第三位。
+  - 服务端换算不了图层的坐标系时，这个图层不列出（有一个集合读了报错，GDAL 整批复制就停下来），`/ogc` 和 `/ogc/collections` 的 `description` 里写明是哪几个。换算得了的有：WGS 84、CGCS2000、西安 80、北京 54 的经纬度和它们的高斯投影带，UTM，Web 墨卡托，香港 1980，以及 WKT 写的这几种基准上的经纬度和横轴墨卡托。
+- **`items` 的参数**：
+  - `limit`：一页最多几个，默认 1000，最多 10000，超过的按 10000 算。要素很大时一页会更少，跟着 `next` 走就是全部。
+  - `bbox`：`西,南,东,北`（或者带高程的六个数，高程不看），`bbox-crs` 说是哪个坐标系，默认 CRS84，可以选的和 `crs` 一样，数的顺序也按那个坐标系。西大于东表示跨过 180°。给的是图形真的碰到这个框的，不是外包框碰到就算；没有几何的不给。
+  - `datetime`：按 `collected_at`，一个时刻，或者 `开始/结束`，一头可以写 `..`。
+  - `字段名=值`：等于这个值的，几个一起带就是都要满足。数字按数比，`boolean` 写 `true`、`false`；`json` 类型的不能筛。也能用 `collected_by`。字段名和上面这些参数重名的不能筛。
+  - 不认识的参数、写错的值返回 `400 invalid`。
+- **分页**：还有时带 `next` 链接，跟着它读，直到没有。按行的 UUID 排，边读边有人改也不会漏掉或重复没动过的行。第一页在没有筛选时带 `numberMatched`；每页都带 `numberReturned`。
+- 回答都带 `Cache-Control: no-store`。出错时的格式同 3.2。
+
 ## 18. 给 AI 工具用的接口（MCP）
 
 电脑上支持 [Model Context Protocol](https://modelcontextprotocol.io) 的聊天客户端、编辑器，接上以后能直接问团队的数据：「这周谁采得最多」「倾角大于 60 度的断层点有哪些」，组长打开写操作以后还能派任务。服务端声明能力 `mcp`（3.3）才有这一节。下面的路径同第 5 节，省略了前缀 `/api/v1/workspaces/{ws}`。
-
-（第 17 节留给 OGC API – Features。）
 
 ### 18.1 AI 链接
 

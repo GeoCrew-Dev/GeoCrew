@@ -3,6 +3,7 @@ package org.geocrew.android.walk.team
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,9 +15,11 @@ import org.geocrew.core.sync.CallKind
 import org.geocrew.core.sync.CallPlace
 import org.geocrew.core.sync.CallSend
 import org.geocrew.core.sync.ChatClient
+import org.geocrew.core.sync.FieldEdit
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Joined
 import org.geocrew.core.sync.OutgoingMessage
+import org.geocrew.core.sync.PushChange
 import org.geocrew.core.sync.SyncClient
 import org.geocrew.core.sync.TaskClient
 
@@ -33,6 +36,15 @@ class Mate(server: String, inviteCode: String, val name: String) {
         val id = UUID.randomUUID().toString()
         calls.send(joined.workspace, joined.token, CallSend(id, CallSend.Op.START, Instant.now(), CallKind.HELP, text, place = CallPlace(longitude, latitude, 8.0, Instant.now())))
         return id
+    }
+
+    /** A point of theirs called [name] in [layer], its name in the field called [field]. */
+    fun place(layer: String, field: String, name: String, longitude: Double, latitude: Double) {
+        val client = SyncClient(transport)
+        val into = client.pull(joined.workspace, joined.token, 0).layers.first { it.name == layer }
+        val at = kotlinx.serialization.json.Json.parseToJsonElement("""{"type": "Point", "coordinates": [$longitude, $latitude]}""")
+        val set = mapOf(into.fields.first { it.name == field }.id to FieldEdit(JsonPrimitive(name), Instant.now()), "geom" to FieldEdit(at, Instant.now()))
+        client.push(joined.workspace, joined.token, Instant.now(), listOf(PushChange(UUID.randomUUID().toString(), into.id, UUID.randomUUID().toString(), 0, set)))
     }
 
     fun end(call: String) {

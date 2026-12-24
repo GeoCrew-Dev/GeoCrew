@@ -262,7 +262,7 @@ const (
 
 // File uploads (protocol 9.2).
 const (
-	MaxFileSize  = 1 << 30            // bytes; max_file_size
+	MaxFileSize  = 1 << 30            // bytes; max_file_size unless the operator sets another
 	ChunkSize    = 1 << 20            // bytes the server takes per chunk
 	UploadExpiry = 7 * 24 * time.Hour // an upload untouched this long is dropped
 )
@@ -281,7 +281,7 @@ type NameTakenError struct{ Field FieldDef }
 func (e *NameTakenError) Error() string { return "field name taken by " + e.Field.ID }
 
 var (
-	// ErrTooLarge means a file is over MaxFileSize.
+	// ErrTooLarge means a file is over max_file_size.
 	ErrTooLarge = errors.New("file too large")
 	// ErrOffsetMismatch means a chunk does not start where the upload stands;
 	// the current offset comes with it.
@@ -324,7 +324,9 @@ const (
 	AuditAISettings     = "ai_settings"        // the team's model service (protocol 13.1)
 	AuditAIQuota        = "ai_quota"           // Target is the member
 	AuditAILogging      = "ai_logging"         // the leader's record of what members ask (protocol 13.3)
-	AuditAILink         = "ai_link"            // Target is the link (protocol 18.1)
+	AuditCreateOGCToken = "create_ogc_token"   // Target is the token's id (protocol 17.1)
+	AuditRevokeOGCToken = "revoke_ogc_token"
+	AuditAILink         = "ai_link" // Target is the link (protocol 18.1)
 	AuditAILinkDelete   = "ai_link_delete"
 	AuditAITask         = "ai_task"  // Target is the task an AI tool gave
 	AuditAIWrite        = "ai_write" // AI tools may change things, or no longer (protocol 18.2)
@@ -388,6 +390,8 @@ type Store interface {
 	Reviews
 	// Stats is protocol section 16.
 	Stats
+	// OGC is protocol section 17.
+	OGC
 	// AILinks and AIRows are protocol section 18.
 	AILinks
 	AIRows
@@ -522,7 +526,7 @@ type Store interface {
 	// StartUpload begins, or picks up, actor's upload of a file. exists is
 	// true when the workspace already has the file and nothing is to be sent.
 	// Actor needs edit_rows on some layer; an archived workspace refuses
-	// with store.ErrArchived, a file over MaxFileSize with ErrTooLarge.
+	// with store.ErrArchived.
 	StartUpload(ctx context.Context, workspaceID, actor, sha256 string, size int64, mimeType string) (u Upload, exists bool, err error)
 	// Received records n bytes that actor added at offset and returns the new
 	// offset. An offset other than the current one returns that one and

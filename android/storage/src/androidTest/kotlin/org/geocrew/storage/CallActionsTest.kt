@@ -142,6 +142,26 @@ class CallActionsTest {
     }
 
     @Test
+    fun nothingIsWrittenToAProjectBeingPutAway() {
+        output(run(CallActions.LIST, "{}"))
+        fun kept() = accountsDir.listFiles().orEmpty().filter { it.name.endsWith(".calls.json") }
+        val before = kept().associate { it.name to it.readText() }
+        var heard: Outcome? = null
+        // Calls do not wait for other actions, closing among them.
+        server.put("c9", "help", "m2")
+        val other = Thread { heard = run(CallActions.LIST, "{}") }
+        calls.whileClosing {
+            other.start()
+            other.join(500)
+            assertTrue(other.isAlive, "it waits for the files to be put away")
+            workspace.current!!.close()
+        }
+        other.join(10_000)
+        assertEquals(SyncActions.CLOSED, (heard as Outcome.Failed).code)
+        assertEquals(before, kept().associate { it.name to it.readText() })
+    }
+
+    @Test
     fun anAnswerLostOnTheWayIsNoSecondCall() {
         server.loseAnswer = true
         val id = output(run(CallActions.HELP)).str("call")

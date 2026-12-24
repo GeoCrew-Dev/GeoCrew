@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -283,6 +284,20 @@ func (h *V1Hub) kick(ws string, which func(*V1Client) bool) {
 		h.Leave(ws, c)
 		// The close handshake waits on the phone: not in the request that removed it.
 		go h.closeClient(c, CloseGone, "no longer in the workspace")
+	}
+}
+
+// OwnDevices sends msg to member's connections in ws, but for those of the
+// devices that [know] already.
+func (h *V1Hub) OwnDevices(ws, member string, msg []byte, know ...string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := h.rooms[ws]; r != nil {
+		for c := range r.clients {
+			if c.Member == member && !slices.Contains(know, c.Device) {
+				h.sendLocked(ws, c, msg)
+			}
+		}
 	}
 }
 

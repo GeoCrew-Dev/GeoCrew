@@ -197,6 +197,56 @@ func (s *suite) v1RowChecks() []check {
 			}
 			return nil
 		}},
+		{section: "v1 §6.5", name: "别人改过的行删不掉：删除冲突记着谁删的、谁改的，改的人也能处理", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			if seq == 0 {
+				return skipped("前面没能提交")
+			}
+			before, err := pull(s.v1.leader, 0)
+			if err != nil {
+				return err
+			}
+			now := nowish()
+			if res, err := push(s.v1.member, change(randomID(), before.Seq, "D010", now), now); err != nil {
+				return err
+			} else if res.Status != "applied" {
+				return fmt.Errorf("组员的修改没收下：%+v", res)
+			}
+			res, err := push(s.v1.leader, map[string]any{"id": randomID(), "layer": layer, "row": row, "base_seq": before.Seq,
+				"delete": map[string]any{"value": true, "edited_at": now.Format(time.RFC3339)}}, now)
+			if err != nil {
+				return err
+			}
+			if res.Status != "applied" || len(res.Conflicts) != 1 {
+				return fmt.Errorf("删除应 applied 并带一条冲突：%+v", res)
+			}
+			type side struct {
+				Value *bool  `json:"value"`
+				By    string `json:"by"`
+			}
+			var c struct {
+				ID   string `json:"id"`
+				Kind string `json:"kind"`
+				Kept side   `json:"kept"`
+				Lost side   `json:"lost"`
+			}
+			if err := json.Unmarshal(res.Conflicts[0], &c); err != nil {
+				return err
+			}
+			if c.Kind != "delete_rejected" || c.Lost.Value == nil || !*c.Lost.Value || c.Kept.Value == nil || *c.Kept.Value || c.Kept.By == "" || c.Kept.By == c.Lost.By {
+				return fmt.Errorf("应为 delete_rejected，lost 是删除，kept 是 false 和改的人：%s", res.Conflicts[0])
+			}
+			r, err := s.c.do(http.MethodPost, v1Path(s.v1.ws, "/conflicts/"+c.ID+"/resolve"), s.v1.member, map[string]any{"choose": "kept"}, nil)
+			if err != nil {
+				return err
+			}
+			if err := expect(r, http.StatusOK, ""); err != nil {
+				return fmt.Errorf("改的人处理删除冲突：%w", err)
+			}
+			return nil
+		}},
 		{section: "v1 §7.3", name: "结构变更要 edit_schema，带 base_version；版本不对返回 409 stale", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err

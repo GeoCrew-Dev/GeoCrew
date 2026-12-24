@@ -25,12 +25,18 @@ class TeamState {
     /** A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure. */
     var afterSave by mutableStateOf(false)
 
+    /** Edits were just saved in a project kept on the phone: they go to the team, and nothing is said unless it needs saying. */
+    var toSend by mutableStateOf(false)
+
     /** The team let this phone go and its online project went with it (ADR 0018): said, then home. */
     var gone by mutableStateOf<String?>(null)
 
-    /** Whether the map labels the features with who last edited each, and who that is, by layer and fid. */
-    var editorsShown by mutableStateOf(false)
+    /** Whether the map labels the features with who last edited or who collected each, and who that is, by layer and fid. */
+    var namesShown by mutableStateOf(NamesShown.NONE)
     var editors by mutableStateOf<Map<String, Map<Long, String>>>(emptyMap())
+
+    /** How many features on the map came before the phone kept who collected them, while collectors are shown. */
+    var uncollected = 0
 
     /**
      * The features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map, each with the other

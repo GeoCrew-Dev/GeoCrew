@@ -38,7 +38,8 @@ class CallsWalk : Walk() {
         see(R.string.call_help_mine)
         shot("help-sent")
         tap(R.string.call_help_over)
-        see(R.string.call_help_hold)
+        // Above what is over by now: with the phone on its side that is a page of its own.
+        scrollTo(R.string.call_help_hold)
 
         tap(R.string.call_roll, nth = 0)
         see(R.string.call_roll_due)

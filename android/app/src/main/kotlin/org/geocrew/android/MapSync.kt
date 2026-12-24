@@ -79,6 +79,9 @@ internal class MapSync(
     private val onMoved: () -> Unit,
     private val onConflicts: () -> Unit,
     private val onTeam: () -> Unit,
+    /** Words for this many point names that members share, or null when that was said before; [onSameNames] shows them. */
+    private val sameNames: (Int) -> String? = { null },
+    private val onSameNames: () -> Unit = {},
 ) {
     /**
      * Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
@@ -141,12 +144,15 @@ internal class MapSync(
         // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
         val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-        if (quiet && !archived && moved == null && renamed == null && received == 0) return
+        val same = (out["same_names"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let(sameNames)
+        if (quiet && !archived && moved == null && renamed == null && received == 0 && same == null) return
         scope.launch {
-            if (open == 0) {
+            if (open == 0 && same != null) {
+                if (snackbar.showSnackbar("$said · $same", actionLabel = texts.view, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onSameNames()
+            } else if (open == 0) {
                 snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
             } else {
-                val shown = said + " · " + conflictsOpen(open)
+                val shown = listOfNotNull(said, conflictsOpen(open), same).joinToString(" · ")
                 if (snackbar.showSnackbar(shown, actionLabel = texts.view, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
             }
         }
@@ -268,6 +274,15 @@ internal fun TeamLive(
             // Opened with no signal, an online project has only what this phone had still to send.
             sync.now(offlineSaid = if (team.afterSave) savedOfflineText else openedOfflineText)
             team.afterSave = false
+        }
+    }
+
+    // Saved in a project kept on the phone: teammates need not wait for the next sync. With no signal it stays on the
+    // phone, as saved, and goes once the realtime channel is back.
+    LaunchedEffect(team.toSend) {
+        if (team.toSend) {
+            team.toSend = false
+            sync.now(quiet = true)
         }
     }
 }

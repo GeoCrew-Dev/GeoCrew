@@ -153,9 +153,43 @@ func (c *conn) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
 type Tx struct {
 	tx       *sql.Tx
 	numbered bool
+	// uses counts each statement, and ready holds those compiled for reuse
+	// (see prepared). A transaction belongs to one goroutine.
+	uses  map[string]int
+	ready map[string]*sql.Stmt
+}
+
+// prepared returns q compiled once for the whole transaction, from its third
+// use on, or nil to run it as it is. A phone back from days offline sends
+// hundreds of changes that each run the same few statements, and SQLite
+// would spend more time parsing them than running them. PostgreSQL's driver
+// keeps its own. Only for statements that are done when the call returns:
+// one compiled statement has one cursor.
+func (t *Tx) prepared(ctx context.Context, q string) *sql.Stmt {
+	if t.numbered {
+		return nil
+	}
+	if st := t.ready[q]; st != nil {
+		return st
+	}
+	if t.uses == nil {
+		t.uses, t.ready = map[string]int{}, map[string]*sql.Stmt{}
+	}
+	if t.uses[q]++; t.uses[q] < 3 {
+		return nil
+	}
+	st, err := t.tx.PrepareContext(ctx, q)
+	if err != nil {
+		return nil // running it says what is wrong
+	}
+	t.ready[q] = st // closed with the transaction
+	return st
 }
 
 func (t *Tx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	if st := t.prepared(ctx, q); st != nil {
+		return st.ExecContext(ctx, args...)
+	}
 	return t.tx.ExecContext(ctx, rebind(q, t.numbered), args...)
 }
 
@@ -164,6 +198,9 @@ func (t *Tx) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows
 }
 
 func (t *Tx) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
+	if st := t.prepared(ctx, q); st != nil {
+		return st.QueryRowContext(ctx, args...)
+	}
 	return t.tx.QueryRowContext(ctx, rebind(q, t.numbered), args...)
 }
 

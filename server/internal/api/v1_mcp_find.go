@@ -214,7 +214,7 @@ func (t mcpTeam) find(ctx context.Context, raw json.RawMessage) (any, error) {
 		}
 		checks = append(checks, check{f.ID, holds})
 	}
-	place := geodesy.Places(l.CRS)
+	place := geodesy.Degrees(l.CRS)
 	if n := a.Near; n != nil {
 		switch {
 		case l.GeometryType == "None":
@@ -360,7 +360,7 @@ func (t mcpTeam) getFeature() mcp.Tool {
 			out := map[string]any{"id": r.ID, "layer": layerName(l), "by": people.name(r.Owner), "at": r.MadeAt.UTC().Format(time.RFC3339), "values": valuesOf(l, r, 0), "files": listed}
 			if g := r.Fields["geom"].Value; len(g) > 0 && string(g) != "null" {
 				out["geometry"], out["crs"] = g, l.CRS
-				if lon, lat, ok := placeOf(g, geodesy.Places(l.CRS)); ok {
+				if lon, lat, ok := placeOf(g, geodesy.Degrees(l.CRS)); ok {
 					out["lon"], out["lat"] = round(lon, 7), round(lat, 7)
 				} else {
 					out["note"] = "the server does not know the coordinate system of this layer: no lon and lat are given"

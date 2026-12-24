@@ -5,6 +5,7 @@ import { BASE } from './roles.js'
 const KNOWN = {
   remove_member: 'logRemoved', leave: 'logLeft', transfer_leader: 'logLeader', revoke_device: 'logDeviceOut', transfer_code: 'logCode', transfer_code_used: 'logCodeUsed',
   web_login: 'logWeb', ai_settings: 'logAi', ai_quota: 'logAiQuota', ai_logging: 'logAiLogging', create_role: 'logRoleMade', update_role: 'logRoleChanged', delete_role: 'logRoleGone',
+  create_ogc_token: 'logOgcMade', revoke_ogc_token: 'logOgcGone',
   set_roles: 'logRolesGiven', set_override: 'logOverride', ai_link: 'logAiLink', ai_link_delete: 'logAiLinkGone', ai_task: 'logAiTask',
 }
 
@@ -19,6 +20,8 @@ export function said(e, { names, roles, layers, entries = [] }) {
     by: e.by ? (e.by === e.target && d.nickname) || person(e.by) : t('serverAdmin'),
     name: d.nickname ?? person(e.action === 'revoke_device' ? d.member : e.target),
     device: d.device ?? '',
+    // What a token for QGIS was made for (protocol v1 17.1).
+    token: d.name ?? '',
     role: role(e.action === 'set_override' ? d.role : e.target),
     layer: layers.find((l) => l.id === e.target)?.name || t('goneLayer'),
     roles: d.roles?.length ? d.roles.map(role).join(t('comma')) : t('noRoles'),

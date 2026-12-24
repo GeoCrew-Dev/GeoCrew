@@ -46,9 +46,10 @@ type Verdict struct {
 }
 
 // Review is where a row stands: State now, Verdict as last given, kept when
-// the row has changed since; nil when none stands.
+// the row has changed since; nil when none stands. Owner collected the row.
 type Review struct {
 	ReviewRow
+	Owner   string   `json:"owner"`
 	Seq     int64    `json:"seq"`
 	State   string   `json:"state"`
 	Verdict *Verdict `json:"verdict"`

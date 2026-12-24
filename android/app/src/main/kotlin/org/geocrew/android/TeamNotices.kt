@@ -11,6 +11,8 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
+import java.text.DateFormat
+import java.util.Date
 import org.geocrew.core.sync.News
 import org.geocrew.core.sync.NewsKind
 import org.geocrew.storage.NewsStep
@@ -24,6 +26,9 @@ internal val NewsKind.page: TeamLink.Page
         NewsKind.HELP, NewsKind.LATE, NewsKind.BACK, NewsKind.ROLL, NewsKind.MISSING -> TeamLink.Page.CALLS
         NewsKind.MENTION, NewsKind.DIRECT -> TeamLink.Page.CHAT
         NewsKind.TASK -> TeamLink.Page.TASKS
+        NewsKind.RETURNED -> TeamLink.Page.REVIEWS
+        // There the app asks whether it was the user, and can sign the device out.
+        NewsKind.DEVICE, NewsKind.CODE -> TeamLink.Page.MAP
     }
 
 /** What news [n] from [name] says: a title, and a line under it. */
@@ -36,10 +41,13 @@ internal fun newsWords(context: Context, n: News, name: String): Pair<String, St
         NewsKind.BACK -> context.getString(R.string.call_outing_mine) to context.getString(R.string.call_outing_late_mine)
         NewsKind.ROLL -> context.getString(R.string.call_strip_roll, who) to listOf(n.text, context.getString(R.string.call_roll_by_when, due).takeIf { due.isNotEmpty() }).filterNot { it.isNullOrEmpty() }
             .joinToString(" · ").ifEmpty { context.getString(R.string.team_news_roll_text) }
-        NewsKind.MISSING -> context.getString(R.string.call_strip_roll_late, n.waiting) to n.text
+        NewsKind.MISSING -> context.getString(R.string.call_strip_roll_late, n.count) to n.text
         NewsKind.MENTION -> context.getString(R.string.team_news_mention, who) to n.text
         NewsKind.DIRECT -> context.getString(R.string.team_news_direct, who) to n.text.ifEmpty { context.getString(R.string.team_news_file) }
         NewsKind.TASK -> context.getString(R.string.task_news, who, n.text) to ""
+        NewsKind.RETURNED -> context.resources.getQuantityString(R.plurals.review_news, n.count, n.count) to context.getString(R.string.review_news_by, who, n.text)
+        NewsKind.DEVICE -> context.getString(R.string.device_added_title) to context.getString(R.string.device_added_news, n.text)
+        NewsKind.CODE -> context.getString(R.string.device_code_title) to codeWords(context, name, due)
     }
 }
 
@@ -69,10 +77,29 @@ internal class TeamNotices(private val context: Context) {
         )
     }
 
-    /** That the projects [shown] (their names, and whether each is connected now) stay connected; [sharing] the position too. */
-    fun standing(shown: List<Pair<String, Boolean>>, sharing: Boolean): Notification {
-        val lines = shown.map { (name, connected) -> context.getString(if (connected) R.string.team_background_on else R.string.team_background_off, name) }
-        val more = lines.drop(1) + context.getString(if (sharing) R.string.team_background_sharing else R.string.team_background_text)
+    /** How a project's channel stands: connected, or connected with what was missed before still to be read. */
+    enum class Line { ON, READING }
+
+    /** Whether the position goes to the team: the user does not share it, it does, or it should and the phone does not let it. */
+    enum class Sharing { OFF, ON, STOPPED }
+
+    /** That the projects [shown] (their names, and how each is connected now, null for not) stay connected; [sharing] the position too. */
+    fun standing(shown: List<Pair<String, Line?>>, sharing: Sharing): Notification {
+        val lines = shown.map { (name, line) ->
+            val says = when (line) {
+                Line.ON -> R.string.team_background_on
+                Line.READING -> R.string.team_background_reading
+                null -> R.string.team_background_off
+            }
+            context.getString(says, name)
+        }
+        val more = lines.drop(1) + context.getString(
+            when (sharing) {
+                Sharing.OFF -> R.string.team_background_text
+                Sharing.ON -> R.string.team_background_sharing
+                Sharing.STOPPED -> R.string.team_background_not_sharing
+            },
+        )
         return Notification.Builder(context, STANDING)
             .setSmallIcon(R.drawable.ic_team)
             .setContentTitle(lines.firstOrNull() ?: context.getString(R.string.team_background_channel))
@@ -81,7 +108,7 @@ internal class TeamNotices(private val context: Context) {
             .setOngoing(true)
             .setContentIntent(open(shown.singleOrNull()?.first, TeamLink.Page.MAP, "standing"))
             .apply {
-                if (sharing) {
+                if (sharing != Sharing.OFF) {
                     val icon = Icon.createWithResource(context, R.drawable.ic_team)
                     addAction(Notification.Action.Builder(icon, context.getString(R.string.tool_stop_sharing_position), TeamLineService.stopSharing(context)).build())
                 }
@@ -102,6 +129,22 @@ internal class TeamNotices(private val context: Context) {
                 if (rings) later.postDelayed({ if (standing(tag)) manager?.notify(tag, NEWS_ID, news(project, step, insistent = false)) }, RINGS_MS)
             }
         }
+    }
+
+    /** That nothing could reach the user from [from] to [to], in milliseconds of the clock: the phone had ended the app. */
+    fun gap(from: Long, to: Long) {
+        val far = to - from > 20 * 60 * 60 * 1000L
+        val format = if (far) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) else DateFormat.getTimeInstance(DateFormat.SHORT)
+        val text = context.getString(R.string.team_background_gap_text)
+        val told = Notification.Builder(context, NEWS)
+            .setSmallIcon(R.drawable.ic_team)
+            .setContentTitle(context.getString(R.string.team_background_gap, format.format(Date(from)), format.format(Date(to))))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(open(null, TeamLink.Page.MAP, "gap"))
+            .build()
+        manager?.notify("gap", NEWS_ID, told)
     }
 
     /** Takes away all of project [id]'s. */
@@ -139,12 +182,16 @@ internal class TeamNotices(private val context: Context) {
         return PendingIntent.getActivity(context, about.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private companion object {
-        const val STANDING = "team"
-        const val HELP = "team_help"
-        const val NEWS = "team_news"
-        const val NEWS_ID = 9
-        const val RINGS_MS = 60_000L
+    companion object {
+        /** Whether the user turned off the notifications of calls for help alone, in the phone's settings. */
+        fun helpMuted(context: Context): Boolean =
+            context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(HELP)?.importance == NotificationManager.IMPORTANCE_NONE
+
+        private const val STANDING = "team"
+        private const val HELP = "team_help"
+        private const val NEWS = "team_news"
+        private const val NEWS_ID = 9
+        private const val RINGS_MS = 60_000L
     }
 }
 

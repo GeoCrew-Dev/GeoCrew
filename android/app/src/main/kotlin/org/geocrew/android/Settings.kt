@@ -17,6 +17,9 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
  * The app's own settings, kept in its preferences. They are Compose state, so
  * the screens change as soon as a setting does.
  */
+/** How long a prefix of point names may be: names stay readable on the map. */
+internal const val MOST_PREFIX = 8
+
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("geocrew", Context.MODE_PRIVATE)
 
@@ -98,6 +101,24 @@ class AppSettings(context: Context) {
     fun changeFilesOnWifi(on: Boolean) {
         filesOnWifi = on
         prefs.edit { putBoolean(FILES_ON_WIFI, on) }
+    }
+
+    /** Whether a team project syncs by itself once its edits are saved, rather than at the next reason to. */
+    var syncOnSave by mutableStateOf(prefs.getBoolean(SYNC_ON_SAVE, true))
+        private set
+
+    fun changeSyncOnSave(on: Boolean) {
+        syncOnSave = on
+        prefs.edit { putBoolean(SYNC_ON_SAVE, on) }
+    }
+
+    /** Put before the names GeoCrew gives the user's points in a team's project (D001 becomes 李D001), so two members' differ. */
+    var namePrefix by mutableStateOf(prefs.getString(NAME_PREFIX, null).orEmpty())
+        private set
+
+    fun changeNamePrefix(prefix: String) {
+        namePrefix = prefix.trim().take(MOST_PREFIX)
+        prefs.edit { putString(NAME_PREFIX, namePrefix) }
     }
 
     /** Whether drawing snaps to the vertices and edges of features near the crosshair. */
@@ -183,10 +204,18 @@ class AppSettings(context: Context) {
     fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
 
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
-    fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
+    fun namesShown(projectId: String): NamesShown =
+        prefs.getString(NAMES_SHOWN + projectId, null)?.let { kept -> NamesShown.entries.firstOrNull { it.name == kept } }
+            // As before there was a choice: on or off.
+            ?: if (prefs.getBoolean(EDITORS_SHOWN + projectId, false)) NamesShown.EDITOR else NamesShown.NONE
 
     /** Whether this phone shares its position with team project [projectId]'s members (protocol v1 10.3); off unless turned on. */
     fun sharingPosition(projectId: String): Boolean = prefs.getBoolean(SHARING_POSITION + projectId, false)
+
+    /** When the background connection to the teams was last seen to be there ([TeamLineService]), by the phone's clock; null once the user turned it off. */
+    var lineAlive: Long?
+        get() = prefs.getLong(LINE_ALIVE, 0).takeIf { it > 0 }
+        set(at) = prefs.edit { if (at == null) remove(LINE_ALIVE) else putLong(LINE_ALIVE, at) }
 
     /** Goes up each time sharing is turned on or off, for the map to look again. */
     var sharingTurns by mutableIntStateOf(0)
@@ -197,8 +226,15 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(SHARING_POSITION + projectId, on) }
     }
 
-    fun showEditors(projectId: String, on: Boolean) {
-        prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
+    fun showNames(projectId: String, names: NamesShown) {
+        prefs.edit { putString(NAMES_SHOWN + projectId, names.name) }
+    }
+
+    /** How many point names members share in project [projectId] the user was last told of: said again only when there are more. */
+    fun sameNamesTold(projectId: String): Int = prefs.getInt(SAME_NAMES_TOLD + projectId, 0)
+
+    fun tellSameNames(projectId: String, count: Int) {
+        prefs.edit { putInt(SAME_NAMES_TOLD + projectId, count) }
     }
 
     fun setBasemapKind(projectId: String, kind: String) {
@@ -269,13 +305,18 @@ class AppSettings(context: Context) {
         const val NOTIFICATIONS_ASKED = "notifications_asked"
         const val ADD_KIND = "add_kind"
         const val BATTERY_ASKED = "battery_asked"
+        const val LINE_ALIVE = "team_line_alive"
         const val BATTERY_PROMPTED = "battery_prompted"
         const val BASEMAP_KIND = "basemap_kind:"
         const val EDITORS_SHOWN = "editors_shown:"
+        const val NAMES_SHOWN = "names_shown:"
         const val SHARING_POSITION = "sharing_position:"
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
         const val FILES_ON_WIFI = "files_on_wifi"
+        const val SYNC_ON_SAVE = "sync_on_save"
+        const val NAME_PREFIX = "name_prefix"
+        const val SAME_NAMES_TOLD = "same_names_told-"
         const val SNAP_REACH = "snap_reach_dp"
         const val TRACK_INTERVAL = "track_interval_s"
         const val TRACK_STEP = "track_step_m"

@@ -201,14 +201,14 @@ class TaskActionsTest {
         server.offline = false
         server.offlineForFiles = true
         server.state["t1"] = task("t1", 2, step = "done", note = "追到桥边")
-        assertEquals("1", output(run(TaskActions.FLUSH)).str("left"))
+        assertEquals("1", output(run(TaskActions.FLUSH)).str("waiting"))
         run(TaskActions.FLUSH)
         assertEquals(1, server.reports.size)
         assertNull(server.reports.single()["files"])
         assertEquals("true", mine("t1").str("waiting"), "still on its way, the photo")
 
         server.offlineForFiles = false
-        assertEquals("0", output(run(TaskActions.FLUSH)).str("left"))
+        assertEquals("0", output(run(TaskActions.FLUSH)).str("waiting"))
         val (words, whole) = server.reports.let { it[0] to it[1] }
         assertEquals(1, whole.getValue("files").jsonArray.size)
         assertEquals(words.str("at"), whole.str("at"), "the same moment")
@@ -228,11 +228,11 @@ class TaskActionsTest {
         server.offline = false
         // Meanwhile t1 went to someone else.
         server.refuse = Reply(503, "busy")
-        assertEquals("2", output(run(TaskActions.FLUSH)).str("left"))
+        assertEquals("2", output(run(TaskActions.FLUSH)).str("waiting"))
         assertNull(mine("t1").str("failed"), "the server's own trouble is no refusal")
         // A Wi-Fi's sign-in page is no refusal: the report, and its photos, go another time.
         server.refuse = Reply(403, "<html>login</html>")
-        assertEquals("2", output(run(TaskActions.FLUSH)).str("left"))
+        assertEquals("2", output(run(TaskActions.FLUSH)).str("waiting"))
         assertNull(mine("t1").str("failed"))
         server.refuse = Reply(404, """{"error": "not_found", "message": ""}""")
         run(TaskActions.FLUSH)
@@ -245,10 +245,60 @@ class TaskActionsTest {
         // Not sent again by itself; put away once read.
         run(TaskActions.FLUSH)
         assertEquals(4, server.reports.size)
+        // Sent again by hand, and refused again.
+        server.refuse = Reply(404, """{"error": "not_found", "message": ""}""")
+        assertEquals("false" to "not_found", output(run(TaskActions.RETRY, """{"task": "t1"}""")).let { it.str("queued") to it.str("failed") })
+        server.refuse = null
         run(TaskActions.DISCARD, """{"task": "t1"}""")
         assertEquals(listOf("t2"), list("""{"cached": true}""").tasks().map { it.str("id") })
         // Kept across a restart of the app: the files say it all.
         assertEquals(listOf("t2"), Json.parseToJsonElement(accountsDir.listFiles()!!.first { it.name.endsWith(".tasks.json") }.readText()).jsonObject.tasks().map { it.str("id") })
+    }
+
+    @Test
+    fun aReportGoesWithItsProjectClosedAndAnotherOpen() {
+        join()
+        serve(1, task("t1", 1))
+        list()
+        chatFiles.mkdirs()
+        val photo = File(chatFiles, "p.jpg").apply { writeText("photo") }
+        server.offline = true
+        run(TaskActions.REPORT, """{"task": "t1", "step": "done", "note": "做完了", "files": [{"path": "${photo.path}", "type": "image/jpeg"}]}""")
+        run(Workspace.CLOSE)
+        assertEquals("1", output(run(TaskActions.FLUSH)).str("waiting"))
+        run(Workspace.CREATE, """{"name": "别的", "language": "zh"}""")
+        server.offline = false
+        server.state["t1"] = task("t1", 2, step = "done", note = "做完了")
+        assertEquals("1" to "0", output(run(TaskActions.FLUSH)).let { it.str("sent") to it.str("waiting") })
+        assertEquals(1, server.reports.last().getValue("files").jsonArray.size, "the photo too")
+        // Back in the project: nothing waits, and nothing of its tasks got into the other one.
+        assertEquals(1, accountsDir.listFiles()!!.count { it.name.endsWith(".tasks.json") })
+        output(run(Workspace.OPEN, """{"name": "任务"}"""))
+        assertNull(mine("t1").str("waiting"))
+        // Out of the team, a report that waits goes with it.
+        server.offline = true
+        run(TaskActions.REPORT, """{"task": "t1", "step": "doing"}""")
+        val id = workspace.current!!.id
+        SyncAccounts(accountsDir).remove(id)
+        tasks.forget(id)
+        assertEquals("0", output(run(TaskActions.FLUSH)).str("waiting"))
+    }
+
+    @Test
+    fun aRefusedReportIsSentAgainWithAllThatWasInIt() {
+        join()
+        serve(1, task("t1", 1))
+        list()
+        server.refuse = Reply(409, """{"error": "archived", "message": ""}""")
+        assertEquals("archived", output(run(TaskActions.REPORT, """{"task": "t1", "step": "done", "note": "追到桥边"}""")).str("failed"))
+        val at = server.reports.last().str("at")
+        // The leader opened the team again.
+        server.refuse = null
+        server.state["t1"] = task("t1", 2, step = "done", note = "追到桥边")
+        assertEquals("false", output(run(TaskActions.RETRY, """{"task": "t1"}""")).str("queued"))
+        assertEquals("追到桥边" to at, server.reports.last().let { it.str("note") to it.str("at") })
+        assertNull(mine("t1").str("failed"))
+        assertEquals(TaskActions.NOT_FOUND, code(run(TaskActions.RETRY, """{"task": "t1"}""")))
     }
 
     @Test

@@ -105,6 +105,7 @@ fun MapScreen(
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
+    onSameNames: () -> Unit,
     onTable: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -215,9 +216,10 @@ fun MapScreen(
     val edits = MapEdits(
         invoke = graph::invoke,
         history = { graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE) },
-        editorsShown = graph.settings::editorsShown,
+        namesShown = graph.settings::namesShown,
         sharingPosition = graph.settings::sharingPosition,
         data, team, form, scope, snackbar, texts, mapEditTexts(),
+        syncOnSave = graph.settings::syncOnSave,
     )
     // One per layer, kept while the layers stay: the form keys its state on it.
     val formCrs = remember(data.projected) { data.projected.mapValues { (_, srs) -> FormCrs(srs, edits::convert) } }
@@ -287,6 +289,7 @@ fun MapScreen(
         language = { AppLanguage.speaking(context) },
         crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
         onTrackLayer = { saving.layer = it },
+        namePrefix = { if (team.linked) graph.settings.namePrefix else "" },
     )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
@@ -484,8 +487,29 @@ fun MapScreen(
         onMoved = graph::storageMoved,
         onConflicts = onConflicts,
         onTeam = onTeam,
+        sameNames = { n ->
+            data.id?.let { id ->
+                val told = graph.settings.sameNamesTold(id)
+                if (n != told) graph.settings.tellSameNames(id, n)
+                if (n > told) context.resources.getQuantityString(R.plurals.same_names_found, n, n) else null
+            }
+        },
+        onSameNames = onSameNames,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    if (open.names) {
+        NamesDialog(team.namesShown, onDismiss = { open.names = false }) { picked ->
+            open.names = false
+            team.namesShown = picked
+            data.id?.let { graph.settings.showNames(it, picked) }
+            // Only the labels change: not held up by another map action.
+            scope.launch {
+                team.editors = edits.loadNames(data.collections.keys)
+                val n = team.uncollected
+                if (n > 0) snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.names_uncollected, n, n), duration = SnackbarDuration.Long)
+            }
+        }
+    }
     ReviewsOnMap(mapView, reviews, team.linked, team.reviewReminders, data.layers, data.collections, shown.styleLoads, pictures)
     CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
     TasksOnMap(
@@ -568,12 +592,7 @@ fun MapScreen(
             }
             MapTool.CONVERT -> open.converting = true
             MapTool.SYNC -> sync.now()
-            MapTool.EDITORS -> {
-                team.editorsShown = !team.editorsShown
-                data.id?.let { graph.settings.showEditors(it, team.editorsShown) }
-                // Only the labels change: not held up by another map action.
-                scope.launch { team.editors = if (team.editorsShown && team.linked) edits.loadEditors(data.collections.keys) else emptyMap() }
-            }
+            MapTool.EDITORS -> open.names = true
             MapTool.EXPORT -> open.exporting = true
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()

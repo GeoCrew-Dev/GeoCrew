@@ -172,15 +172,26 @@ func (s *suite) messageChecks() []check {
 			}
 			return expect(r, http.StatusBadRequest, "invalid_comment")
 		}},
-		{section: "§10", name: "查看链接：v_ 令牌只能读，越界时长 400 bad_hours", needs: "view", workspace: true, run: func() error {
-			r, err := s.c.do(http.MethodPost, wsPath(s.ws, "/view-links"), s.member, map[string]any{"hours": 0}, nil)
-			if err != nil {
-				return err
+		{section: "§10", name: "查看链接：只有组长能建，最长 24 小时，v_ 令牌只能读", needs: "view", workspace: true, run: func() error {
+			for _, c := range []struct {
+				token  string
+				hours  int
+				status int
+				code   string
+			}{
+				{s.member, 2, http.StatusForbidden, "forbidden"},
+				{s.leader, 0, http.StatusBadRequest, "bad_hours"},
+				{s.leader, 25, http.StatusBadRequest, "bad_hours"},
+			} {
+				r, err := s.c.do(http.MethodPost, wsPath(s.ws, "/view-links"), c.token, map[string]any{"hours": c.hours}, nil)
+				if err != nil {
+					return err
+				}
+				if err := expect(r, c.status, c.code); err != nil {
+					return fmt.Errorf("生成 %d 小时的链接：%w", c.hours, err)
+				}
 			}
-			if err := expect(r, http.StatusBadRequest, "bad_hours"); err != nil {
-				return err
-			}
-			r, err = s.c.do(http.MethodPost, wsPath(s.ws, "/view-links"), s.member, map[string]any{"hours": 2}, nil)
+			r, err := s.c.do(http.MethodPost, wsPath(s.ws, "/view-links"), s.leader, map[string]any{"hours": 2}, nil)
 			if err != nil {
 				return err
 			}
@@ -231,7 +242,7 @@ func (s *suite) messageChecks() []check {
 			if viewToken == "" {
 				return errors.New("前一项没有生成查看链接")
 			}
-			r, err := s.c.do(http.MethodDelete, wsPath(s.ws, "/view-links"), s.member, nil, nil)
+			r, err := s.c.do(http.MethodDelete, wsPath(s.ws, "/view-links"), s.leader, nil, nil)
 			if err != nil {
 				return err
 			}
