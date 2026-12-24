@@ -55,7 +55,7 @@ class ReviewActions(
     val actions: List<Action> = listOf(
         ReviewAction(
             LIST, "Reviews", "Where the open team project's features stand: the layers under review, how many of each are pending, passed and returned, and the features themselves by [state] " +
-                "(returned unless given; at most [limit]), with the reviewer's note, who collected each (mine: the user), and before: what was said before it changed. " +
+                "(returned unless given; at most [limit]), with the reviewer's note, who collected each (mine: the user), and before: what was said before it changed; seq: how far this phone had synced, for review.mark. " +
                 "Asks the server for what changed; without signal, what this phone has, and offline. [cached] does not ask; [again] reads all anew",
             Risk.VIEW, LIST_PARAMS,
         ) { p, c ->
@@ -74,14 +74,14 @@ class ReviewActions(
             ActionResult.Done(listJson(c, p, offline))
         },
         ReviewAction(
-            FEATURE, "A feature's review", "Where feature [fid] of [layer] stands in the reviews, as this phone last read them: under_review, and then as review.list gives it", Risk.VIEW, FEATURE_PARAMS,
+            FEATURE, "A feature's review", "Where feature [fid] of [layer] stands in the reviews, as this phone last read them: under_review, seq, and then as review.list gives it", Risk.VIEW, FEATURE_PARAMS,
         ) { p, c ->
             val layer = c.open.layers.firstOrNull { it.name == p.text("layer") } ?: return@ReviewAction ActionResult.Failed(UNKNOWN_LAYER, "no such layer")
             ActionResult.Done(oneJson(c, layer.name, layer.id, p.getValue("fid").let { (it as JsonPrimitive).longOrNull } ?: -1))
         },
         ReviewAction(
             MARK, "Review features", "Marks [features] (a layer's name and fid each, synced) as [state]: passed, returned with a [note] saying what is missing, or pending to take that back. " +
-                "Needs review and signal. refused: those not marked, each with why (changed: it changed since the last sync, look again; unknown_row; not_reviewed)",
+                "[seen]: the seq that came with what was looked at (else as synced now). Needs review and signal. refused: those not marked, each with why (changed: it changed since, look again; unsent: this phone has a change of it to sync first; unknown_row: deleted; not_reviewed)",
             Risk.SEND, MARK_PARAMS,
         ) { p, c -> mark(c, p) },
         ReviewAction(
@@ -108,18 +108,22 @@ class ReviewActions(
         val rows = LinkedHashMap<String, Pair<String, Long>>()
         val refused = ArrayList<Triple<String, Long, String>>()
         val asked = ArrayList<Pair<String, String>>()
+        val unsent = unsent(c)
         for (f in wanted) {
             val fid = (f["fid"] as? JsonPrimitive)?.longOrNull ?: continue
             val name = f.text("layer").orEmpty()
             val layer = c.open.layers.firstOrNull { it.name == name }
             val row = layer?.let { c.open.rowId(it.id, fid) }
-            if (layer == null || row == null) {
-                refused += Triple(name, fid, UNKNOWN_ROW)
+            if (layer == null || row == null || row in unsent) {
+                // The team has it otherwise than the reviewer sees it here, or not yet.
+                refused += Triple(name, fid, UNSENT)
             } else if (rows.put(row, name to fid) == null) {
                 asked += layer.id to row
             }
         }
-        val base = c.open.data { ds -> rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${ProjectFormat.quote(ProjectFormat.PULLED_KEY)}").firstOrNull()?.get("value")?.toLongOrNull() ?: 0L }
+        val now = pulled(c)
+        // What was looked at, which may be older than what came in since.
+        val base = (p["seen"] as? JsonPrimitive)?.longOrNull?.coerceAtMost(now) ?: now
         if (asked.isNotEmpty()) {
             val marked = c.reviews.mark(c.account.workspace, c.account.token, state, if (state == ReviewState.PENDING) "" else note, base, asked)
             stillHere(c)
@@ -131,6 +135,10 @@ class ReviewActions(
             putJsonArray("refused") { for ((layer, fid, why) in refused) addJsonObject { put("layer", layer); put("fid", fid); put("error", why) } }
         })
     }
+
+    // How far the open project has read the team's changes.
+    private fun pulled(c: Context): Long =
+        c.open.data { ds -> rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${ProjectFormat.quote(ProjectFormat.PULLED_KEY)}").firstOrNull()?.get("value")?.toLongOrNull() ?: 0L }
 
     // Reads what changed since the last time, page by page; with [again] everything, and what is not there any more goes.
     private fun refresh(c: Context, again: Boolean) {
@@ -187,6 +195,7 @@ class ReviewActions(
         val f = if (id in book.layers) placed(c.open, id, layer).firstOrNull { it.fid == fid } else null
         return buildJsonObject {
             put("under_review", id in book.layers)
+            put("seq", pulled(c))
             put("can_review", mayReview(c))
             // One not saved yet has no row, and no state.
             if (f != null) put("feature", featureJson(c, layer, f, book.reviews[f.row], c.account.member, accounts.nicknames(c.project), f.row in unsent(c), named = false))
@@ -202,6 +211,7 @@ class ReviewActions(
         put("can_review", mayReview(c))
         put("can_set", accounts.teamOf(c.project)?.leader == me)
         if (offline) put("offline", true)
+        put("seq", pulled(c))
         val unsent = if (book.layers.isEmpty()) emptySet() else unsent(c)
         val listed = ArrayList<Triple<String, Placed, Review?>>()
         val marks = ArrayList<Triple<String, Placed, Review>>()
@@ -289,6 +299,7 @@ class ReviewActions(
         const val NO_REASON = "no_reason"
         const val UNKNOWN_LAYER = "unknown_layer"
         const val UNKNOWN_ROW = "unknown_row"
+        const val UNSENT = "unsent"
         const val CHANGED = "changed"
         const val OLD_SERVER = "old_server"
 
@@ -303,7 +314,7 @@ class ReviewActions(
         private val FEATURE_PARAMS = obj("\"layer\", \"fid\"", """"layer": {"type": "string"}, "fid": {"type": "integer"}""")
         private val MARK_PARAMS = obj(
             "\"state\", \"features\"",
-            """$STATE, "note": {"type": "string", "maxLength": $MAX_REVIEW_NOTE}, "features": {"type": "array", "minItems": 1, "maxItems": $MAX_REVIEW_ROWS,
+            """$STATE, "note": {"type": "string", "maxLength": $MAX_REVIEW_NOTE}, "seen": {"type": "integer", "minimum": 0}, "features": {"type": "array", "minItems": 1, "maxItems": $MAX_REVIEW_ROWS,
                 "items": {"type": "object", "required": ["layer", "fid"], "properties": {"layer": {"type": "string"}, "fid": {"type": "integer"}}}}""",
         )
         private val LAYER_PARAMS = obj("\"layer\", \"on\"", """"layer": {"type": "string"}, "on": {"type": "boolean"}""")

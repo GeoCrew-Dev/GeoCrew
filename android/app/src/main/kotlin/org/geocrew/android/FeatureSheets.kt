@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -217,68 +218,71 @@ private fun FeatureForms(
                 },
                 fid,
             )
-            FeatureForm(
-                handOut = !team.online,
-                title = title,
-                fields = formFields(collection),
-                properties = properties,
-                coordinates = coordinatesOf(feature),
-                isNew = false,
-                onDismiss = { form.selected = null },
-                onSave = { values, at, files ->
-                    form.selected = null
-                    if (values.isNotEmpty() || at != null || files != null) edits.change(layer, fid, values, at, files)
-                },
-                onDelete = {
-                    form.selected = null
-                    edits.delete(layer, fid)
-                },
-                onMove = {
-                    form.selected = null
-                    form.moving = layer to fid
-                },
-                onShare = if (team.linked) {
-                    {
+            // Another feature is another form: what was typed in the last goes with it.
+            key(layer, fid) {
+                FeatureForm(
+                    handOut = !team.online,
+                    title = title,
+                    fields = formFields(collection),
+                    properties = properties,
+                    coordinates = coordinatesOf(feature),
+                    isNew = false,
+                    onDismiss = { form.selected = null },
+                    onSave = { values, at, files ->
                         form.selected = null
-                        // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
-                        form.sendingToChat = Triple(layer, fid, name ?: layer)
-                    }
-                } else {
-                    null
-                },
-                onTask = if (team.linked && team.mayGiveTasks) {
-                    {
+                        if (values.isNotEmpty() || at != null || files != null) edits.change(layer, fid, values, at, files)
+                    },
+                    onDelete = {
                         form.selected = null
-                        onTask(TaskPlace(feature = layer to fid, name = name ?: title))
-                    }
-                } else {
-                    null
-                },
-                above = if (team.linked) { { ReviewOfFeature(reviews, layer, fid) } } else null,
-                onWay = coordinatesOf(feature)?.let { (longitude, latitude) ->
-                    {
+                        edits.delete(layer, fid)
+                    },
+                    onMove = {
                         form.selected = null
-                        val guide = Guide(project, name ?: title, longitude, latitude)
-                        // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
-                        if (team.online) onGuide(guide) else form.wayTo = guide
-                    }
-                },
-                onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
-                    {
-                        form.selected = null
-                        adds.startDrawing(layer, area)
-                        draw.drawing = Drawing(layer, area, vertices, fid)
-                    }
-                },
-                crs = formCrs[layer],
-                locate = locate,
-                // A line or an area says so when deleted.
-                area = (feature["geometry"] as? JsonObject)?.let { g -> (g["type"] as? JsonPrimitive)?.contentOrNull }
-                    ?.takeUnless { it.endsWith("Point") }?.contains("Polygon"),
-                attachments = form.files,
-                importFile = { importAttachment(context, graph, it) },
-                fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
-            )
+                        form.moving = layer to fid
+                    },
+                    onShare = if (team.linked) {
+                        {
+                            form.selected = null
+                            // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
+                            form.sendingToChat = Triple(layer, fid, name ?: layer)
+                        }
+                    } else {
+                        null
+                    },
+                    onTask = if (team.linked && team.mayGiveTasks) {
+                        {
+                            form.selected = null
+                            onTask(TaskPlace(feature = layer to fid, name = name ?: title))
+                        }
+                    } else {
+                        null
+                    },
+                    above = if (team.linked) { { edited -> ReviewOfFeature(reviews, layer, fid, listOf(properties, feature["geometry"], form.files), edited) } } else null,
+                    onWay = coordinatesOf(feature)?.let { (longitude, latitude) ->
+                        {
+                            form.selected = null
+                            val guide = Guide(project, name ?: title, longitude, latitude)
+                            // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
+                            if (team.online) onGuide(guide) else form.wayTo = guide
+                        }
+                    },
+                    onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
+                        {
+                            form.selected = null
+                            adds.startDrawing(layer, area)
+                            draw.drawing = Drawing(layer, area, vertices, fid)
+                        }
+                    },
+                    crs = formCrs[layer],
+                    locate = locate,
+                    // A line or an area says so when deleted.
+                    area = (feature["geometry"] as? JsonObject)?.let { g -> (g["type"] as? JsonPrimitive)?.contentOrNull }
+                        ?.takeUnless { it.endsWith("Point") }?.contains("Polygon"),
+                    attachments = form.files,
+                    importFile = { importAttachment(context, graph, it) },
+                    fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
+                )
+            }
         }
     }
 }

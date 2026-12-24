@@ -461,10 +461,18 @@ This needs the review permission; the leader always has it.
 2. The top of its form says where it stands. Tap **Pass**, or **Return**, write what is missing and tap **Return** again.
 
 - Tapped the wrong one? **Take back** makes it not reviewed again.
-- If someone changed it while you were looking, you are told so: sync, look at it as it is now, then review it.
+- If someone changed it while you were looking, you are told so, and the form below shows it as it is now: look again and tap **I have looked**, then review it. A reason you had half written is still there.
+- What you changed in the form yourself has to be saved and synced first; otherwise you would pass it as it was.
 - Reviewing needs signal.
 
-To review many at once, the web console on a computer is quicker.
+### Several at once
+
+1. On the **Review** page tap **Review several** and tick them one by one, or tap a layer's name to tick all of its features.
+2. Tap **Pass** at the bottom and confirm; or tap **Return** and write one reason for all of them.
+
+You are then told how many were marked, and how many were not and why. Those stay ticked: open them and look. The × at the top right, or the back button, ends picking.
+
+For going through them one by one beside their photos and the map, the web console on a computer is better.
 
 ### Returned to you
 
@@ -528,7 +536,7 @@ Normally you hear from the team only while GeoCrew is open in front. With this o
 
 1. Open the team page (**Menu** → **Project** → **Team**).
 2. Turn on **Stay connected in the background**.
-3. The phone asks two things; allow both: **notifications** (without them you see nothing; nothing may reach you), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps). A red line under the switch says what is still missing; tap it to change that.
+3. The phone asks two things; allow both: **notifications** (without them you see nothing), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps). A red line under the switch says what is still missing; tap it to change that.
 
 From then on a notification stays in the shade with the project's name and **connected to the team**, or **no connection, trying again** without signal. **Connected, but what was missed is not read yet** means the signal is too weak: only **connected to the team** means you have it all. Pull the shade down to see how it stands.
 

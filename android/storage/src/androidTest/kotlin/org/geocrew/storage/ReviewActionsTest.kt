@@ -175,13 +175,33 @@ class ReviewActionsTest {
         server.refuse[rows.getValue("D3")] = ReviewActions.CHANGED
         val r = output(mark("returned", "D2", "D3", "nosuch", note = "缺产状"))
         assertEquals("1", r.str("marked"))
-        assertEquals(setOf(fids["D3"].toString() to "changed", "999" to "unknown_row"), r.all("refused").map { it.str("fid") to it.str("error") }.toSet())
+        assertEquals(setOf(fids["D3"].toString() to "changed", "999" to "unsent"), r.all("refused").map { it.str("fid") to it.str("error") }.toSet())
         assertTrue(""""base_seq":41""" in server.asked.last().second!!, "as the phone had it: what changed since is refused")
         assertEquals(listOf("D2" to "true"), list("""{"cached": true}""").all("features").map { it.str("name") to it.str("by_me") })
         output(mark("passed", "D2"))
         assertEquals("1", list("""{"cached": true}""").all("layers").single().str("passed"))
         server.offline = true
         assertEquals(ChatActions.OFFLINE, code(mark("passed", "D3")))
+    }
+
+    @Test
+    fun whatIsReviewedIsWhatWasLookedAt() {
+        server.layers = listOf(layer)
+        val seen = output(run(ReviewActions.FEATURE, """{"layer": "野外点", "fid": ${fids["D2"]}}""")).str("seq")
+        assertEquals("41", seen)
+        // A teammate's change came in while the form was open.
+        workspace.current!!.data { it.sql("UPDATE ${ProjectFormat.PROJECT_TABLE} SET value = '45' WHERE key = '${ProjectFormat.PULLED_KEY}'") }
+        fun base() = Regex("\"base_seq\":(\\d+)").find(server.asked.last().second!!)!!.groupValues[1]
+        output(run(ReviewActions.MARK, """{"state": "passed", "seen": $seen, "features": [{"layer": "野外点", "fid": ${fids["D2"]}}]}"""))
+        assertEquals("41", base(), "the server refuses it, not passes what nobody looked at")
+        assertEquals("45", list().str("seq"))
+        output(run(ReviewActions.MARK, """{"state": "passed", "seen": 999, "features": [{"layer": "野外点", "fid": ${fids["D2"]}}]}"""))
+        assertEquals("45", base())
+        // One with a change of the reviewer's own still here: the team has it as it was, and is not asked.
+        val asked = server.asked.size
+        val r = output(mark("passed", "D4"))
+        assertEquals(listOf("0", ReviewActions.UNSENT), listOf(r.str("marked"), r.all("refused").single().str("error")))
+        assertEquals(asked, server.asked.size)
     }
 
     @Test

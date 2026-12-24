@@ -172,8 +172,8 @@ fun FeatureForm(
     onShare: (() -> Unit)? = null,
     // For those who may give tasks: one for it.
     onTask: (() -> Unit)? = null,
-    // What stands above the fields: where a feature under the team's review stands.
-    above: (@Composable () -> Unit)? = null,
+    // What stands above the fields: where a feature under the team's review stands. It is told whether something is changed in the form.
+    above: (@Composable (edited: Boolean) -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -188,7 +188,10 @@ fun FeatureForm(
     val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
     val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
-    val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
+    val texts = remember { mutableStateMapOf<String, String>().apply { putAll(original) } }
+    // A teammate's change that comes in while the form is open shows, but not over what is typed here.
+    val before = remember { arrayOf(original) }
+    remember(original) { texts += afterChange(texts, before[0], original).also { before[0] = original } }
     val start = remember(coordinates) { coordinates?.let { degrees(it.first) to degrees(it.second) } }
     var longitude by remember(coordinates) { mutableStateOf(start?.first.orEmpty()) }
     var latitude by remember(coordinates) { mutableStateOf(start?.second.orEmpty()) }
@@ -311,6 +314,12 @@ fun FeatureForm(
         }
     }
 
+    val edited = !isNew && (
+        fields.any { settable(it.type) && texts[it.name].orEmpty() != original[it.name].orEmpty() } ||
+            attachments != null && files.toList() != attachments ||
+            start != null && if (byXY) startXY?.let { easting != it.first || northing != it.second } == true else longitude != start.first || latitude != start.second
+        )
+
     fun save() {
         val values = fields.filter {
             val text = texts[it.name].orEmpty()
@@ -361,7 +370,7 @@ fun FeatureForm(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    above?.invoke()
+                    above?.invoke(edited)
                     if (start != null) {
                         // The header and "my position" on one line, the button's text ending where the fields end.
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -856,6 +865,10 @@ internal fun valueProblem(field: FormField, text: String): ValueProblem? {
         else -> null
     }
 }
+
+/** The [typed] texts of a form's fields once what is stored went from [was] to [now]: what the user changed stays, the rest is as stored. */
+internal fun afterChange(typed: Map<String, String>, was: Map<String, String>, now: Map<String, String>): Map<String, String> =
+    now.mapValues { (name, stored) -> typed[name]?.takeIf { it != was[name].orEmpty() } ?: stored }
 
 /** A number as people write it: 90, not 90.0. */
 internal fun plainNumber(x: Double): String = BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()

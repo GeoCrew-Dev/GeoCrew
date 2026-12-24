@@ -217,7 +217,28 @@
     <string name="review_return_hint">比如：没量产状、照片糊了</string>
     <string name="review_undo">撤回结论</string>
     <string name="review_unsent">这条要素有改动还没发出。先同步，再审核。</string>
-    <string name="review_fail_changed">它刚刚改过。先同步，看过新的内容再审。</string>
+    <string name="review_form_unsaved">你改了还没保存。先保存、同步，再审核。</string>
+    <string name="review_changed_here">你看的时候它刚刚改过，下面是现在的样子。看一遍再审。</string>
+    <string name="review_looked">看过了</string>
+    <string name="review_fail_gone">已经被删掉，或者你看不到它了</string>
+    <string name="review_several">一次审多条</string>
+    <plurals name="review_picked">
+        <item quantity="other">选了 %1$d 条</item>
+    </plurals>
+    <plurals name="review_pass_several">
+        <item quantity="other">通过这 %1$d 条？</item>
+    </plurals>
+    <string name="review_pass_several_body">没点开看过的也算通过。标错了，在地图上点开那一条，点「撤回结论」。</string>
+    <plurals name="review_passed_several">
+        <item quantity="other">通过了 %1$d 条</item>
+    </plurals>
+    <plurals name="review_returned_several">
+        <item quantity="other">退回了 %1$d 条</item>
+    </plurals>
+    <plurals name="review_not_marked">
+        <item quantity="other">%1$d 条没标上：%2$s</item>
+    </plurals>
+    <string name="review_fail_changed">它刚刚改过，看一遍现在的样子再审</string>
     <string name="review_fail_off">这个图层已经不用审核了</string>
     <string name="review_fail_old_server">服务器的版本太旧，还不能审核。请管服务器的人升级</string>
     <string name="review_fail_forbidden">你没有审核权限</string>

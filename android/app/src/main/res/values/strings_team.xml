@@ -219,7 +219,33 @@
     <string name="review_return_hint">For example: no dip measured, photo out of focus</string>
     <string name="review_undo">Take back</string>
     <string name="review_unsent">This feature has changes not sent yet. Sync first, then review it.</string>
-    <string name="review_fail_changed">It changed meanwhile. Sync, look at it again, then review it.</string>
+    <string name="review_form_unsaved">You changed it and have not saved. Save and sync first, then review it.</string>
+    <string name="review_changed_here">It changed while you were looking; below is how it is now. Look again, then review it.</string>
+    <string name="review_looked">I have looked</string>
+    <string name="review_fail_gone">Deleted, or no longer shown to you</string>
+    <string name="review_several">Review several</string>
+    <plurals name="review_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <plurals name="review_pass_several">
+        <item quantity="one">Pass this %1$d feature?</item>
+        <item quantity="other">Pass these %1$d features?</item>
+    </plurals>
+    <string name="review_pass_several_body">Those you did not open pass too. For one marked by mistake, tap it on the map and choose Take back.</string>
+    <plurals name="review_passed_several">
+        <item quantity="one">%1$d passed</item>
+        <item quantity="other">%1$d passed</item>
+    </plurals>
+    <plurals name="review_returned_several">
+        <item quantity="one">%1$d returned</item>
+        <item quantity="other">%1$d returned</item>
+    </plurals>
+    <plurals name="review_not_marked">
+        <item quantity="one">%1$d not marked: %2$s</item>
+        <item quantity="other">%1$d not marked: %2$s</item>
+    </plurals>
+    <string name="review_fail_changed">It changed meanwhile: look at it as it is now, then review it</string>
     <string name="review_fail_off">This layer is no longer under review</string>
     <string name="review_fail_old_server">The server is too old for reviews. Ask whoever runs it to update it</string>
     <string name="review_fail_forbidden">You may not review</string>
