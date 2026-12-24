@@ -69,7 +69,9 @@ class RulesWalk : Walk() {
         tap(R.string.delete, beside = step)
         shot("delete")
         tap(R.string.delete)
-        gone(step)
+        // The conversation behind still has the words.
+        until("the rule to go") { graph.rules.rules.none { it.text == step } }
+        gone(R.string.rule_delete_title)
         tap(R.string.rule_make)
         shot("a-new-one")
         tap(R.string.cancel)

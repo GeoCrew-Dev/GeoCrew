@@ -3,6 +3,8 @@ package org.geocrew.android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
@@ -63,14 +66,14 @@ fun mapToolState(
 
 /**
  * The map's toolbar: the tools the user put there ([MapTool]) and buttons of
- * their own, translucent, in [columns], the first at the right edge. A tool
- * in use is shown on.
+ * their own, translucent, in [columns], the first at the right edge; one that
+ * is too long is scrolled. A tool in use is shown on.
  */
 @Composable
 fun MapToolbar(columns: List<List<BarItem>>, stateOf: @Composable (MapTool) -> ToolState, onTool: (MapTool) -> Unit, onOwn: (QuickButton) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(TOOL_GAP), verticalAlignment = Alignment.Top) {
         for (column in columns.reversed()) {
-            Column(verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
                 for (item in column) {
                     if (item is BarItem.Own) {
                         OwnButton(item.button) { onOwn(item.button) }

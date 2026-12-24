@@ -90,7 +90,7 @@ class AssistantWalk : Walk() {
         // The conversation goes on where it was; the answer of before is still there.
         scrollTo("${sample.points} · $dip > 60")
         tap(R.string.ai_answer_table)
-        see("D020")
+        scrollTo("D020")
         see(counted(R.plurals.files_picked, 7))
         shot("in-the-table")
     }

@@ -588,8 +588,8 @@ fun MapScreen(
             // title and the bottom buttons (few in landscape), so none is hidden.
             val toolbar = graph.settings.toolbar
             val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
-            // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
-            val toolColumns = toolbar.chunked(perColumn).take(2)
+            // At most two columns, the second scrolled when it holds more than fits: the user's own buttons are in no menu.
+            val toolColumns = listOf(toolbar.take(perColumn), toolbar.drop(perColumn)).filter { it.isNotEmpty() }
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
                 MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { edits.save() })
                 // Clear of the toolbar on the right.

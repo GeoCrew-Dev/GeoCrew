@@ -375,7 +375,7 @@ What the assistant has just done can become a button too: in the assistant, tap 
 
 Under **Edit toolbar**, tap a button of your own to change it; **Take off** deletes it.
 
-When one column isn't enough, a second column goes to its left, two at most. Buttons that don't fit in two columns aren't shown; the editing page still lists them under **On the toolbar** and says nothing about it. Use those tools from the menu, or move the ones you use often up. How many fit in a column depends on the screen's height; fewer fit in landscape. The button of a tool in use (measuring, locked rotation, a track being recorded) lights up. The toolbar is set on the phone and is the same in every project.
+When one column isn't enough, a second column goes to its left, two at most. When two are not enough either, slide the left one up to see the rest of its buttons; move the ones you use often up. How many fit in a column depends on the screen's height; fewer fit in landscape. The button of a tool in use (measuring, locked rotation, a track being recorded) lights up. The toolbar is set on the phone and is the same in every project.
 
 ## Rasters and heights
 
