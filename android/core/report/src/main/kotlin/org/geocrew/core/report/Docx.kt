@@ -2,7 +2,7 @@ package org.geocrew.core.report
 
 import java.io.OutputStream
 import java.io.Writer
-import java.util.zip.Deflater
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.geocrew.core.geology.SvgPaper
@@ -67,15 +67,21 @@ object Docx {
             w.write("""<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${twips(ReportPage.WIDTH)}" w:h="${twips(ReportPage.HEIGHT)}"/>""")
             w.write("""<w:pgMar w:top="$margin" w:right="$margin" w:bottom="$margin" w:left="$margin" w:header="720" w:footer="560" w:gutter="0"/></w:sectPr></w:body></w:document>""")
         }
-        // Photos are packed already: packing them again only takes time.
-        zip.setLevel(Deflater.NO_COMPRESSION)
+        // Photos are packed already: they go in as they are. Not by setLevel, which spoils what follows on some phones (Android 12's zlib).
         pictures.forEachIndexed { i, p ->
             look()
-            zip.putNextEntry(ZipEntry("word/media/image${i + 1}.${if (p.png) "png" else "jpg"}"))
-            zip.write(p.bytes())
+            val bytes = p.bytes()
+            zip.putNextEntry(
+                ZipEntry("word/media/image${i + 1}.${if (p.png) "png" else "jpg"}").apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    compressedSize = size
+                    crc = CRC32().apply { update(bytes) }.value
+                },
+            )
+            zip.write(bytes)
             zip.closeEntry()
         }
-        zip.setLevel(Deflater.DEFAULT_COMPRESSION)
         entry("word/_rels/document.xml.rels") { w ->
             w.write("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$R/styles" Target="styles.xml"/><Relationship Id="rId2" Type="$R/footer" Target="footer1.xml"/>""")
             pictures.forEachIndexed { i, p -> w.write("""<Relationship Id="rIdP${i + 1}" Type="$R/image" Target="media/image${i + 1}.${if (p.png) "png" else "jpg"}"/>""") }
