@@ -55,6 +55,10 @@ class ConditionStateTest {
         assertEquals(true to false, s.asText to s.fixedText)
         assertEquals("\"备注\" LIKE '%50\\%%' ESCAPE '\\'", s.result)
         assertEquals(false, s.listFunctions)
+        // With nothing compared yet, a function begins the text, not behind "field" = ''.
+        assertEquals("", state(first = "岩性").also { it.toFunctions() }.text)
+        val half = state(first = "岩性").also { it.conditions[0] = Filters.Condition("备注", Filters.Op.EMPTY); it.add(); it.toFunctions() }
+        assertEquals("(\"备注\" IS NULL OR trim(\"备注\") = '')", half.text)
         val functions = state().also { it.toFunctions() }
         assertEquals(true to true, functions.asText to functions.listFunctions)
         val blank = state().also { it.toText() }

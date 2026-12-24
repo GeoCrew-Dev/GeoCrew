@@ -81,9 +81,14 @@ class ConditionState(start: String, val fields: List<String>, private val number
     var listFunctions = false
         private set
 
-    /** As [toText], with the functions listed at once: they are for an expression written as text. */
+    /**
+     * As [toText], with the functions listed at once: they are for an
+     * expression written as text. A condition with no value yet is not taken
+     * along: the function would land behind the nothing it compares with.
+     */
     fun toFunctions() {
         listFunctions = true
+        conditions.removeAll { it.op != Filters.Op.EMPTY && it.value.isBlank() }
         toText()
     }
 
