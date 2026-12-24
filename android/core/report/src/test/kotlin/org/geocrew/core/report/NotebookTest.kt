@@ -52,7 +52,7 @@ class NotebookTest {
     @Test
     fun photosSayWhereTheyLookAndMissingOnesAreCounted() {
         val photos = listOf(NotebookPhoto(picture, LocalTime.of(9, 5), 359.7), NotebookPhoto(null, null, 10.0), NotebookPhoto(picture, null, 12.4, magnetic = true), NotebookPhoto(picture, null, null))
-        val r = listOf(NotebookRecord("D1", day, photos = photos, others = 2))
+        val r = listOf(NotebookRecord("D1", day, others = 2, photoCount = 4) { photos })
         assertEquals(listOf("照片 1，朝向 0°，09:05|照片 3，朝向 12°（磁北）|照片 4", "还有 1 张照片不在这台手机上，或者打不开", "另有录音、录像或文件 2 个"), texts(r).takeLast(3))
         // Without photos not a word of them.
         assertEquals("####D1", texts(r, NotebookOptions(across = 0)).dropLast(1).last())

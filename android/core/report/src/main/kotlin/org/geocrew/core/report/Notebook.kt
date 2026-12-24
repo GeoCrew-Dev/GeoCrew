@@ -14,13 +14,16 @@ class NotebookPhoto(val picture: Picture?, val time: LocalTime?, val azimuth: Do
  * One feature as a page of a notebook: what it is called, the [day] and
  * [time] it is of (null when nothing says), its [route], where it is, as a
  * place in degrees ([at]) and in words ([where]), its [lines] for the map,
- * its [values] as they are to be written, by name, and its photos; [others]
- * is how many recordings and other files it has besides.
+ * its [values] as they are to be written, by name, and how many photos it
+ * has ([photoCount]); [others] is how many recordings and other files besides.
  */
 class NotebookRecord(
     val name: String, val day: LocalDate?, val time: LocalTime? = null, val route: String? = null, val at: Xy? = null, val where: String = "",
-    val lines: List<List<Xy>> = emptyList(), val values: List<Pair<String, String>> = emptyList(), val photos: List<NotebookPhoto> = emptyList(), val others: Int = 0,
-)
+    val lines: List<List<Xy>> = emptyList(), val values: List<Pair<String, String>> = emptyList(), val others: Int = 0, val photoCount: Int = 0, private val read: () -> List<NotebookPhoto> = { emptyList() },
+) {
+    /** Its photos, looked at anew each time they are asked for: only when it is written down, so that not all are held at once. */
+    fun photos(): List<NotebookPhoto> = read()
+}
 
 /** How a notebook is made: photos [across] to a row (0 leaves them out), and a small map for each day. */
 class NotebookOptions(val across: Int = 2, val maps: Boolean = true)
@@ -43,7 +46,7 @@ class Notebook(private val records: List<NotebookRecord>, private val options: N
             dated.size == 1 -> "${dated[0]}"
             else -> say("${dated.first()} 到 ${dated.last()}", "${dated.first()} to ${dated.last()}")
         }
-        val photos = records.sumOf { it.photos.size }
+        val photos = if (options.across > 0) records.sumOf { it.photoCount } else 0
         yield(Block.Paragraph(listOfNotNull(project, span, say("${records.size} 条记录", "records: ${records.size}"), say("$photos 张照片", "photos: $photos").takeIf { photos > 0 }).joinToString(" · "), small = true))
         for (day in days) day(day, records.filter { it.day == day })
     }
@@ -66,9 +69,10 @@ class Notebook(private val records: List<NotebookRecord>, private val options: N
         if (where.isNotEmpty()) yield(Block.Paragraph(where.joinToString("  "), small = true))
         for ((name, value) in r.values) if (value.isNotBlank()) yield(Block.Paragraph(value.trim(), name = name + say("：", ":")))
         if (options.across > 0) {
-            val there = r.photos.withIndex().mapNotNull { (i, p) -> p.picture?.let { it to photo(i + 1, p) } }
+            val photos = r.photos()
+            val there = photos.withIndex().mapNotNull { (i, p) -> p.picture?.let { it to photo(i + 1, p) } }
             if (there.isNotEmpty()) yield(Block.Pictures(options.across, there))
-            val missing = r.photos.size - there.size
+            val missing = photos.size - there.size
             if (missing > 0) yield(Block.Paragraph(say("还有 $missing 张照片不在这台手机上，或者打不开", "$missing more photos are not on this phone or cannot be opened"), small = true))
         }
         if (r.others > 0) yield(Block.Paragraph(say("另有录音、录像或文件 ${r.others} 个", "Recordings and other files: ${r.others}"), small = true))
