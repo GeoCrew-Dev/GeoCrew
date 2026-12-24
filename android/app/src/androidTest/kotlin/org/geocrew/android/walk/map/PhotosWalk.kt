@@ -109,7 +109,7 @@ class PhotosWalk : Walk() {
         tap(points)
         shot("picked")
         scrollTo("screenshot.jpg")
-        see(R.string.photos_no_time)
+        scrollTo(R.string.photos_no_time)
         shot("list")
         // The track: the camera's photos are eight hours after it, which the app sees and the user takes.
         scrollTo(R.string.photos_tracks)

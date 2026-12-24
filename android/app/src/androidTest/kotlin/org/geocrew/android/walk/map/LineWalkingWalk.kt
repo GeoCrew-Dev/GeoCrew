@@ -1,5 +1,6 @@
 package org.geocrew.android.walk.map
 
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
@@ -23,7 +24,7 @@ class LineWalkingWalk : Walk() {
     private val told = CopyOnWriteArrayList<Pair<WalkEvent, String>>()
 
     @After
-    fun forget() = onActivity { graph.walker.stop() }
+    fun forget() = InstrumentationRegistry.getInstrumentation().runOnMainSync { graph.walker.stop() }
 
     // Three hundred metres and some, straight north.
     private fun project(name: String) {
@@ -45,7 +46,7 @@ class LineWalkingWalk : Walk() {
     @Test
     fun aLineIsFollowed() {
         project("ROUTE")
-        onActivity {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
             graph.walker.teller = object : LineWalker.Teller {
                 override fun tell(event: WalkEvent, words: String, aloud: Boolean) {
                     told += event to words
@@ -56,7 +57,7 @@ class LineWalkingWalk : Walk() {
         }
         Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE)
         open("WALK")
-        tap(R.string.my_position)
+        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE}, "zoom": 16}""")
         until("the map to be where the phone is") { onMap { _, map -> map.cameraPosition.zoom >= 15.9 } }
         tapMap(Sample.LONGITUDE, Sample.LATITUDE + 5e-4)
         tap(R.string.walk_button)

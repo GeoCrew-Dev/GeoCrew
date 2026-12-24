@@ -60,7 +60,7 @@ class TracksWalk : Walk() {
         until("the track to be in the project") { graph.tracks.track.value == null }
         // What the track comes to, from its line's form, and again on the map.
         // Close enough for the line of a hundred metres to be on the map at all.
-        tap(R.string.my_position)
+        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE}, "zoom": 16}""")
         onMapNear()
         tapMap(Sample.LONGITUDE, Sample.LATITUDE + 3 * 1.8e-4)
         tap(R.string.track_details)
