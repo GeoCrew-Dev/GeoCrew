@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { projection } from '../src/crs.js'
 import { backOf, changesOf, may, same, textOf, valueOf } from '../src/edit.js'
-import { blank, complete, crosses, geometryOf, inserted, middles, moved, shapeOf, without } from '../src/shape.js'
+import { blank, complete, crosses, geometryOf, handlesOf, inserted, middles, moved, shapeOf, without } from '../src/shape.js'
 
 const f = (id, type) => ({ id, type })
 
@@ -73,6 +73,15 @@ test('a corner moved, put in and taken out; the others are left alone', () => {
   assert.deepEqual(geometryOf(moved(ring, 0, 0, [1, 1]), plain).coordinates[0], [[1, 1], [4, 0], [4, 4], [1, 1]])
   assert.deepEqual(middles(ring).map((m) => [m.before, m.at]), [[1, [2, 0]], [2, [4, 2]], [3, [2, 2]]])
   assert.equal(without(ring, 0, 1), null)
+})
+
+test('the handles come in the order of the path: a corner, the place between, the next corner', () => {
+  const degrees = projection('EPSG:4490')
+  const names = (geometry) => handlesOf(shapeOf(geometry, degrees)).map((h) => `${h.kind[0]}${h.path}.${h.k}`).join(' ')
+  assert.equal(names({ type: 'LineString', coordinates: [[0, 0], [1, 0], [1, 1]] }), 'c0.0 m0.1 c0.1 m0.2 c0.2')
+  // The last side of a ring goes back to its first corner; a hole is a path of its own.
+  assert.equal(names({ type: 'Polygon', coordinates: [[[0, 0], [9, 0], [9, 9], [0, 0]], [[1, 1], [2, 1], [2, 2], [1, 1]]] }), 'c0.0 m0.1 c0.1 m0.2 c0.2 m0.3 c1.0 m1.1 c1.1 m1.2 c1.2 m1.3')
+  assert.equal(names({ type: 'MultiPoint', coordinates: [[0, 0], [1, 1]] }), 'c0.0 c1.0')
 })
 
 test('a new shape is whole once it has corners enough, and an area does not cross itself', () => {

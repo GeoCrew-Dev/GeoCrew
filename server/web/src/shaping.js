@@ -2,14 +2,15 @@
 // put one in, and the shape itself under them.
 import * as maplibregl from 'maplibre-gl'
 import { t } from './i18n.js'
-import { geometryOf, inserted, middles, moved } from './shape.js'
+import { geometryOf, handlesOf, inserted, moved, without } from './shape.js'
 
 // Handles are elements of the page: with more of them than this in sight, the map is to be zoomed in first.
 export const MOST_HANDLES = 200
 const none = { type: 'FeatureCollection', features: [] }
 
 export class Shaping {
-  // [colour] is that of what is being drawn. [heard]() gives what is listened to now: { onShape(shape), onCorner(corner), onMany(bool) }.
+  // [colour] is that of what is being drawn. [heard]() gives what is listened to now: { onShape(shape, step), onCorner(corner, few),
+  // onMany(bool) }. Changes with the same [step] are one to take back; [few]: the corner stays, as there would be too few.
   constructor(map, colour, heard) {
     this.map = map
     this.heard = heard
@@ -22,10 +23,14 @@ export class Shaping {
 
   // Shows [shape] with [corner], { path, k }, the chosen one; null takes it off the map.
   show(shape, corner) {
+    const begun = shape && !this.shape
+    if (!shape) this.next = null
     this.shape = shape
     this.corner = corner
     this.draw(shape)
     this.place()
+    // Begun with the keyboard, the button that did it is gone: on with the first corner, or on the map to draw one.
+    if (begun && document.activeElement === document.body) (this.handles[0]?.getElement() ?? this.map.getCanvas()).focus({ preventScroll: true })
   }
 
   draw(shape) {
@@ -34,66 +39,94 @@ export class Shaping {
   }
 
   place() {
+    // The one in hand is made anew with the others, and stays in hand.
+    const held = this.next ?? this.handles.find((h) => h.getElement() === document.activeElement)?.name
     for (const h of this.handles) h.remove()
     this.handles = []
     if (!this.shape) return
     const seen = this.map.getBounds()
     const inSight = (at) => seen.contains(at) || seen.contains([at[0] + 360, at[1]]) || seen.contains([at[0] - 360, at[1]])
-    const corners = this.shape.paths.flatMap((p, path) => p.corners.map((c, k) => ({ path, k, at: c.at }))).filter((c) => inSight(c.at))
-    const many = corners.length > MOST_HANDLES
+    const all = handlesOf(this.shape).filter((h) => inSight(h.at))
+    const many = all.filter((h) => h.kind === 'corner').length > MOST_HANDLES
     this.heard().onMany(many)
     if (many) return
-    for (const c of corners) this.handle('corner', c.at, t('corner', { n: c.k + 1 }), (at) => moved(this.shape, c.path, c.k, at), c)
     // Only where there is room for one between its corners.
-    const apart = (m) => {
-      const own = this.shape.paths[m.path].corners
-      const [a, b] = [own[m.before - 1], own[m.before % own.length]].map((x) => this.map.project(x.at))
+    const apart = (h) => {
+      const own = this.shape.paths[h.path].corners
+      const [a, b] = [own[h.k - 1], own[h.k % own.length]].map((x) => this.map.project(x.at))
       return Math.hypot(a.x - b.x, a.y - b.y) > 36
     }
-    for (const m of middles(this.shape)) if (inSight(m.at) && apart(m)) this.handle('middle', m.at, t('newCorner'), (at) => inserted(this.shape, m.path, m.before, at), { path: m.path, k: m.before })
+    for (const h of all) if (h.kind === 'corner' || apart(h)) this.handle(h)
+    const again = this.handles.find((h) => h.name === held)
+    if (again) this.next = null
+    again?.getElement().focus({ preventScroll: true })
   }
 
-  // A handle at [at]: dragged, the shape is what [change] makes of the place it is let go at.
-  handle(kind, at, name, change, corner) {
+  // A handle on corner [k] of a path, or halfway to it from the one before, where a new one goes in: dragged, the shape
+  // changes with the place it is let go at.
+  handle({ kind, path, k, at }) {
+    const corner = { path, k }
+    const change = (to) => (kind === 'corner' ? moved(this.shape, path, k, to) : inserted(this.shape, path, k, to))
     const el = document.createElement('button')
-    const chosen = kind === 'corner' && this.corner?.path === corner.path && this.corner.k === corner.k
+    const chosen = kind === 'corner' && this.corner?.path === path && this.corner.k === k
+    const says = kind === 'corner' ? t('corner', { n: k + 1 }) : t('newCorner')
     el.className = `handle ${kind}${chosen ? ' on' : ''}`
-    el.title = name
-    el.setAttribute('aria-label', name)
+    el.title = says
+    el.setAttribute('aria-label', says)
     const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(at).addTo(this.map)
+    marker.name = nameOf(kind, path, k)
     const here = () => {
       const p = marker.getLngLat()
       return [p.lng, p.lat]
     }
     let dragged = false
-    const done = () => {
-      this.heard().onShape(change(here()))
+    const done = (step) => {
+      this.next = nameOf('corner', path, k)
+      this.heard().onShape(change(here()), step)
       this.heard().onCorner(corner)
     }
     marker.on('drag', () => {
       dragged = true
       this.draw(change(here()))
     })
-    marker.on('dragend', done)
+    marker.on('dragend', () => done())
     el.addEventListener('click', (e) => {
       e.stopPropagation()
       if (dragged) return
       if (kind === 'middle') done()
       else this.heard().onCorner(chosen ? null : corner)
     })
-    // With the keyboard: the arrows move it by a little, with Shift by more.
+    // With the keyboard: the arrows move it by a little, with Shift by more; Delete takes a corner out.
     el.addEventListener('keydown', (e) => {
+      if (kind === 'corner' && (e.key === 'Delete' || e.key === 'Backspace') && this.shape.paths[path].kind !== 'point') {
+        e.preventDefault()
+        e.stopPropagation()
+        const left = without(this.shape, path, k)
+        if (!left) return this.heard().onCorner(corner, true)
+        const next = Math.max(0, k - 1)
+        this.next = nameOf('corner', path, next)
+        this.heard().onShape(left)
+        return this.heard().onCorner({ path, k: next })
+      }
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
       if (!way) return
       e.preventDefault()
       e.stopPropagation()
       const step = e.shiftKey ? 10 : 1
       const p = this.map.project(marker.getLngLat())
-      marker.setLngLat(this.map.unproject([p.x + way[0] * step, p.y + way[1] * step]))
-      done()
+      const to = { x: p.x + way[0] * step, y: p.y + way[1] * step }
+      marker.setLngLat(this.map.unproject([to.x, to.y]))
+      done(`keys ${path} ${k}`)
+      // At the edge the map comes along: a corner out of sight could not be moved back.
+      const box = this.map.getCanvas()
+      const out = (v, size) => (v < EDGE ? v - EDGE : v > size - EDGE ? v - size + EDGE : 0)
+      const by = [out(to.x, box.clientWidth), out(to.y, box.clientHeight)]
+      if (by[0] || by[1]) this.map.panBy(by, { duration: 0 })
     })
     this.handles.push(marker)
-    // The one being moved with the keyboard is made anew each time, and is still the one in hand.
-    if (chosen && document.activeElement === document.body) el.focus({ preventScroll: true })
   }
 }
+
+// How near the edge of the map a corner moved with the keyboard may come.
+const EDGE = 40
+const nameOf = (kind, path, k) => `${kind} ${path} ${k}`

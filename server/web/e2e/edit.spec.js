@@ -132,6 +132,63 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   expect(now.at(-1)).toEqual(was.at(-1))
 })
 
+test('a line changed by keyboard alone: corners moved, put in and taken out, saved', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '只用键盘' })
+  const { leader, li } = team.people
+  const layer = Object.values(team.layers).find((l) => l.geometry_type === 'LineString' && l.crs !== 'EPSG:4490')
+  const line = (await leader.call('GET', '/changes?since=0&limit=1000')).rows.find((r) => r.layer === layer.id)
+  const was = line.fields.geom.value.coordinates
+  await signIn(page, leader)
+  await page.locator('.layers > li', { hasText: layer.name }).getByRole('button', { name: words('table') }).press('Enter')
+  await page.locator('.table tbody tr:not(.gap)').first().dblclick()
+  await page.locator('.table').getByRole('button', { name: words('close') }).press('Enter')
+  const card = page.locator('.card')
+  await card.getByRole('button', { name: words('changeShape'), exact: true }).press('Enter')
+  await settle(page)
+  // On the first corner at once, though the button that was pressed is gone.
+  const held = () => page.evaluate(() => document.activeElement.getAttribute('aria-label'))
+  const corners = page.locator('.handle.corner')
+  await expect(corners).toHaveCount(was.length)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowUp')
+  await expect(page.locator('.corner-at')).toContainText(/1.*\d+\.\d{6}/)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  // Three presses, one thing to take back.
+  await card.getByRole('button', { name: words('undoStep') }).press('Enter')
+  await expect(card.getByRole('button', { name: words('undoStep') })).toHaveCount(0)
+  await corners.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+ArrowRight')
+  // The next stop is halfway to the second corner: Enter makes one there, which is in hand at once.
+  await page.keyboard.press('Tab')
+  expect(await held()).toBe(words('newCorner'))
+  await page.keyboard.press('Enter')
+  await expect(corners).toHaveCount(was.length + 1)
+  expect(await held()).toBe(words('corner', { n: 2 }))
+  await page.keyboard.press('Shift+ArrowDown')
+  await shot('83b-by-keys')
+  await page.keyboard.press('Delete')
+  await expect(corners).toHaveCount(was.length)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  // Down to two, and no further.
+  for (let n = was.length; n > 2; n--) {
+    await corners.last().focus()
+    await page.keyboard.press('Delete')
+    await expect(corners).toHaveCount(n - 1)
+  }
+  await page.keyboard.press('Delete')
+  await expect(card.getByRole('alert')).toHaveText(words('cornersOfLine'))
+  await expect(corners).toHaveCount(2)
+  await shot('83c-two-left')
+  await card.getByRole('button', { name: words('save'), exact: true }).press('Enter')
+  await expect(page.locator('.last')).toContainText(words('rowSaved'))
+  const now = (await rowOf(li, line.id)).fields.geom.value.coordinates
+  expect(now).toHaveLength(2)
+  expect(now[0]).not.toEqual(was[0])
+  // The keyboard goes on at the row's card.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.card'))).toBe(true)
+})
+
 test('an area drawn anew, one that crosses itself refused, and one row of a table', async ({ page, baseURL, words, shot }) => {
   const team = await makeSample(baseURL, { name: '新加' })
   const { leader, li } = team.people

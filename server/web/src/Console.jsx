@@ -315,7 +315,8 @@ export function Console({ session, onSignedOut }) {
     if (layer.geometry === 'None') startFields(layer, null)
     else startShape(layer, null)
   }
-  const reshape = (shape) => setEditing((e) => e && { ...e, shape, past: [...e.past, e.shape] })
+  // Changes of the same [step], one press of an arrow after another, are taken back together.
+  const reshape = (shape, step = null) => setEditing((e) => e && { ...e, shape, step, few: false, past: step && step === e.step ? e.past : [...e.past, e.shape] })
   const saved = async (id, text, undo) => {
     await refresh.current()
     setLast({ text, undo })
@@ -408,6 +409,13 @@ export function Console({ session, onSignedOut }) {
     return () => document.removeEventListener('keydown', press)
   }, [])
 
+  // What was being changed is done with, and the button pressed gone with it: the keyboard goes on at the row's card, or the map.
+  const wasEditing = useRef(false)
+  useEffect(() => {
+    if (wasEditing.current && !editing && document.activeElement === document.body) (document.querySelector('.card .actions button') ?? document.querySelector('.map canvas'))?.focus({ preventScroll: true })
+    wasEditing.current = !!editing
+  }, [editing])
+
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
     uncover()
@@ -447,28 +455,30 @@ export function Console({ session, onSignedOut }) {
         {[...help, ...late].map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{callName(m)}</button>)}
         {conflicts.length > 0 && <button class="due" aria-expanded={side === 'conflicts'} onClick={() => setSide(side === 'conflicts' ? null : 'conflicts')}>{t('conflictsOpen', { n: conflicts.length })}</button>}
         {due.map(({ m, what }) => <button key={m.id} class="due" onClick={() => { setCalling(null); setSide('calls') }}>{t({ here: 'dueHere', missing: 'dueMissing', back: 'dueBack' }[what], { name: names[m.author] ?? t('leftTeam'), n: m.call.waiting?.length })}</button>)}
-        {review.on && (review.reviews.layers.length > 0 || edits.access?.leader) && (
-          <button class="open-review" aria-expanded={side === 'review'} onClick={() => setSide(side === 'review' ? null : 'review')}>
-            {t('review')}
-            {waiting > 0 && <span class="badge" aria-label={t(mayReview ? 'leftToReview' : 'returnedToMe', { n: waiting })}>{badge(waiting)}</span>}
-          </button>
-        )}
-        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => { uncover(); setCounting(!counting) }}>{t('stats')}</button>}
-        <button class="open-photos" aria-expanded={walling} onClick={() => { uncover(); setWalling(!walling) }}>{t('photos')}</button>
-        {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
-        {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
-            {t('tasks')}
-            {unseen > 0 && <span class="badge" aria-label={t('newTasks', { n: unseen })}>{badge(unseen)}</span>}
-          </button>}
-        {chat.on && (
-          <button class="open-chat" aria-expanded={side === 'chat'} onClick={() => setSide(side === 'chat' ? null : 'chat')}>
-            {t('chat')}
-            {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
-          </button>
-        )}
-        <button class="open-tools" aria-expanded={side === 'tools'} onClick={() => setSide(side === 'tools' ? null : 'tools')}>{t('tools')}</button>
-        <button class="open-admin" aria-expanded={managing} onClick={() => { uncover(); setManaging(!managing) }}>{t('manage')}</button>
-        <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
+        <Doors>
+          {chat.on && (
+            <button class="open-chat" aria-expanded={side === 'chat'} onClick={() => setSide(side === 'chat' ? null : 'chat')}>
+              {t('chat')}
+              {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
+            </button>
+          )}
+          {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
+              {t('tasks')}
+              {unseen > 0 && <span class="badge" aria-label={t('newTasks', { n: unseen })}>{badge(unseen)}</span>}
+            </button>}
+          {review.on && (review.reviews.layers.length > 0 || edits.access?.leader) && (
+            <button class="open-review" aria-expanded={side === 'review'} onClick={() => setSide(side === 'review' ? null : 'review')}>
+              {t('review')}
+              {waiting > 0 && <span class="badge" aria-label={t(mayReview ? 'leftToReview' : 'returnedToMe', { n: waiting })}>{badge(waiting)}</span>}
+            </button>
+          )}
+          {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
+          <button class="open-photos" aria-expanded={walling} onClick={() => { uncover(); setWalling(!walling) }}>{t('photos')}</button>
+          {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => { uncover(); setCounting(!counting) }}>{t('stats')}</button>}
+          <button class="open-tools" aria-expanded={side === 'tools'} onClick={() => setSide(side === 'tools' ? null : 'tools')}>{t('tools')}</button>
+          <button class="open-admin" aria-expanded={managing} onClick={() => { uncover(); setManaging(!managing) }}>{t('manage')}</button>
+          <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
+        </Doors>
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
       <aside aria-label={t('layersAndMembers')}>
@@ -566,7 +576,7 @@ export function Console({ session, onSignedOut }) {
         heated={tool?.kind === 'heat' ? tool.shown : null}
         shaping={editing?.mode === 'shape' ? editing : null}
         onShape={editing?.mode === 'shape' ? reshape : null}
-        onCorner={(corner) => setEditing((e) => e && { ...e, corner })}
+        onCorner={(corner, few = false) => setEditing((e) => e && { ...e, corner, few })}
         onMany={(many) => setEditing((e) => (e && !!e.many !== many ? { ...e, many } : e))}
         tasks={flags}
         sketch={sketch}
@@ -806,3 +816,20 @@ function Lost({ since }) {
 
 // A place clicked on the map, to about ten centimetres.
 const rounded = (at) => [Number(at.lng.toFixed(6)), Number(at.lat.toFixed(6))]
+
+// The buttons that open the panels: on a narrow page one row to push along, the rest shown to be there by its edge fading.
+function Doors({ children }) {
+  const row = useRef(null)
+  const look = () => {
+    const el = row.current
+    el.classList.toggle('more', el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+    el.classList.toggle('before', el.scrollLeft > 4)
+  }
+  useEffect(look)
+  useEffect(() => {
+    const seen = new ResizeObserver(look)
+    seen.observe(row.current)
+    return () => seen.disconnect()
+  }, [])
+  return <nav class="doors" ref={row} onScroll={look} aria-label={t('panels')}>{children}</nav>
+}

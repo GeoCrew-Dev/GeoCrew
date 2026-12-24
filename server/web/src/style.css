@@ -112,6 +112,10 @@ button {
   margin-left: auto;
   color: var(--muted);
 }
+.doors {
+  display: flex;
+  gap: 16px;
+}
 .warn {
   color: var(--warn);
 }
@@ -1099,6 +1103,19 @@ button.danger {
 .handle.on {
   background: #7b1fa2;
 }
+.handle:focus-visible {
+  outline: 3px solid #ffb300;
+  outline-offset: 2px;
+}
+.corner-at:empty {
+  margin: 0;
+}
+/* Where there is no keyboard to speak of. */
+@media (hover: none) and (pointer: coarse) {
+  .by-keys {
+    display: none;
+  }
+}
 /* Under the finger more than is seen. */
 .handle::after {
   content: '';
@@ -1545,6 +1562,30 @@ button.danger {
   }
   .console header button {
     flex: none;
+  }
+  /* One row to push along: in rows of their own the buttons would take a quarter of the page. */
+  .doors {
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for the ring round the button the keyboard is on. */
+    padding: 3px;
+    margin: -3px;
+  }
+  .doors button {
+    padding: 8px 14px;
+    scroll-margin: 0 40px;
+  }
+  .doors.more {
+    mask-image: linear-gradient(to left, transparent, #000 44px);
+  }
+  .doors.before {
+    mask-image: linear-gradient(to right, transparent, #000 44px);
+  }
+  .doors.more.before {
+    mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
   }
   .print-ask {
     max-height: 45vh;

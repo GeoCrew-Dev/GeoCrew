@@ -93,6 +93,16 @@ export function middles(shape) {
   })
 }
 
+// What there is to take hold of, in the order one comes to it along each path: its corners, and halfway to each from the one
+// before it the place where a new one would be the [k]th: { kind: 'corner' | 'middle', path, k, at }.
+export function handlesOf(shape) {
+  const between = middles(shape)
+  return shape.paths.flatMap((p, path) => {
+    const own = between.filter((m) => m.path === path)
+    return p.corners.flatMap((c, k) => [{ kind: 'corner', path, k, at: c.at }, ...own.filter((m) => m.before === k + 1).map((m) => ({ kind: 'middle', path, k: m.before, at: m.at }))])
+  })
+}
+
 // Whether a ring crosses itself: such an area has no inside to speak of, and tools go wrong on it.
 export function crosses(shape) {
   return shape.paths.some(({ kind, corners }) => {
