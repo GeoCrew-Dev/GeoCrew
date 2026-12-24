@@ -27,6 +27,8 @@ tags:
   - name: mcp
   - name: v1
     description: Protocol v1, being implemented (M3)
+  - name: ogc
+    description: OGC API - Features for desktop GIS (v1 17)
 
 paths:
   /healthz:
@@ -748,8 +750,11 @@ paths:
     post:
       tags: [view]
       operationId: createViewLink
-      summary: Make a read-only, expiring view link (capability "view")
+      summary: Make a read-only, expiring view link (leader only, capability "view")
       description: |
+        Leaders only, for at most 24 hours: whoever holds the link needs no
+        login. A member gets `403 forbidden`.
+
         The token (prefix `v_`) reads as the calling member with the
         readonly role, and cannot write anything, post comments (urgent
         ones included), register push or send positions. Its realtime
@@ -763,7 +768,7 @@ paths:
             schema:
               type: object
               properties:
-                hours: { type: integer, minimum: 1, maximum: 168, default: 24 }
+                hours: { type: integer, minimum: 1, maximum: 24, default: 24 }
       responses:
         "201":
           description: New link
@@ -2057,6 +2062,738 @@ paths:
         "429": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/calls:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListCalls
+      summary: "Calls for help, roll calls and outings not over, or over within the last 24 hours, newest first (v1 11.6)"
+      responses:
+        "200":
+          description: Messages of the lobby, each with its call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [calls]
+                properties:
+                  calls: { type: array, items: { $ref: "#/components/schemas/V1Message" } }
+    post:
+      tags: [v1]
+      operationId: v1StartCall
+      summary: "Call for help, call the roll (start_rollcall) or report going out; the same id again gives the message made before (v1 11.6)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, kind]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                kind: { type: string, enum: [help, rollcall, outing] }
+                text: { type: string, maxLength: 2000 }
+                due: { type: string, format: date-time, description: "Answer by, or back by; required for a roll call and an outing, not for help" }
+                place: { $ref: "#/components/schemas/V1CallPlace" }
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "201":
+          description: The message in the lobby
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "200":
+          description: The message made before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1GetCall
+      summary: One call (v1 11.6)
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/place:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1MoveCall
+      summary: Where the caller for help is now (v1 11.6)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lon, lat]
+              properties:
+                lon: { type: number, minimum: -180, maximum: 180 }
+                lat: { type: number, minimum: -90, maximum: 90 }
+                accuracy: { type: number, minimum: 0 }
+                at: { type: string, format: date-time, description: When the phone was there }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/answer:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1AnswerCall
+      summary: Answer a call for help or a roll call; every member may (v1 11.6)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [seen, coming, cannot, here], description: "seen, coming and cannot for help, here for a roll call" }
+                text: { type: string, maxLength: 2000 }
+                place: { $ref: "#/components/schemas/V1CallPlace" }
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/end:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [v1]
+      operationId: v1EndCall
+      summary: "End a call: whoever made it, or the leader (v1 11.6)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/reviews:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListReviews
+      summary: The layers under review, and the reviews that changed after a seq, of the rows the caller sees (v1 15.4)
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: The seq the last page gave; none for the start }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 } }
+      responses:
+        "200":
+          description: Reviews, oldest change first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers, reviews, seq, more]
+                properties:
+                  layers: { type: array, items: { type: string }, description: All layers under review the caller sees }
+                  reviews: { type: array, items: { $ref: "#/components/schemas/V1Review" } }
+                  seq: { type: integer, format: int64, description: The next after }
+                  more: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1Review
+      summary: Pass or return rows, or take that back (review; v1 15.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state, base_seq, rows]
+              properties:
+                state: { type: string, enum: [passed, returned, pending] }
+                note: { type: string, maxLength: 2000, description: "Required to return a row; not with pending" }
+                base_seq: { type: integer, format: int64, description: "How far the caller has pulled (v1 8.2)" }
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { $ref: "#/components/schemas/V1ReviewRow" }
+      responses:
+        "200":
+          description: What was marked, and what was not
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reviews, refused, seq]
+                properties:
+                  reviews: { type: array, items: { $ref: "#/components/schemas/V1Review" } }
+                  refused:
+                    type: array
+                    items:
+                      type: object
+                      required: [layer, row, error]
+                      properties:
+                        layer: { type: string }
+                        row: { type: string }
+                        error: { type: string, enum: [unknown_row, not_reviewed, changed] }
+                  seq: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/reviews/layers/{layer}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: layer, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1SetReviewLayer
+      summary: Put a layer under review, or no longer (the leader; v1 15.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: The layers under review now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layers]
+                properties:
+                  layers: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/stats:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1Stats
+      summary: Rows and metres of line by day, member and layer, of what the caller sees (v1 16)
+      parameters:
+        - { name: tz, in: query, required: false, schema: { type: string, default: "+00:00" }, description: "The time zone days are in: an IANA name or an offset such as +08:00" }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: The first day }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: The last day }
+        - { name: layer, in: query, required: false, schema: { type: string }, description: Only this layer }
+        - { name: field, in: query, required: false, schema: { type: string }, description: "With layer: divided by the values of this field too" }
+      responses:
+        "200":
+          description: "One cell per day, member and layer (and value) with any rows, in that order"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tz, cells, unmeasured]
+                properties:
+                  tz: { type: string }
+                  cells:
+                    type: array
+                    items:
+                      type: object
+                      required: [day, member, layer, rows]
+                      properties:
+                        day: { type: string, format: date }
+                        member: { type: string }
+                        layer: { type: string }
+                        value: { type: [string, number, boolean, "null"], description: "With field: the value, null for none" }
+                        other: { type: boolean, description: "With field: all values past the 50 most frequent" }
+                        rows: { type: integer }
+                        metres: { type: number, description: "Layers of lines only: their length together" }
+                  unmeasured: { type: integer, description: Lines whose length is left out because the server does not know their coordinate system }
+                  values: { type: integer, description: "With field: how many different values there are" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ogc-tokens:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListOgcTokens
+      summary: The caller's working tokens for desktop GIS, the leader's list is everyone's (v1 17.1)
+      responses:
+        "200":
+          description: The tokens, oldest first, without the tokens themselves
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens, unread]
+                properties:
+                  tokens: { type: array, items: { $ref: "#/components/schemas/V1OgcToken" } }
+                  unread: { type: array, items: { type: string }, description: "Ids of layers the caller may take away that no token reads, as the server cannot convert their coordinate systems" }
+    post:
+      tags: [v1]
+      operationId: v1CreateOgcToken
+      summary: A read-only token for a desktop GIS (export_data); too_many past 20 (v1 17.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: For people to tell it by }
+      responses:
+        "201":
+          description: The token, given only this once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/V1OgcToken"
+                  - type: object
+                    required: [token]
+                    properties:
+                      token: { type: string, example: K7QX2-MPAB3-WD9FH-T4RNC }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ogc-tokens/{token}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: token, in: path, required: true, schema: { type: string }, description: The token's id }
+    delete:
+      tags: [v1]
+      operationId: v1RevokeOgcToken
+      summary: End a token at once; its member and the leader may (v1 17.1)
+      responses:
+        "204": { description: It no longer works }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc:
+    get:
+      tags: [ogc]
+      operationId: ogcLanding
+      summary: "Landing page of OGC API - Features: links to everything else (v1 17.4)"
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: "Title, description and links", content: { application/json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /ogc/api:
+    get:
+      tags: [ogc]
+      operationId: ogcApi
+      summary: OpenAPI 3.0 document of the collections this token reads
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The document, content: { "application/vnd.oai.openapi+json;version=3.0": { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /ogc/conformance:
+    get:
+      tags: [ogc]
+      operationId: ogcConformance
+      summary: The conformance classes of OGC API - Features parts 1 and 2 this server meets
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The classes, content: { application/json: { schema: { type: object, required: [conformsTo], properties: { conformsTo: { type: array, items: { type: string } } } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+  /ogc/collections:
+    get:
+      tags: [ogc]
+      operationId: ogcCollections
+      summary: The layers the token's member may take away, a collection each (v1 17.3)
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The collections, content: { application/json: { schema: { type: object, required: [links, collections], properties: { links: { type: array, items: { type: object } }, collections: { type: array, items: { $ref: "#/components/schemas/OgcCollection" } } } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcCollection
+      summary: One layer
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The collection, content: { application/json: { schema: { $ref: "#/components/schemas/OgcCollection" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/schema:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcSchema
+      summary: The fields of a layer and their types, as JSON Schema
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      responses:
+        "200": { description: The schema, content: { application/schema+json: { schema: { type: object } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/items:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+    get:
+      tags: [ogc]
+      operationId: ogcItems
+      summary: Features, a page at a time; besides these parameters any field by its name (v1 17.4)
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 10000, default: 1000 } }
+        - { name: bbox, in: query, required: false, explode: false, schema: { type: array, minItems: 4, maxItems: 6, items: { type: number } }, description: Only features that touch this box }
+        - { name: bbox-crs, in: query, required: false, schema: { type: string, format: uri } }
+        - { name: datetime, in: query, required: false, schema: { type: string }, description: "Collected at this time, or between two (start/end, .. for no end)" }
+        - { name: crs, in: query, required: false, schema: { type: string, format: uri }, description: "The coordinate system to answer in, one the collection lists" }
+        - { name: cursor, in: query, required: false, schema: { type: string }, description: Only as a next link has it }
+        - { name: f, in: query, required: false, schema: { type: string, enum: [json] } }
+      responses:
+        "200":
+          description: The features
+          headers:
+            Content-Crs: { schema: { type: string }, description: "The coordinate system, in angle brackets" }
+          content: { application/geo+json: { schema: { $ref: "#/components/schemas/OgcFeatures" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /ogc/collections/{collection}/items/{feature}:
+    parameters:
+      - $ref: "#/components/parameters/ogcCollection"
+      - { name: feature, in: path, required: true, schema: { type: string }, description: The row's id }
+    get:
+      tags: [ogc]
+      operationId: ogcItem
+      summary: One feature
+      security: [{ ogcBasic: [] }, { bearer: [] }]
+      parameters:
+        - { name: crs, in: query, required: false, schema: { type: string, format: uri } }
+        - { name: f, in: query, required: false, schema: { type: string, enum: [json] } }
+      responses:
+        "200":
+          description: The feature
+          headers:
+            Content-Crs: { schema: { type: string } }
+          content: { application/geo+json: { schema: { type: object } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListAILinks
+      summary: The working AI links, the caller's own or, for the leader, all; and whether AI tools may write (v1 18.1)
+      responses:
+        "200":
+          description: Links, the newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AILinks" }
+    post:
+      tags: [v1]
+      operationId: v1CreateAILink
+      summary: Make a link an AI tool signs in to the MCP endpoint with (create_ai_links, v1 18.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                days: { type: integer, minimum: 1, maximum: 30, default: 7 }
+                write: { type: boolean, default: false, description: Whether it may use the tools that change something }
+      responses:
+        "201":
+          description: "The link; its token is shown this once"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link, token, path]
+                properties:
+                  link: { $ref: "#/components/schemas/V1AILink" }
+                  token: { type: string }
+                  path: { type: string, description: The MCP endpoint on this server }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links/write:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    put:
+      tags: [v1]
+      operationId: v1SetAIWrite
+      summary: Let AI tools change something, or no longer; the leader only (v1 18.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: As v1ListAILinks gives them
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AILinks" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links/{link}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: link, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [v1]
+      operationId: v1DeleteAILink
+      summary: End an AI link, one's own or, for the leader, anyone's (v1 18.1)
+      responses:
+        "204": { description: Ended }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/mcp:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    post:
+      tags: [v1]
+      operationId: v1MCP
+      summary: Model Context Protocol tools for AI clients (capability "mcp", v1 18.3)
+      description: |
+        One JSON-RPC 2.0 message per POST (MCP streamable HTTP, stateless,
+        answered as application/json). Methods: initialize, ping, tools/list,
+        tools/call. Tools: list_layers, find_features, get_feature,
+        statistics, list_tasks, and give_task when the link may write.
+        Takes the token of an AI link and no other; sees what the maker of
+        the link may take out of the team. Notifications get 202, batches 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, enum: ["2.0"] }
+                id: { oneOf: [{ type: string }, { type: integer }] }
+                method: { type: string }
+                params: { type: object }
+      responses:
+        "200":
+          description: JSON-RPC response (result or error)
+          content:
+            application/json:
+              schema: { type: object }
+        "202": { description: "Notification accepted, no body" }
+        "400": { description: "Not JSON-RPC, or a batch" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListTasks
+      summary: The tasks that changed after a seq, as the caller sees them (v1 14.4)
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: The seq the last page gave; none for the start }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        "200":
+          description: Tasks, oldest change first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, gone, seq, more]
+                properties:
+                  tasks: { type: array, items: { $ref: "#/components/schemas/V1Task" } }
+                  gone: { type: array, items: { type: string }, description: "Ids of tasks once given to the caller, who no longer sees them" }
+                  seq: { type: integer, format: int64, description: The next after }
+                  more: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1CreateTask
+      summary: Give members a task (assign_tasks); the same id again gives the task made before (v1 14.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, text, geometry, assignees]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                due: { type: [string, "null"], format: date-time }
+                geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+                ref: { $ref: "#/components/schemas/V1MessageRef" }
+                assignees: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+      responses:
+        "201":
+          description: The task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "200":
+          description: The task made before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "unknown_row, cannot_see (members says who) or archived"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, message]
+                properties:
+                  error: { type: string }
+                  message: { type: string }
+                  members: { type: array, items: { type: string } }
+
+  /api/v1/workspaces/{ws}/tasks/{task}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: task, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1GetTask
+      summary: One task (v1 14.4)
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [v1]
+      operationId: v1UpdateTask
+      summary: Change, cancel or bring back a task (v1 14.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base_version]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                due: { type: [string, "null"], format: date-time }
+                geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+                ref: { $ref: "#/components/schemas/V1MessageRef" }
+                assignees: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                cancelled: { type: boolean }
+                base_version: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The task as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "stale (task is the task as it is now), unknown_row, cannot_see (members says who) or archived"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, message]
+                properties:
+                  error: { type: string }
+                  message: { type: string }
+                  members: { type: array, items: { type: string } }
+                  task: { $ref: "#/components/schemas/V1Task" }
+
+  /api/v1/workspaces/{ws}/tasks/{task}/report:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: task, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1ReportTask
+      summary: How far the caller is with a task given to them (v1 14.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [seen, doing, done] }
+                note: { type: string, maxLength: 2000 }
+                files: { type: array, maxItems: 9, items: { $ref: "#/components/schemas/V1MessageFile" } }
+                at: { type: string, format: date-time, description: "When it was reported on the phone, by its own clock" }
+                client_now: { type: string, format: date-time, description: The phone's clock when it sent this }
+      responses:
+        "200":
+          description: The task as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/audit:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2083,7 +2820,7 @@ paths:
                     by: { type: string }
                     action: { type: string, examples: [remove_member, leave, transfer_leader, revoke_device, transfer_code, transfer_code_used, create_role, update_role, delete_role, set_roles, set_override] }
                     target: { type: string }
-                    detail: {}
+                    detail: { description: "By action; remove_member and leave have the nickname, delete_role the name of what is gone" }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
@@ -2197,6 +2934,10 @@ components:
     bearer:
       type: http
       scheme: bearer
+    ogcBasic:
+      type: http
+      scheme: basic
+      description: "Under /ogc: any user name, and a token of v1 17.1 as the password"
 
   parameters:
     ws:
@@ -2204,6 +2945,12 @@ components:
       in: path
       required: true
       description: Workspace id
+      schema: { type: string }
+    ogcCollection:
+      name: collection
+      in: path
+      required: true
+      description: The layer's id
       schema: { type: string }
 
   responses:
@@ -2226,6 +2973,36 @@ components:
               layer: { $ref: "#/components/schemas/V1Layer" }
 
   schemas:
+    V1OgcToken:
+      type: object
+      required: [id, name, member, created_at, last_used_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        member: { type: string, description: Whose it is and as whom it reads }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    OgcCollection:
+      type: object
+      required: [id, title, links]
+      properties:
+        id: { type: string, description: The layer's id }
+        title: { type: string }
+        links: { type: array, items: { type: object } }
+        extent: { type: object, description: "Of the rows the token's member may take away: spatial.bbox in CRS84, temporal.interval" }
+        itemType: { type: string, const: feature }
+        crs: { type: array, items: { type: string } }
+        storageCrs: { type: string }
+    OgcFeatures:
+      type: object
+      required: [type, features, links, timeStamp, numberReturned]
+      properties:
+        type: { type: string, const: FeatureCollection }
+        features: { type: array, items: { type: object } }
+        links: { type: array, items: { type: object } }
+        timeStamp: { type: string, format: date-time }
+        numberMatched: { type: integer, description: On the first page when nothing is filtered }
+        numberReturned: { type: integer }
     Error:
       type: object
       required: [error, message]
@@ -2713,6 +3490,7 @@ components:
         layer: { type: string }
         id: { type: string }
         owner: { type: string, description: The member who created the row (v1 4.4) }
+        made_at: { type: string, format: date-time, description: "When the row was collected: the earliest edit time of the change that created it, on the server's clock (v1 8.2). Only from servers with the capability stats" }
         conflicted: { type: boolean }
         fields:
           type: object
@@ -2833,6 +3611,129 @@ components:
         reactions:
           type: object
           additionalProperties: { type: array, items: { type: string } }
+        call: { $ref: "#/components/schemas/V1Call" }
+
+    V1CallPlace:
+      type: object
+      description: WGS84 longitude and latitude, and how sure of them
+      required: [lon, lat]
+      properties:
+        lon: { type: number, minimum: -180, maximum: 180 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        accuracy: { type: number, minimum: 0, description: Metres }
+        at: { type: string, format: date-time }
+
+    V1Call:
+      type: object
+      description: "What makes a message of the lobby a call for help, a roll call or an outing (v1 11.6)"
+      required: [kind, at, due, late_at, ended_at, ended_by, place, answers]
+      properties:
+        kind: { type: string, enum: [help, rollcall, outing] }
+        at: { type: string, format: date-time, description: When it was made on the phone }
+        due: { type: [string, "null"], format: date-time }
+        late_at: { type: [string, "null"], format: date-time, description: When the server told the team that due had passed }
+        ended_at: { type: [string, "null"], format: date-time }
+        ended_by: { type: [string, "null"] }
+        place:
+          oneOf:
+            - { $ref: "#/components/schemas/V1CallPlace" }
+            - { type: "null" }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [member, state, at]
+            properties:
+              member: { type: string }
+              state: { type: string, enum: [seen, coming, cannot, here] }
+              at: { type: string, format: date-time }
+              text: { type: string }
+              place: { $ref: "#/components/schemas/V1CallPlace" }
+        waiting: { type: array, items: { type: string }, description: Roll calls only. The members who have not answered }
+
+    V1TaskGeometry:
+      type: [object, "null"]
+      description: A GeoJSON geometry in WGS84 longitude and latitude; null only with a ref to a feature without one
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [Point, LineString, Polygon, MultiPoint, MultiLineString, MultiPolygon] }
+        coordinates: { type: array, items: {} }
+
+    V1AILink:
+      type: object
+      required: [id, member, name, write, created_at, expires_at, last_used_at]
+      properties:
+        id: { type: string }
+        member: { type: string, description: Who made it; it may do what they may }
+        name: { type: string }
+        write: { type: boolean, description: Whether it was made to use the tools that change something }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    V1AILinks:
+      type: object
+      required: [write, links]
+      properties:
+        write: { type: boolean, description: Whether the leader lets AI tools change something }
+        links: { type: array, items: { $ref: "#/components/schemas/V1AILink" } }
+    V1Task:
+      type: object
+      required: [id, seq, version, by, at, edited_at, text, due, geometry, ref, cancelled_at, can_edit, assignees]
+      properties:
+        id: { type: string }
+        seq: { type: integer, format: int64, description: "Changes with every change of the task, reports too" }
+        version: { type: integer, format: int64, description: Goes up when the task itself changes }
+        by: { type: string, description: The member who gave it }
+        at: { type: string, format: date-time }
+        edited_at: { type: [string, "null"], format: date-time }
+        text: { type: string }
+        due: { type: [string, "null"], format: date-time }
+        geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+        ref:
+          oneOf:
+            - { $ref: "#/components/schemas/V1MessageRef" }
+            - { type: "null" }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        can_edit: { type: boolean, description: Whether the caller may change or cancel it }
+        assignees:
+          type: array
+          items:
+            type: object
+            required: [member, state, at]
+            properties:
+              member: { type: string }
+              state: { type: string, enum: [sent, seen, doing, done] }
+              at: { type: [string, "null"], format: date-time, description: When they last reported }
+              note: { type: string }
+              files: { type: array, items: { $ref: "#/components/schemas/V1MessageFile" } }
+
+    V1ReviewRow:
+      type: object
+      required: [layer, row]
+      properties:
+        layer: { type: string }
+        row: { type: string }
+
+    V1Review:
+      type: object
+      required: [layer, row, owner, seq, state, verdict]
+      properties:
+        layer: { type: string }
+        row: { type: string }
+        owner: { type: string, description: "The member who collected the row" }
+        seq: { type: integer, format: int64 }
+        state: { type: string, enum: [pending, passed, returned], description: "As it is now; a row without a review is pending" }
+        verdict:
+          description: "What the last reviewer said; kept when the row has changed since"
+          oneOf:
+            - type: object
+              required: [state, note, by, at]
+              properties:
+                state: { type: string, enum: [passed, returned] }
+                note: { type: string }
+                by: { type: string }
+                at: { type: string, format: date-time }
+            - { type: "null" }
 
     V1AI:
       type: object

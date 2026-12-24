@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.ToggleOn
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -115,6 +116,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
@@ -354,6 +356,7 @@ fun LayersScreen(
         linked = status?.get("linked") == JsonPrimitive(true)
         leads = status?.get("linked") == JsonPrimitive(true) && status["leader"] == JsonPrimitive(true) && status["archived"] != JsonPrimitive(true)
     }
+    var reviewingOf by remember { mutableStateOf<LayerInfo?>(null) }
     var lockingOf by remember { mutableStateOf<LayerInfo?>(null) }
     // Shared layers the team deleted, hidden here (protocol v1 5.6): id and name, to bring back; the list when it is open.
     var deleted by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -572,6 +575,8 @@ fun LayersScreen(
                             ) + listOfNotNull(
                                 // A shared layer the leader may make read-only for the team (ADR 0009).
                                 MoreItem(R.string.layer_read_only, Icons.Rounded.Lock) { lockingOf = layer }.takeIf { leads && !layer.unsent },
+                                // Or put under review (protocol v1 15).
+                                MoreItem(R.string.review_layer, Icons.Rounded.Verified) { reviewingOf = layer }.takeIf { leads && !layer.unsent },
                             ) + listOf(
                                 null,
                                 MoreItem(R.string.delete, Icons.Rounded.DeleteOutline, danger = true) { deleting = layer },
@@ -693,6 +698,7 @@ fun LayersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.LAYERS) },
             )
         },
     ) { padding ->
@@ -1102,6 +1108,7 @@ fun LayersScreen(
         }
         LayerPropertiesDialog(layer.name, layer.geometry, ofAll(layer.filtered, layer.count.toString()), layer.fields.size, layer.srs, extent, source, onDismiss = { describing = null })
     }
+    reviewingOf?.let { layer -> ReviewLayerDialog(graph, layer.name, onDismiss = { reviewingOf = null }, onFailed = { failure = it }) }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     if (showDeleted) {
         DeletedLayersDialog(deleted, onDismiss = { showDeleted = false }, onRestore = { id ->

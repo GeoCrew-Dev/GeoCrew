@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/perm"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/realtime"
+	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
 // Protocol v1 realtime channel (section 10): the WebSocket, and what the
@@ -24,6 +26,11 @@ func (s *Server) v1Realtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seq, err := s.V1.Seq(r.Context(), ws)
+	if err != nil {
+		s.v1Fail(w, r, err)
+		return
+	}
+	last, err := s.v1LastDevice(r.Context(), ws, who)
 	if err != nil {
 		s.v1Fail(w, r, err)
 		return
@@ -52,7 +59,7 @@ func (s *Server) v1Realtime(w http.ResponseWriter, r *http.Request) {
 	s.Live.Join(ws, c, func(online []string, positions []json.RawMessage) []byte {
 		b, _ := json.Marshal(map[string]any{
 			"type": realtime.V1Hello, "member": me, "seq": seq, "access_version": who.Member.AccessVersion,
-			"online": online, "positions": positions,
+			"online": online, "positions": positions, "last_device": last,
 		})
 		return b
 	})
@@ -88,6 +95,34 @@ func (s *Server) v1Realtime(w http.ResponseWriter, r *http.Request) {
 			// Unknown types are ignored (3.1).
 		}
 	}
+}
+
+type v1NewDeviceJSON struct {
+	ID        string    `json:"id"`
+	Device    string    `json:"device"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// v1LastDevice is the device the caller's member added last besides the one
+// calling, nil for none: how a phone that was not connected learns of it.
+func (s *Server) v1LastDevice(ctx context.Context, ws string, who v1Caller) (*v1NewDeviceJSON, error) {
+	devices, err := s.V1.Devices(ctx, ws, who.Member.ID, who.Member.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := len(devices) - 1; i >= 0; i-- {
+		if d := devices[i]; d.ID != who.Device.ID {
+			return &v1NewDeviceJSON{d.ID, d.Name, d.CreatedAt.UTC()}, nil
+		}
+	}
+	return nil, nil
+}
+
+// v1DeviceAdded tells member's other devices of a new one (10.2): [via] is
+// "transfer_code" or "web_login", [by] the device that let it in here and now.
+func (s *Server) v1DeviceAdded(ws, member string, d v1.Device, via, by string) {
+	b, _ := json.Marshal(map[string]any{"type": "device_added", "device": v1NewDeviceJSON{d.ID, d.Name, d.CreatedAt.UTC()}, "via": via})
+	s.Live.OwnDevices(ws, member, b, d.ID, by)
 }
 
 func v1LiveError(code string) []byte {
@@ -138,6 +173,7 @@ func (s *Server) v1Notify(kind liveKind, next http.HandlerFunc) http.HandlerFunc
 		case liveChanges:
 			if seq, err := s.V1.Seq(ctx, ws); err == nil {
 				s.Live.Changes(ws, seq)
+				s.v1ReviewsChanged(ctx, ws)
 			} else {
 				s.logger().Warn("realtime: seq", "err", err)
 			}

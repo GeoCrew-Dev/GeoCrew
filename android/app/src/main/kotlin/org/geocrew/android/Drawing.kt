@@ -193,24 +193,28 @@ fun DrawPanel(
         modifier = Modifier.widthIn(max = 560.dp),
     ) {
         Column {
-            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (drawing.area) Icons.Rounded.Pentagon else Icons.Rounded.Timeline, null)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(drawing.layer, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val count = pluralStringResource(R.plurals.vertices_count, drawing.vertices.size, drawing.vertices.size)
-                    val size = when {
-                        drawing.area && drawing.vertices.size >= 3 -> stringResource(R.string.measure_area_value, areaText(areaOf(drawing.vertices)))
-                        !drawing.area && drawing.vertices.size >= 2 -> stringResource(R.string.measure_distance_value, distanceText(lengthOf(drawing.vertices)))
-                        else -> null
+            PanelRow(
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                icon = { Icon(if (drawing.area) Icons.Rounded.Pentagon else Icons.Rounded.Timeline, null, modifier = Modifier.padding(end = 12.dp)) },
+                words = {
+                    Column {
+                        Text(drawing.layer, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val count = pluralStringResource(R.plurals.vertices_count, drawing.vertices.size, drawing.vertices.size)
+                        val size = when {
+                            drawing.area && drawing.vertices.size >= 3 -> stringResource(R.string.measure_area_value, areaText(areaOf(drawing.vertices)))
+                            !drawing.area && drawing.vertices.size >= 2 -> stringResource(R.string.measure_distance_value, distanceText(lengthOf(drawing.vertices)))
+                            else -> null
+                        }
+                        Text(listOfNotNull(count, size).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(listOfNotNull(count, size).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                }
-                IconButton(onClick = onUndo, enabled = canUndo && !drawing.moving) {
-                    Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))
-                }
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-            }
+                },
+                buttons = {
+                    IconButton(onClick = onUndo, enabled = canUndo && !drawing.moving) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))
+                    }
+                },
+                close = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) } },
+            )
             // The picked vertex: what it is and what can be done with it.
             val picked = drawing.picked
             if (picked != null) {

@@ -35,6 +35,7 @@ internal class MapAdding(
     private val language: () -> String,
     private val crosshair: suspend () -> LatLng?,
     private val onTrackLayer: (String) -> Unit,
+    private val namePrefix: () -> String = { "" },
 ) {
     /** A line, or an [area], drawn into [layer]; one tool at a time. */
     fun startDrawing(layer: String, area: Boolean) {
@@ -165,7 +166,7 @@ internal class MapAdding(
 
     /**
      * The new point's form comes first: its save adds the point, its cancel leaves
-     * none, the QGIS way. The point is named after the last in its layer, D001 and on.
+     * none, the QGIS way. The point is named after the last in its layer, D001 and on, with the user's own prefix if any.
      */
     fun place() = scope.launch {
         val layer = adding.target ?: return@launch
@@ -175,7 +176,7 @@ internal class MapAdding(
         val field = nameField(collection)
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
+        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names, prefix = namePrefix() + "D")))
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 }

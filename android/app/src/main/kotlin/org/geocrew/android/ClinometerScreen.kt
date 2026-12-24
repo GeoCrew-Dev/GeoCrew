@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.files.manual.Help
 
 /**
  * The compass-clinometer (charter: field tools): with the phone's back on a
@@ -134,6 +135,7 @@ fun ClinometerScreen(
                 TopAppBar(
                     title = { Text(stringResource(if (line) R.string.clino_line_title else R.string.clino_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(if (line) Help.LINEATION else Help.ATTITUDE) },
                 )
             },
             floatingActionButton = {

@@ -70,4 +70,4 @@ private fun Location.toFix() = Fix(longitude, latitude, if (hasAccuracy()) accur
 
 // How long ago the phone took this position, by the clock that counts since it started: the wall clock may be wrong
 // in the field (no network to set it), and a position from an hour ago must not pass for one just taken.
-private fun Location.ageMs(): Long = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000
+internal fun Location.ageMs(): Long = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000

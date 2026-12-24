@@ -59,6 +59,21 @@ func Run(t *testing.T, open Opener) {
 		{"BackfillAfterAccess", backfillAfterAccess},
 		{"BadChanges", badChanges},
 		{"LayerDefaultsBumpAccess", layerDefaultsBumpAccess},
+		{"Tasks", tasks},
+		{"Reviews", reviews},
+		{"TaskReports", taskReports},
+		{"TaskFeature", taskFeature},
+		{"TaskPages", taskPages},
+		{"CallsForHelp", callsForHelp},
+		{"RollCalls", rollCalls},
+		{"Outings", outings},
+		{"Stats", stats},
+		{"StatsManyValues", statsManyValues},
+		{"OGCTokens", ogcTokens},
+		{"OGCRows", ogcRows},
+		{"AILinks", aiLinks},
+		{"AIRows", aiRows},
+		{"SkipAhead", skipAhead},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
@@ -643,6 +658,20 @@ func auditLog(t *testing.T, open Opener) {
 		if e.Action != w.action || e.By != w.by || e.Target != w.target || e.At.IsZero() || len(e.Detail) == 0 {
 			t.Fatalf("entry %d: %+v, want %+v", i, e, w)
 		}
+	}
+	// Someone who is gone is in no list any more: the log says who it was.
+	if !strings.Contains(string(log[1].Detail), `"nickname":"`+tm.b.Member.Nickname+`"`) || !strings.Contains(string(log[0].Detail), `"nickname":"`+tm.a.Member.Nickname+`"`) {
+		t.Fatalf("who left: %s, %s", log[0].Detail, log[1].Detail)
+	}
+	role, err := s.CreateRole(ctx, tm.ws, l, "Sampler", 5, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteRole(ctx, tm.ws, l, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := s.Audit(ctx, tm.ws, l, 0, 1); err != nil || !strings.Contains(string(gone[0].Detail), `"name":"Sampler"`) {
+		t.Fatalf("a deleted role's name: %v %+v", err, gone)
 	}
 	if !log[0].At.After(log[1].At) || log[0].ID <= log[1].ID {
 		t.Fatalf("newest first: %+v", log)
@@ -1551,12 +1580,25 @@ func resolve(t *testing.T, open Opener) {
 	if k4.Kind != merge.KindDeleteRejected {
 		t.Fatalf("expected a rejected delete, got %+v", k4)
 	}
+	if k4.Kept == nil || k4.Kept.By != b || string(k4.Kept.Value) != "false" || k4.Lost.By != a {
+		t.Fatalf("a rejected delete names both sides: %+v", k4)
+	}
 	if _, res, err := s.ResolveConflict(ctx, tm.ws, a, k4.ID, v1.ChooseLost); err != nil || res.Status != v1.Applied {
 		t.Fatalf("delete again: %v %+v", err, res)
 	}
 	if got, _, _ := s.Row(ctx, tm.ws, row); got.Deleted == nil || string(got.Deleted.Value) != "true" {
 		t.Fatalf("not deleted: %+v", got)
 	}
+
+	// Whoever's edit stopped the delete is a side too, and may keep the row.
+	back := change(l, 0, nil, "false")
+	change(b, back.Seq, map[string]merge.Edit{"f1": edit(`"b3 again"`, t0.Add(5*time.Hour))}, "")
+	stopped := change(a, back.Seq, nil, "true").Conflicts[0]
+	if done, _, err := s.ResolveConflict(ctx, tm.ws, b, stopped.ID, v1.ChooseKept); err != nil || !done.Resolved {
+		t.Fatalf("the one who edited keeps the row: %v %+v", err, done)
+	}
+	got, _, _ = s.Row(ctx, tm.ws, row)
+	change(l, got.Seq, nil, "true")
 
 	// When the change is refused, the conflict stays open and says why.
 	restored := change(l, 0, nil, "false")
@@ -1712,9 +1754,6 @@ func uploads(t *testing.T, open Opener) {
 		if _, _, err := s.StartUpload(ctx, tm.ws, a, bad.sha, bad.size, bad.typ); !errors.Is(err, store.ErrInvalid) {
 			t.Fatalf("upload %+v: %v", bad, err)
 		}
-	}
-	if _, _, err := s.StartUpload(ctx, tm.ws, a, photoSHA, v1.MaxFileSize+1, "video/mp4"); !errors.Is(err, v1.ErrTooLarge) {
-		t.Fatalf("too large: %v", err)
 	}
 	u, exists, err := s.StartUpload(ctx, tm.ws, a, photoSHA, size, "image/jpeg")
 	if err != nil || exists || u.ID == "" || u.Offset != 0 || u.Size != size {

@@ -4,10 +4,7 @@ import android.hardware.GeomagneticField
 import android.location.Location
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -26,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
@@ -52,16 +48,19 @@ import org.maplibre.android.geometry.LatLng
  * coordinates; or it draws a ring round features to pick them.
  */
 enum class MeasureMode {
-    DISTANCE, AREA, AZIMUTH, PICK, CIRCLE;
+    DISTANCE, AREA, AZIMUTH, PICK, CIRCLE,
+
+    /** The place of a task to give (TaskSheets.kt): a point, a line or an area. */
+    TASK_POINT, TASK_LINE, TASK_AREA;
 
     /** Whether its points go round an area. */
-    val round: Boolean get() = this == AREA || this == CIRCLE
+    val round: Boolean get() = this == AREA || this == CIRCLE || this == TASK_AREA
 }
 
 /** The points after a tap at [point]: an azimuth takes two, then starts again; a picked point replaces the last. */
 fun withPoint(mode: MeasureMode, points: List<LatLng>, point: LatLng): List<LatLng> = when (mode) {
     MeasureMode.AZIMUTH -> if (points.size >= 2) listOf(point) else points + point
-    MeasureMode.PICK -> listOf(point)
+    MeasureMode.PICK, MeasureMode.TASK_POINT -> listOf(point)
     else -> points + point
 }
 
@@ -173,62 +172,69 @@ fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, on
         shadowElevation = 3.dp,
         modifier = Modifier.widthIn(max = 560.dp),
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val icon = when (mode) {
-                MeasureMode.DISTANCE -> Icons.Rounded.Straighten
-                MeasureMode.AREA -> Icons.Rounded.SquareFoot
-                MeasureMode.AZIMUTH -> Icons.Rounded.Explore
-                MeasureMode.PICK -> Icons.Rounded.PinDrop
-                MeasureMode.CIRCLE -> Icons.Rounded.HighlightAlt
-            }
-            Icon(icon, null)
-            Spacer(Modifier.width(12.dp))
-            val picked = points.lastOrNull()?.takeIf { mode == MeasureMode.PICK }
-            val pickedText = picked?.let { stringResource(R.string.pick_value, degreesText(it.longitude), degreesText(it.latitude)) }
-            // Copied as plain "latitude, longitude", which map apps and spreadsheets take.
-            val copied = picked?.let { String.format(Locale.ROOT, "%.7f, %.7f", it.latitude, it.longitude) }
-            Column(Modifier.weight(1f)) {
-                when (mode) {
-                    MeasureMode.DISTANCE -> Text(stringResource(R.string.measure_distance_value, distanceText(lengthOf(points))), style = MaterialTheme.typography.titleMedium)
-                    MeasureMode.AREA -> Text(stringResource(R.string.measure_area_value, areaText(areaOf(points))), style = MaterialTheme.typography.titleMedium)
-                    MeasureMode.AZIMUTH -> if (points.size == 2) {
-                        val azimuth = azimuthOf(points[0], points[1])
-                        Text(stringResource(R.string.measure_azimuth_value, azimuthText(azimuth)), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            stringResource(R.string.measure_magnetic_value, azimuthText(magneticAzimuth(azimuth, points[0]))) + " · " +
-                                stringResource(R.string.measure_distance_value, distanceText(lengthOf(points))),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    } else {
-                        Text(stringResource(R.string.tool_azimuth), style = MaterialTheme.typography.titleMedium)
-                    }
-                    MeasureMode.PICK -> if (picked != null) {
-                        Text(pickedText.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.pick_value, Degrees.dms(picked.longitude), Degrees.dms(picked.latitude)), style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(stringResource(R.string.tool_pick), style = MaterialTheme.typography.titleMedium)
-                    }
-                    MeasureMode.CIRCLE -> {
-                        Text(stringResource(R.string.tool_circle), style = MaterialTheme.typography.titleMedium)
-                        // With a ring there it can be used; before that, how to draw one.
-                        if (points.size >= 3) {
-                            TextButton(onClick = onCircled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.circle_done)) }
+        val icon = when (mode) {
+            MeasureMode.DISTANCE -> Icons.Rounded.Straighten
+            MeasureMode.AREA -> Icons.Rounded.SquareFoot
+            MeasureMode.AZIMUTH -> Icons.Rounded.Explore
+            MeasureMode.PICK -> Icons.Rounded.PinDrop
+            MeasureMode.CIRCLE -> Icons.Rounded.HighlightAlt
+            // Their own panel (TaskPlacePanel).
+            MeasureMode.TASK_POINT, MeasureMode.TASK_LINE, MeasureMode.TASK_AREA -> Icons.Rounded.PinDrop
+        }
+        val picked = points.lastOrNull()?.takeIf { mode == MeasureMode.PICK }
+        val pickedText = picked?.let { stringResource(R.string.pick_value, degreesText(it.longitude), degreesText(it.latitude)) }
+        // Copied as plain "latitude, longitude", which map apps and spreadsheets take.
+        val copied = picked?.let { String.format(Locale.ROOT, "%.7f, %.7f", it.latitude, it.longitude) }
+        PanelRow(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            icon = { Icon(icon, null, modifier = Modifier.padding(end = 12.dp)) },
+            words = {
+                Column {
+                    when (mode) {
+                        MeasureMode.DISTANCE -> Text(stringResource(R.string.measure_distance_value, distanceText(lengthOf(points))), style = MaterialTheme.typography.titleMedium)
+                        MeasureMode.AREA -> Text(stringResource(R.string.measure_area_value, areaText(areaOf(points))), style = MaterialTheme.typography.titleMedium)
+                        MeasureMode.AZIMUTH -> if (points.size == 2) {
+                            val azimuth = azimuthOf(points[0], points[1])
+                            Text(stringResource(R.string.measure_azimuth_value, azimuthText(azimuth)), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(R.string.measure_magnetic_value, azimuthText(magneticAzimuth(azimuth, points[0]))) + " · " +
+                                    stringResource(R.string.measure_distance_value, distanceText(lengthOf(points))),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         } else {
-                            Text(stringResource(R.string.circle_hint), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.tool_azimuth), style = MaterialTheme.typography.titleMedium)
+                        }
+                        MeasureMode.PICK -> if (picked != null) {
+                            Text(pickedText.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.pick_value, Degrees.dms(picked.longitude), Degrees.dms(picked.latitude)), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text(stringResource(R.string.tool_pick), style = MaterialTheme.typography.titleMedium)
+                        }
+                        MeasureMode.TASK_POINT, MeasureMode.TASK_LINE, MeasureMode.TASK_AREA -> {}
+                        MeasureMode.CIRCLE -> {
+                            Text(stringResource(R.string.tool_circle), style = MaterialTheme.typography.titleMedium)
+                            // With a ring there it can be used; before that, how to draw one.
+                            if (points.size >= 3) {
+                                TextButton(onClick = onCircled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.circle_done)) }
+                            } else {
+                                Text(stringResource(R.string.circle_hint), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
+                    if (points.isEmpty() && mode != MeasureMode.CIRCLE) Text(stringResource(R.string.measure_hint), style = MaterialTheme.typography.bodySmall)
                 }
-                if (points.isEmpty() && mode != MeasureMode.CIRCLE) Text(stringResource(R.string.measure_hint), style = MaterialTheme.typography.bodySmall)
-            }
-            if (mode == MeasureMode.PICK) {
-                IconButton(onClick = { copied?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = picked != null) {
-                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy))
+            },
+            buttons = {
+                if (mode == MeasureMode.PICK) {
+                    IconButton(onClick = { copied?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = picked != null) {
+                        Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy))
+                    }
+                } else {
+                    IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.measure_undo)) }
+                    IconButton(onClick = onClear, enabled = points.isNotEmpty()) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.measure_clear)) }
                 }
-            } else {
-                IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.measure_undo)) }
-                IconButton(onClick = onClear, enabled = points.isNotEmpty()) { Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.measure_clear)) }
-            }
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
-        }
+            },
+            close = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+        )
     }
 }

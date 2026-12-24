@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
 @Composable
@@ -42,8 +43,10 @@ fun mapToolState(
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
         MapTool.LOCK_ROTATION -> if (settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
-        MapTool.EDITORS -> plain.copy(on = team.editorsShown, enabled = team.linked)
+        MapTool.EDITORS -> plain.copy(on = team.namesShown != NamesShown.NONE, enabled = team.linked)
         MapTool.CHAT -> plain.copy(enabled = team.linked)
+        MapTool.TASKS, MapTool.REVIEWS, MapTool.CALLS -> plain.copy(enabled = team.linked)
+        MapTool.GIVE_TASK -> plain.copy(on = measuring.mode?.picksTask == true, enabled = team.linked)
         MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
         MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
         // An online project's data does not leave the app (ADR 0018).
@@ -112,6 +115,8 @@ fun MapMenu(
                 .filterNot { it == MapTool.NORTH_UP && settings.rotationLocked }
                 // Who edited what is a team's project's.
                 .filterNot { it == MapTool.EDITORS && !team.linked }
+                // Tasks and reviews too; giving one, for those who may.
+                .filterNot { (it == MapTool.TASKS || it == MapTool.GIVE_TASK || it == MapTool.REVIEWS || it == MapTool.CALLS) && !team.linked || it == MapTool.GIVE_TASK && !team.mayGiveTasks }
                 // An online project's data does not leave the app (ADR 0018).
                 .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
                 .map { entry(it) }
@@ -122,6 +127,17 @@ fun MapMenu(
                 else -> emptyList()
             }
             MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
+        },
+        help = { group ->
+            when (group?.icon) {
+                Icons.Rounded.EditLocationAlt -> Help.DRAWING
+                Icons.Rounded.Straighten -> Help.MEASURING
+                Icons.Rounded.GpsFixed -> Help.POSITION
+                Icons.Rounded.Calculate -> Help.ANALYSIS
+                Icons.Rounded.Storage -> Help.FILES
+                Icons.Rounded.Folder -> Help.PROJECT_SETTINGS
+                else -> Help.MENU
+            }
         },
         onDismiss = onDismiss,
     )

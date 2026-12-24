@@ -37,6 +37,10 @@ func (s *Server) v1StartUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid", "size is required")
 		return
 	}
+	if *req.Size > s.MaxFileSize {
+		s.v1Fail(w, r, v1.ErrTooLarge)
+		return
+	}
 	u, exists, err := s.V1.StartUpload(r.Context(), r.PathValue("ws"), v1Who(r).Member.ID, req.SHA256, *req.Size, req.Type)
 	if err != nil {
 		s.v1Fail(w, r, err)

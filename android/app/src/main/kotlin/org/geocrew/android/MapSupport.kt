@@ -101,6 +101,7 @@ internal fun failures() = Failures(
         Editing.NOT_COPIED to stringResource(R.string.failure_not_copied),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
+        Workspace.LEFT_TEAM to stringResource(R.string.failure_left_team),
         Workspace.DAMAGED to stringResource(R.string.failure_damaged),
         SyncActions.LINKED to stringResource(R.string.failure_linked),
         SyncActions.BROKEN to stringResource(R.string.failure_broken),
@@ -111,6 +112,7 @@ internal fun failures() = Failures(
         "same-layer" to stringResource(R.string.failure_same_layer),
         "not-editing" to stringResource(R.string.failure_not_editing),
         "nothing" to stringResource(R.string.failure_nothing),
+        NO_ROOM to stringResource(R.string.first_no_space),
     ),
     stringResource(R.string.action_failed),
 )

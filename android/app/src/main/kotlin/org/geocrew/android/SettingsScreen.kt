@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DriveFileMove
@@ -27,6 +31,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
@@ -55,7 +60,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 
 /** The app's settings: appearance, language, the map's key and where projects are. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +85,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val settings = graph.settings
     var askKey by remember { mutableStateOf(false) }
     var relocating by remember { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
@@ -90,6 +100,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var askSnap by remember { mutableStateOf(false) }
     var askTrackInterval by remember { mutableStateOf(false) }
     var askTrackStep by remember { mutableStateOf(false) }
+    var askPrefix by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(TiandituKey.read(context)) }
     val language = remember { AppLanguage.current(context) }
 
@@ -101,6 +112,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.SETTINGS) },
             )
         },
     ) { padding ->
@@ -226,6 +238,27 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             item {
                 ListItem(
                     colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_name_prefix)) },
+                    supportingContent = {
+                        Text(if (settings.namePrefix.isEmpty()) stringResource(R.string.settings_name_prefix_none) else stringResource(R.string.settings_name_prefix_on, settings.namePrefix + "D001"))
+                    },
+                    leadingContent = { Icon(Icons.Rounded.Badge, null) },
+                    modifier = Modifier.clickable { askPrefix = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_sync_on_save)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sync_on_save_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Sync, null) },
+                    trailingContent = { Switch(checked = settings.syncOnSave, onCheckedChange = settings::changeSyncOnSave) },
+                    modifier = Modifier.clickable { settings.changeSyncOnSave(!settings.syncOnSave) },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
                     headlineContent = { Text(stringResource(R.string.settings_files_wifi)) },
                     supportingContent = { Text(stringResource(R.string.settings_files_wifi_body)) },
                     leadingContent = { Icon(Icons.Rounded.Wifi, null) },
@@ -241,7 +274,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     supportingContent = {
                         val (_, calls, tokens) = graph.ai.monthUse
                         Text(
-                            if (graph.ai.model.isEmpty()) stringResource(R.string.key_not_set)
+                            if (graph.ai.model.isEmpty()) stringResource(R.string.ai_model_not_set)
                             else graph.ai.model + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens),
                         )
                     },
@@ -282,6 +315,26 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             item {
                 ListItem(
                     colors = clear,
+                    headlineContent = { Text(stringResource(R.string.manual)) },
+                    supportingContent = { Text(stringResource(R.string.manual_body)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) },
+                    modifier = Modifier.clickable { reading = true },
+                )
+            }
+            item {
+                val sample = graph.firstSteps.project
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.first_sample)) },
+                    supportingContent = { Text(sample?.let { stringResource(R.string.first_sample_there, it) } ?: stringResource(R.string.first_sample_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Checklist, null) },
+                    // One at a time: it is on the home screen already.
+                    modifier = if (sample == null) Modifier.clickable { sampling = true } else Modifier,
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
                     headlineContent = { Text(stringResource(R.string.about)) },
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
                     modifier = Modifier.clickable(onClick = onAbout),
@@ -291,6 +344,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     }
 
     if (relocating) RelocateDialog(graph) { relocating = false }
+    if (reading) ManualDialog { reading = false }
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false }
 
     if (askSnap) {
         AppDialog(
@@ -326,6 +381,32 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             label = { stringResource(R.string.track_interval_value, it) },
             onDismiss = { askTrackInterval = false },
         ) { settings.changeTrackInterval(it) }
+    }
+    if (askPrefix) {
+        var prefix by rememberSaveable { mutableStateOf(settings.namePrefix) }
+        AppDialog(
+            onDismissRequest = { askPrefix = false },
+            title = { Text(stringResource(R.string.settings_name_prefix)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.settings_name_prefix_body))
+                    OutlinedTextField(
+                        prefix,
+                        { prefix = it.take(MOST_PREFIX) },
+                        label = { Text(stringResource(R.string.settings_name_prefix_label)) },
+                        supportingText = { Text(stringResource(R.string.settings_name_prefix_on, prefix.trim() + "D001")) },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askPrefix = false
+                    settings.changeNamePrefix(prefix)
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { askPrefix = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (askTrackStep) {
         ChoiceDialog(

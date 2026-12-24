@@ -32,6 +32,7 @@ internal class OpenSheets {
     var choosingBasemap by mutableStateOf(false)
     var goingTo by mutableStateOf(false)
     var converting by mutableStateOf(false)
+    var names by mutableStateOf(false)
     var pdf by mutableStateOf(false)
     var lan by mutableStateOf(false)
     var webLogin by mutableStateOf(false)

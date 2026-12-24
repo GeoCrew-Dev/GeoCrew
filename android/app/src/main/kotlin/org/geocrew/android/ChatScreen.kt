@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
@@ -130,6 +131,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -243,6 +245,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                         }
                     }) { Icon(Icons.Rounded.PersonAdd, stringResource(R.string.chat_new_direct)) }
                     IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AddComment, stringResource(R.string.chat_new_channel)) }
+                    HelpButton(Help.CHAT)
                 },
             )
         },
@@ -362,7 +365,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
 }
 
 @Composable
-private fun FailureDialog(text: String, onDismiss: () -> Unit) {
+internal fun FailureDialog(text: String, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
@@ -380,7 +383,7 @@ private fun FailureDialog(text: String, onDismiss: () -> Unit) {
 @Composable
 fun ConversationScreen(
     graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit,
-    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit,
+    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onCalls: () -> Unit,
 ) {
     val messages = remember { mutableStateListOf<JsonObject>() }
     var more by remember { mutableStateOf(false) }
@@ -598,6 +601,11 @@ fun ConversationScreen(
             TopAppBar(
                 title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                // In the lobby (ADR 0022), in the bar: those who may not write there may call for help all the same.
+                actions = {
+                    if (channel == "lobby") IconButton(onClick = onCalls) { Icon(Icons.Rounded.Sos, stringResource(R.string.call_title), tint = MaterialTheme.colorScheme.error) }
+                    HelpButton(Help.CONVERSATION)
+                },
             )
         },
         bottomBar = {
@@ -750,7 +758,7 @@ fun ConversationScreen(
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, player.playing, onPlace, onFeature, ::openFile, ::pathOf, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, onFeature, onCalls, ::openFile, ::pathOf, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -851,7 +859,7 @@ private fun JsonObject.reactors(e: String): List<String> =
 @Composable
 private fun Bubble(
     m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit,
-    onFeature: (String, Long) -> Unit, onFile: (JsonObject) -> Unit,
+    onFeature: (String, Long) -> Unit, onCalls: () -> Unit, onFile: (JsonObject) -> Unit,
     pathOf: suspend (String) -> String?, onReact: (String, Boolean) -> Unit, modifier: Modifier,
 ) {
     val mine = m.text("mine") == "true"
@@ -885,6 +893,11 @@ private fun Bubble(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
+                }
+                // A call for help, a roll call or an outing (11.6): what it is, and the way to who answered.
+                (m["call"] as? JsonObject)?.let { c ->
+                    val name = stringResource(when (c.text("kind")) { "help" -> R.string.call_help; "rollcall" -> R.string.call_roll; else -> R.string.call_outing })
+                    AssistChip(onClick = onCalls, label = { Text(name) }, leadingIcon = { Icon(callIcon(c), null, tint = if (c.text("kind") == "help") colors.error else colors.primary) })
                 }
                 m.text("text")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 for (f in m["files"]?.jsonArray.orEmpty().map { it.jsonObject }) {
@@ -978,7 +991,7 @@ private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.
 private val SEPARATORS = Regex("[/\\\\]")
 
 // What another app gave (a photo, a video, a file) copied into the cache under its own name, with its type; null when it cannot be read.
-private fun copyIn(context: Context, uri: Uri): Pair<File, String>? = runCatching {
+internal fun copyIn(context: Context, uri: Uri): Pair<File, String>? = runCatching {
     val resolver = context.contentResolver
     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         ?.replace(SEPARATORS, "_")?.takeIf { it.isNotBlank() } ?: "file"
@@ -997,7 +1010,7 @@ private fun handOut(context: Context, file: File, name: String): File? = runCatc
 // A message's photo or video as its small picture ([sha]), fetched once; a plain sign until it has come, asked again a
 // while later when it could not be had (no signal, or not sent up yet).
 @Composable
-private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
+internal fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
     val picture by produceState<ImageBitmap?>(null, sha) {
         repeat(THUMB_TRIES) {
             pathOf(sha)?.let { path -> withContext(Dispatchers.IO) { decodeSmall(path) } }?.let {
@@ -1024,7 +1037,7 @@ private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> Strin
 }
 
 // A small JPEG of a photo or video to send with it (protocol v1 11.3), next to it; null for other files or when it cannot be made.
-private fun thumbnailOf(file: File, type: String): File? = runCatching {
+internal fun thumbnailOf(file: File, type: String): File? = runCatching {
     val size = android.util.Size(THUMB_PX, THUMB_PX)
     val bitmap = when {
         type.startsWith("image/") -> ThumbnailUtils.createImageThumbnail(file, size, null)
@@ -1038,7 +1051,7 @@ private fun thumbnailOf(file: File, type: String): File? = runCatching {
 }.getOrNull()
 
 // A picture read no larger than about [max] pixels on its longer side, whatever size a sender gave it; null if it is none.
-private fun decodeSmall(path: String, max: Int = 2 * THUMB_PX): ImageBitmap? {
+internal fun decodeSmall(path: String, max: Int = 2 * THUMB_PX): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

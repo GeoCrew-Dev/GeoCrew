@@ -9,11 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/backup"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/blob"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/export"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
@@ -30,7 +33,11 @@ const Usage = `用法：geocrew-server [参数] admin <命令>
   revoke <工作组> <成员>            移出成员，令牌立即失效
   archive <工作组>                  归档：只能查看和导出，不能修改或加入
   reopen <工作组>                   重新打开已归档的工作组
-  backup <目标文件>                 在线备份数据库（附件目录另行复制）
+  backup <目录>                     在线备份到这个目录：数据库、附件和服务器的密钥都在里面
+  backup <目标文件>                 只备份数据库，写成这个 .db 文件（附件和密钥另行复制）
+  restore <备份目录或文件>           在新机器上恢复：放进 -data 说的空目录，手机不用重新加入
+  restored                         用别的办法恢复了旧数据库（如 pg_restore）以后运行一次，
+                                   不然组员的手机会漏掉恢复以后的修改
   copy <目标数据库>                  把全部数据复制到另一个空库：postgres://… 或 .db 文件，
                                    用于从 SQLite 换到 PostgreSQL（或反过来）；附件目录不变
   export <工作组> <目标文件>         导出当前全部记录：.geojson 结尾为 GeoJSON（可直接用 QGIS 打开），
@@ -66,6 +73,8 @@ type Options struct {
 	// OpenDatabase opens a copy target named on the command line (a
 	// PostgreSQL URL or an SQLite file); nil disables "copy".
 	OpenDatabase func(target string) (*sqldb.DB, error)
+	// DataDir is the server's folder; without it a backup has no key.
+	DataDir string
 }
 
 // Run executes one admin command against st.
@@ -176,13 +185,42 @@ func RunWith(ctx context.Context, st store.Store, opt Options, args []string, ou
 		if !ok {
 			return errors.New("当前存储不支持在线备份")
 		}
-		if _, err := os.Stat(rest[0]); err == nil {
+		info, err := os.Stat(rest[0])
+		if err == nil && info.IsDir() || strings.HasSuffix(rest[0], "/") || strings.HasSuffix(rest[0], string(os.PathSeparator)) {
+			o := backup.Options{Dir: rest[0], Keep: math.MaxInt}
+			if opt.Files != nil {
+				o.Files = opt.Files.Root
+			}
+			if opt.DataDir != "" {
+				o.Keys = filepath.Join(opt.DataDir, "tls")
+			}
+			name, err := backup.Once(ctx, b, o)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "已备份到 %s：数据库 %s、附件 files/、服务器密钥 tls/。密钥要保管好，别人拿到它就能冒充这台服务器。\n换机器恢复：geocrew-server -data 新目录 admin restore %s\n", rest[0], filepath.Base(name), rest[0])
+			return nil
+		}
+		if err == nil {
 			return fmt.Errorf("%s 已存在，不会覆盖", rest[0])
 		}
 		if err := b.Backup(ctx, rest[0]); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "数据库已备份到 %s，请另行复制附件目录 files/\n", rest[0])
+		fmt.Fprintf(out, "数据库已备份到 %s，只有数据库。换机器要用的话，附件目录 files/ 和服务器密钥 tls/ 也要复制；写成一个目录就一次全备份好\n", rest[0])
+		return nil
+	case "restored":
+		if err := need(0); err != nil {
+			return err
+		}
+		db, ok := st.(*sqldb.DB)
+		if !ok {
+			return errors.New("当前存储不支持")
+		}
+		if err := db.SkipAhead(ctx); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "好了，现在可以启动服务端。组员的手机下次同步时接着用。")
 		return nil
 	case "export":
 		if err := need(2); err != nil {

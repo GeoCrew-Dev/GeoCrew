@@ -20,7 +20,10 @@ enum class Caller { USER, AI, PLUGIN, MCP }
 /**
  * What an action declares about itself (ADR 0010). [params] is a JSON Schema
  * for an object; [inputs] and [outputs] name the layer types it reads and
- * writes; [entries] are the places in the interface that offer it.
+ * writes; [entries] are the places in the interface that offer it. An
+ * [urgent] one, such as a call for help, runs at once, beside whatever action
+ * is under way: it touches no project's data and nothing to undo, and keeps
+ * its own files whole itself.
  */
 data class ActionSpec(
     val id: String,
@@ -34,6 +37,7 @@ data class ActionSpec(
     val outputs: List<String> = emptyList(),
     val entries: List<String> = emptyList(),
     val examples: List<JsonObject> = emptyList(),
+    val urgent: Boolean = false,
 )
 
 /**

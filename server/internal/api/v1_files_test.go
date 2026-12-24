@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,28 @@ func TestV1StaleUploadsAreDropped(t *testing.T) {
 	}
 	if c := e.call("PUT", ws+"/uploads/"+up.Upload+"?offset=3", leader.Token, []byte("d"), nil); c != 404 {
 		t.Fatalf("one untouched for a week is gone: %d", c)
+	}
+}
+
+// The operator's limit on a file is what phones are told and what is taken.
+func TestV1FileLimit(t *testing.T) {
+	e := newEnvWith(t, func(s *Server) { s.MaxFileSize = 5 << 20 })
+	var info struct {
+		Limits struct {
+			MaxFileSize int64 `json:"max_file_size"`
+		}
+	}
+	e.call("GET", "/api/v1/info", "", nil, &info)
+	if info.Limits.MaxFileSize != 5<<20 {
+		t.Errorf("told %d", info.Limits.MaxFileSize)
+	}
+	var leader v1JoinedResp
+	e.call("POST", "/api/v1/workspaces", "", map[string]string{"name": "附件", "nickname": "组长", "device": "a"}, &leader)
+	ws := "/api/v1/workspaces/" + leader.Workspace.ID
+	start := func(size int64) int {
+		return e.call("POST", ws+"/uploads", leader.Token, map[string]any{"sha256": strings.Repeat("ab", 32), "size": size, "type": "video/mp4"}, nil)
+	}
+	if over, just := start(5<<20+1), start(5<<20); over != http.StatusRequestEntityTooLarge || just != http.StatusOK {
+		t.Errorf("a byte over: %d, just so: %d", over, just)
 	}
 }

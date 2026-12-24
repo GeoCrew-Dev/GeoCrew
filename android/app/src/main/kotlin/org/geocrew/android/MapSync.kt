@@ -79,6 +79,9 @@ internal class MapSync(
     private val onMoved: () -> Unit,
     private val onConflicts: () -> Unit,
     private val onTeam: () -> Unit,
+    /** Words for this many point names that members share, or null when that was said before; [onSameNames] shows them. */
+    private val sameNames: (Int) -> String? = { null },
+    private val onSameNames: () -> Unit = {},
 ) {
     /**
      * Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
@@ -94,10 +97,20 @@ internal class MapSync(
             if (team.syncAsked) return@launch
             team.syncAsked = true
             team.syncShown = true
+        } else {
+            // Nor more than one of these: with a poor signal, a save after each point would put ten before the user's own.
+            if (team.quietAsked || team.syncAsked) return@launch
+            team.quietAsked = true
         }
         team.syncing.lock()
         try {
-            if (!quiet) team.syncAsked = false
+            if (quiet) {
+                team.quietAsked = false
+                // The user asked for one meanwhile: that does it all, and says what came of it.
+                if (team.syncAsked) return@launch
+            } else {
+                team.syncAsked = false
+            }
             val done = sync()
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
             data.busy.withLock {
@@ -141,12 +154,15 @@ internal class MapSync(
         // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
         val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-        if (quiet && !archived && moved == null && renamed == null && received == 0) return
+        val same = (out["same_names"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let(sameNames)
+        if (quiet && !archived && moved == null && renamed == null && received == 0 && same == null) return
         scope.launch {
-            if (open == 0) {
+            if (open == 0 && same != null) {
+                if (snackbar.showSnackbar("$said · $same", actionLabel = texts.view, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onSameNames()
+            } else if (open == 0) {
                 snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
             } else {
-                val shown = said + " · " + conflictsOpen(open)
+                val shown = listOfNotNull(said, conflictsOpen(open), same).joinToString(" · ")
                 if (snackbar.showSnackbar(shown, actionLabel = texts.view, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
             }
         }
@@ -205,11 +221,22 @@ internal fun TeamLive(
                 sync.now(quiet = true).join()
             }
         }
-        graph.followTeam(id, team.outgoing) { message ->
+        graph.followTeam(id) { message ->
             when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
-                "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
+                "changes", "access_changed", "workspace_changed" -> {
+                    reminders.trySend(Unit)
+                    // Which tasks a member sees goes by their roles too.
+                    if ((message["type"] as? JsonPrimitive)?.contentOrNull == "access_changed") {
+                        team.taskReminders.trySend(true)
+                        team.reviewReminders.trySend(true)
+                    }
+                }
+                "tasks_changed" -> team.taskReminders.trySend(false)
+                "reviews_changed" -> team.reviewReminders.trySend(false)
                 "hello" -> {
                     reminders.trySend(Unit)
+                    team.taskReminders.trySend(false)
+                    team.reviewReminders.trySend(false)
                     val self = (message["member"] as? JsonPrimitive)?.contentOrNull
                     val got = SystemClock.elapsedRealtime()
                     val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }
@@ -228,12 +255,16 @@ internal fun TeamLive(
     // No team, no teammates: the dots go once the project is no longer a team's.
     LaunchedEffect(team.linked) { if (!team.linked) team.teammates.clear() }
 
+    // Sharing stopped from the notification that says it goes on.
+    LaunchedEffect(graph.settings.sharingTurns) { data.id?.let { team.sharing = team.linked && graph.settings.sharingPosition(it) } }
+
     // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
-    // turned off (protocol v1 10.3).
+    // turned off (protocol v1 10.3). Elsewhere it goes on only for a project that stays connected (TeamLineService).
     LaunchedEffect(team.sharing, team.linked, inFront) {
         if (!team.sharing || !team.linked || !inFront) return@LaunchedEffect
         while (true) {
-            phone()?.let { team.outgoing.trySend(positionMessage(it)) }
+            val id = data.id
+            phone()?.let { at -> if (id != null) graph.lines.share(id, SHARE_EVERY_MS / 2) { positionMessage(at) } }
             delay(SHARE_EVERY_MS)
         }
     }
@@ -253,6 +284,15 @@ internal fun TeamLive(
             // Opened with no signal, an online project has only what this phone had still to send.
             sync.now(offlineSaid = if (team.afterSave) savedOfflineText else openedOfflineText)
             team.afterSave = false
+        }
+    }
+
+    // Saved in a project kept on the phone: teammates need not wait for the next sync. With no signal it stays on the
+    // phone, as saved, and goes once the realtime channel is back.
+    LaunchedEffect(team.toSend) {
+        if (team.toSend) {
+            team.toSend = false
+            sync.now(quiet = true)
         }
     }
 }

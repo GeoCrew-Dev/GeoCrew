@@ -60,6 +60,9 @@ class ActionRegistry(
     // the run's coroutine from thread to thread.
     private val running = ThreadLocal<Boolean?>()
 
+    // Whether it is an urgent action's run, which holds no lock to let go.
+    private val free = ThreadLocal<Boolean?>()
+
     // How many undos and redos each scope has, for reading without the lock:
     // invoke holds it for a whole run, and it is not reentrant.
     @Volatile private var sizes: Map<String?, Pair<Int, Int>> = emptyMap()
@@ -93,16 +96,26 @@ class ActionRegistry(
     fun canRedo(scope: String? = null): Boolean = (sizes[scope]?.second ?: 0) > 0
 
     /** Runs an action for a caller, after checking who may and with what. */
-    suspend fun invoke(caller: Caller, name: String, params: JsonObject = JsonObject(emptyMap())): Outcome = lock.withLock {
+    suspend fun invoke(caller: Caller, name: String, params: JsonObject = JsonObject(emptyMap())): Outcome {
         val action = find(name)
+        // Not after an action of minutes: a call for help waits for no analysis.
+        return if (action?.spec?.urgent == true) {
+            withContext(free.asContextElement(true)) { answer(caller, name, action, params) }
+        } else {
+            lock.withLock { answer(caller, name, action, params) }
+        }
+    }
+
+    private suspend fun answer(caller: Caller, name: String, action: Action?, params: JsonObject): Outcome {
         val outcome = when {
             action == null -> Outcome.Unknown
             !opensTo(action.spec.stability, caller) ->
                 Outcome.Denied("${action.spec.id} is ${action.spec.stability.name.lowercase()}, not open to ${caller.name.lowercase()}")
+            action.spec.urgent -> run(caller, action, params)
             else -> withContext(running.asContextElement(true)) { run(caller, action, params) }
         }
         log(LogEntry(caller, action?.spec?.id ?: name, params, outcome))
-        outcome
+        return outcome
     }
 
     /**
@@ -114,6 +127,7 @@ class ActionRegistry(
      * before may have changed by then.
      */
     override fun <T> aside(block: () -> T): T {
+        if (free.get() == true) return block()
         check(running.get() == true) { "aside is only for an action's run" }
         lock.unlock()
         running.set(false)
@@ -144,6 +158,13 @@ class ActionRegistry(
         } catch (e: OutOfMemoryError) {
             // What it was writing is rolled back by now (an open transaction is, whatever stops it), so the app goes on.
             ActionResult.Failed(OUT_OF_MEMORY, "the phone has not enough memory for this")
+        }
+        // Without the lock there is no touching what can be undone.
+        if (action.spec.urgent) {
+            return when (result) {
+                is ActionResult.Done -> Outcome.Done(result.output)
+                is ActionResult.Failed -> Outcome.Failed(result.code, result.message)
+            }
         }
         return when (result) {
             is ActionResult.Done -> {

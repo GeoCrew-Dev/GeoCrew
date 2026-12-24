@@ -1,7 +1,7 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from './api.js'
-import { t } from './i18n.js'
+import { LANG, t } from './i18n.js'
 import { Console } from './Console.jsx'
 import { Login } from './Login.jsx'
 import './style.css'
@@ -15,6 +15,7 @@ function App() {
       .then(({ data }) => setSession(data))
       .catch(() => setSession(null))
   useEffect(() => {
+    document.documentElement.lang = LANG
     document.title = t('title')
     load()
   }, [])

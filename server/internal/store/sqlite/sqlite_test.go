@@ -15,7 +15,7 @@ import (
 
 func open(t *testing.T) *DB {
 	t.Helper()
-	d, err := Open(":memory:")
+	d, err := Open(filepath.Join(t.TempDir(), "geocrew.db")) // a file as teams have, read on connections of its own
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,4 +127,46 @@ func TestCopyTo(t *testing.T) {
 
 func TestContractV1(t *testing.T) {
 	v1test.Run(t, func(t *testing.T, now func() time.Time) v1.Store { return open(t).V1().WithClock(now) })
+}
+
+// Someone who pulls waits for nobody who is sending, and sees nothing of it before it is all there.
+func TestReadingWaitsForNoWriter(t *testing.T) {
+	ctx := context.Background()
+	d, writes, err := opened(filepath.Join(t.TempDir(), "geocrew.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	j, err := d.V1().CreateWorkspace(ctx, "北山", "老王", "phone", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := func() int64 {
+		t.Helper()
+		soon, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		p, err := d.V1().Pull(soon, j.Workspace.ID, j.Member.ID, 0, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Seq
+	}
+	before := seq()
+	tx, err := writes.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE v1_workspaces SET last_seq = 99`); err != nil {
+		t.Fatal(err)
+	}
+	if got := seq(); got != before {
+		t.Fatalf("%d before it is stored", got)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := seq(); got != 99 {
+		t.Fatalf("%d after", got)
+	}
 }

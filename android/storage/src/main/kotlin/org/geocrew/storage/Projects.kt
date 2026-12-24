@@ -76,6 +76,12 @@ class Projects(private val root: File, private val journals: File, online: File?
     /** Run with an online project's id as it is put away: what else of it must not stay readable goes too (its chat, ADR 0022). */
     var onPutAway: (projectId: String) -> Unit = {}
 
+    /**
+     * Runs what closes, moves or deletes a project's files. Calls for help do not wait for other actions, and what
+     * they keep in an online project's folder must not land there while it is sealed, or after.
+     */
+    var whileClosing: (() -> Unit) -> Unit = { it() }
+
     /** The names of the projects, in order, the online ones among them. */
     fun list(): List<String> = (namesIn(dir) + onlineDir?.let(::namesIn).orEmpty()).sorted()
 
@@ -292,6 +298,10 @@ class Projects(private val root: File, private val journals: File, online: File?
             project.close()
             return
         }
+        whileClosing { putAway(project) }
+    }
+
+    private fun putAway(project: Project) {
         // A card keeps the counts and the picture only while every layer keeps rows once closed: one that keeps none of
         // some layer's would show what must not stay (ADR 0018, 2026-11-29).
         val wasOpen = !project.closed
@@ -338,6 +348,12 @@ class Projects(private val root: File, private val journals: File, online: File?
      * behind, named by the path the project had.
      */
     fun move(project: Project, online: Boolean): Project {
+        var moved: Project? = null
+        whileClosing { moved = moveNow(project, online) }
+        return moved!!
+    }
+
+    private fun moveNow(project: Project, online: Boolean): Project {
         val from = project.folder
         // Out of the app's files under a name free there: "野外组", else "野外组 2", "野外组 3"...
         val name = if (online) project.name else generateSequence(1) { it + 1 }.map { if (it == 1) project.name else "${project.name} $it" }
@@ -375,10 +391,12 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun delete(project: Project) {
         require(isOnline(project.name)) { "${project.name} is no online project" }
-        forgetCard(project.name)
-        project.close()
-        project.journals.deleteRecursively()
-        project.folder.deleteRecursively()
+        whileClosing {
+            forgetCard(project.name)
+            project.close()
+            project.journals.deleteRecursively()
+            project.folder.deleteRecursively()
+        }
     }
 
     /**
@@ -2236,7 +2254,7 @@ class Project internal constructor(
     }
 
     /** Whether the project has been closed: its file is no longer open. */
-    var closed = false
+    @Volatile var closed = false
         private set
 
     override fun close() {

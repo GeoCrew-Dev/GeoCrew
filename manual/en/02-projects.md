@@ -44,6 +44,16 @@ These rules are the rules for folder names on a memory card. The project name is
 
 A new project has no layers. The first time you **Place point**, GeoCrew asks you to make one; see chapter 4.
 
+## The sample project
+
+When you use GeoCrew for the first time and have no data yet, try things on the sample project: a made-up valley with outcrops and their attitudes, springs, a fault and a path, units of rock, a few drawn photos and its heights (a DEM).
+
+1. With no project on the home screen yet, tap **Look at a sample project first** below **New project**. If you have projects already, tap **Sample project** in **Settings**, then open it from the home screen.
+2. A list comes up when it opens: place a point, take a photo, draw a line, look at the attribute table, export. Under each it says which buttons to press. Each is ticked once you have done it; you can also tick or untick it yourself.
+3. With the list put away, **Try** at the top left of the map says how many you have done; tap it to open the list again.
+
+When you are done, tap **Delete the sample project** at the bottom of the list; what you tried in it goes too. If you have shared it with a team, leave or dissolve the team first. To see it again, make another in **Settings**.
+
 ## Opening and closing a project
 
 - To open: tap the project's card on the home screen. Its map opens.

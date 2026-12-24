@@ -44,6 +44,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.Crs
@@ -180,7 +181,7 @@ fun CoordinateConvertDialog(graph: AppGraph, near: Pair<Double, Double>?, onDism
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
-        title = { Text(stringResource(R.string.tool_convert)) },
+        title = { TitleWithHelp(stringResource(R.string.tool_convert), Help.CONVERT) },
         text = {
             Column {
                 CrsField(graph, from, onPick = { if (it != from) texts = CoordinateTexts(); from = it }, label = stringResource(R.string.convert_from), near = near)

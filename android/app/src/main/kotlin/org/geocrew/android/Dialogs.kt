@@ -26,9 +26,11 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 
 /** The size of the window clear of the system bars, cutouts and, unless [keyboard] is false, the keyboard. */
 @Composable
@@ -197,7 +200,10 @@ fun AppDialog(
         }
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            confirmButton = confirmButton,
+            confirmButton = {
+                RaiseClearOf(bare.height - clear.height)
+                confirmButton()
+            },
             // No taller than what the keyboard leaves free: a taller one the system moves up only as far as the field
             // being typed into, and its buttons lie under the keyboard. Where that leaves no room to scroll in, it still does so.
             modifier = if (clear.height >= ROOM_TO_SCROLL) modifier.heightIn(max = clear.height - 32.dp) else modifier,
@@ -208,6 +214,22 @@ fun AppDialog(
             text = body,
             properties = properties,
         )
+    }
+}
+
+// The dialog's window up by half of what the keyboard covers, to the middle of what is left: by itself the system keeps it
+// in the middle of the whole screen, moving it only when the field being typed into is covered, and the buttons under that
+// field lie half under the keyboard.
+@Composable
+private fun RaiseClearOf(covered: Dp) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val up = with(LocalDensity.current) { (covered / 2).roundToPx() }
+    LaunchedEffect(window, up) {
+        val at = window.attributes
+        if (at.y != -up) {
+            at.y = -up
+            window.attributes = at
+        }
     }
 }
 

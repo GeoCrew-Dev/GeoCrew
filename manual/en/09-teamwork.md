@@ -18,9 +18,15 @@ The team page from top to bottom:
 | Row | What it is |
 |---|---|
 | **Share with a team** | Only before the project is shared |
-| **Server** | The server's address and version |
+| **Server** | The server's address and version; tap it when the address changed, see "When the server's address changes" |
 | **Server ID code** | See "Checking the server ID code" |
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
+| **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
+| **Tasks** | Tasks given to you and by you; see "Tasks" below |
+| **Review** | Features returned to you, and those still to be reviewed; see "Review" below |
+| **Statistics** | How much everyone collected each day; see "Statistics" below |
+| **Names used twice** | Points of two people with the same name; see "Names used twice" below |
+| **Open in QGIS** | The team's data in QGIS on a computer; see "Open in QGIS" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
 | **Team type** | The leader can change it; others can only look |
@@ -96,6 +102,21 @@ If, when syncing later, the server's ID code differs from the first time, you se
 
 If you are not sure, do not confirm. It is better not to sync for now.
 
+## When the server's address changes
+
+When the server is moved to another machine, or its IP address changes, the phone keeps saying the server cannot be reached. There is no need to leave the team or join again:
+
+1. Ask whoever runs the server for the new address.
+2. On the team page, tap **Server** (it says **New address? Tap to change it**), enter the new address and tap **Change**.
+3. GeoCrew first looks whether that is your team's server. Only then does it change, and syncs at once. Changes not sent yet are kept, and go there.
+
+Other projects on this phone that use the same server change with it. Everyone does this once on their own phone.
+
+- **The server at this address does not have your team**: the address is wrong, or the data was not moved with the server.
+- Two ID codes are shown to check: the server's key was not moved with it. Ask the team leader first, as when the ID code changes.
+
+If the server has a domain name, and the name stays the same, there is nothing to change on the phones.
+
 ## Syncing
 
 Syncing sends your changes up and brings your teammates' changes down.
@@ -105,12 +126,11 @@ Syncing sends your changes up and brings your teammates' changes down.
 While a team project's map is open and the phone can reach the server, GeoCrew syncs by itself:
 
 - When the map opens and reaches the server (including reaching it again after losing signal).
+- After you tap **Save**.
 - When a teammate sends up new data and the server tells your phone. Your saved changes go up first; then, if you have no unsaved changes, your teammates' come down, and the map updates.
 - It only pops up a message for things like conflicts or the team being dissolved.
 
-**After you tap Save, the changes usually do not go up at once**: it only says **Saved**, and waits for one of the two cases above. For teammates to see them right away, tap **Menu** → **Data** → **Sync** after saving. Only team projects that do not keep data on the phone (for example, members of a **Confidential** team) send changes as soon as you save.
-
-So when two people are both collecting points and neither taps **Sync**, neither sees the other's new points. Agree to tap **Sync** every few points, or at each place you stop.
+**Tap Save, or your teammates will not see it**: changes not yet saved are not sent. If you would rather not send at each save, turn off **Sync by itself after saving** under **Settings** → **Team** on the home page; your changes then wait for one of the other cases above, or for you to tap **Sync**. Team projects that do not keep data on the phone (for example, members of a **Confidential** team) always send as soon as you save, whatever this switch says.
 
 With the map closed, or with no signal, it does not sync. Changes stay on the phone and go up the next time it connects.
 
@@ -131,7 +151,7 @@ Photos go up as small pictures first, then as full-size originals. What does not
 
 To save mobile data, turn on **Upload photos and files on Wi-Fi only** under **Settings** → **Team** on the home page: on mobile data only points, lines, areas, their values and the small pictures go, and the originals, videos and recordings go with the next sync on Wi-Fi; under **Sync now** it says **files go once on Wi-Fi**. Another phone's hotspot counts as mobile data; a LAN workspace (chapter 11) is not held back by this. It is off to start with.
 
-A team server takes files of at most 1 GB. A video on a point that is bigger than that cannot go up; other files go up as usual. The team page shows a separate row, **n files are over the server's limit (1 GB) and can't be uploaded**. These files do not count among those waiting, and are not tried again when syncing; if the server's limit is changed, the next sync tries again once. Do not put very long videos on points of a team project; copy them to a computer and hand them in separately. Projects of **Collaborative**, **Individual** and **Confidential** teams are encrypted as a whole when closed and decrypted when opened, so a video of a few hundred MB can make closing and opening very slow, and GeoCrew may even crash when opening. (To be checked: how big a video does this on a real phone.)
+A team server takes files of at most 1 GB, unless whoever runs it set another limit. A video on a point that is bigger than that cannot go up; other files go up as usual. The team page shows a separate row, **n files are over the server's limit (1 GB) and can't be uploaded**. These files do not count among those waiting, and are not tried again when syncing; if the server's limit is changed, the next sync tries again once. Do not put very long videos on points of a team project; copy them to a computer and hand them in separately. Projects of **Collaborative**, **Individual** and **Confidential** teams are encrypted as a whole when closed and decrypted when opened, so a video of a few hundred MB can make closing and opening very slow, and GeoCrew may even crash when opening. (To be checked: how big a video does this on a real phone.)
 
 When a teammate's photo has not been downloaded to your phone yet, the form says **Not on this phone**.
 
@@ -189,6 +209,7 @@ There are a few special ones:
 
 - **Not deleted: someone changed it at the same time**: you can **Keep current** (keep it), or **Delete** it again.
 - **Someone deleted it, but it was changed again and is back**: likewise, keep it or delete it.
+- Under these two it says who deleted it and who changed it. Either of them, or the leader, can settle it.
 - **This field was deleted**: the field you changed was deleted by a teammate; you can only tap **OK**.
 
 **You can settle conflicts with unsaved changes**, but after choosing **Use the other change**, the value on the phone does not change at once: go back to the map, tap **Save**, and sync once more. It is better to save first and then settle conflicts.
@@ -213,7 +234,7 @@ Some changes the server does not take, for example when you do not have permissi
    - Tapping the entry (not a button) goes back to the map, moves it to the point and opens its form. If the layer was deleted, or the point is no longer on your phone, it only goes back to the map, which does not move.
 3. Choose:
    - **Send again**: for example after the leader gives you permission. It syncs at once, and any refused again come back to the list.
-   - **Send all again**: at the top right.
+   - **Send all again**: above the list.
    - **Discard**: confirm **Stop sending this change?**. It only stops sending it to the server; **the data on the phone does not change**.
 
 Notes:
@@ -328,6 +349,15 @@ This depends on whoever runs the server having time, so as the leader:
 1. Before changing phones, always tap **Switch phones** on the old phone and note the code first.
 2. The code is only valid for 10 minutes, so it cannot be noted down in advance. Before a long trip where something might happen to the phone, hand the leader role to a trusted teammate, and take it back when you return.
 
+### Someone signed in as you
+
+A phone change code, and signing in to the web page, both add a device of yours, which can see and change everything you can. So your phone tells you:
+
+- That a phone change code was made for you, by yourself on another device or by the leader, and until when it is good.
+- That there is a new device, asking whether it was you. **It was me** settles it; **Not me: sign it out** cuts it off at once, and what it had not sent yet cannot be sent any more.
+
+One added while the phone was not connected is told the next time you open the project and it connects. A web page login you agreed to on this phone is not asked about. With **Stay connected in the background** on, a notification comes while the screen is off; tap it to deal with it.
+
 ## Handing over the lead, leaving and dissolving
 
 ### Handing over the lead
@@ -355,13 +385,21 @@ After leaving, the project stays on the phone as your own project and no longer 
 
 The leader's project becomes an ordinary project again.
 
-(Coming later: opening a dissolved team again on the phone. For now, only whoever runs the server can open it on the server and hand the leader role to a teammate still using it; members' phones then sync once and go on.)
+**When you need the team again**: open the project on this phone and tap **Open your old team again** on the team page. What you changed in the project since goes to the team too. Members' phones go on at their next sync, without joining again.
+
+- Of the phones, only the one that dissolved the team can do this. If it was lost or changed, or GeoCrew was uninstalled, open the team on the web page: **Manage**, **Team settings**, **Open it again** (chapter 14). That takes a computer still signed in as the leader, or someone who may change the team. In a Shared team, members' phones sync once and go on; in the others their phones have left and come back with a phone change code.
+- Without such a computer, ask whoever runs the server to open the team there and hand the leader role to a teammate still using it.
+- While the project can still go back, layers and fields the team has cannot be deleted or renamed. If you do not mean to open the team again, tap **Do not go back** on the team page: the project is your own from then on, to change as you like or to share with another team. This cannot be undone.
 
 ### Leaving when the server cannot be reached
 
-If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member, and the leader can remove you later.
+If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member.
 
-**The leader should not tap Leave on this phone only.** When the leader dissolves with no connection to the server, the dialog says **The team stays on the server with you as its leader.** If you tap it then, this phone is out of the team, but the team on the server is not dissolved and you are still its leader. From then on nobody can add people, change roles, hand over the lead or dissolve it, and this cannot be undone for now (as in "A lost phone"). Tap **Cancel** and dissolve it when you can reach the server again.
+Once the server can be reached, open the project and tap **Go back to your old team** on the team page: it syncs again, and what you changed since goes too. If the leader removed you meanwhile you cannot go back, and join again with a new invite code. If you do not mean to go back, tap **Do not go back**.
+
+**The leader had better not tap Leave on this phone only.** The team is not dissolved and you are still its leader, but until you go back nobody can add people, change roles or hand over the lead. If it can wait, tap **Cancel**, and dissolve the team where the server can be reached.
+
+A project kept inside GeoCrew only, not in the phone's storage (a secret team's, for example), is treated as when you are removed, and cannot go back.
 
 ### Removed from a team, or the team dissolved
 
@@ -377,9 +415,9 @@ For a Shared team, the whole project stays on the phone.
 - **Layers and fields**: which can be changed offline and which need a connection, see chapter 6, "Changing layers and fields in a team project".
 - **Layers deleted by a teammate**: see chapter 6.
 - **Daily backups**: a team project cannot go back to how it was before; you can only **Save as a new project**; see chapter 2.
-- **Point numbers clash**: the point name filled in when placing a point (chapter 4, "Point names numbered for you") only looks at the points on this phone. When two people each place a point while offline, both get the same number, for example `D013`; in an **Individual** team everyone only sees their own points and each starts from `D001`. GeoCrew does not warn about repeated numbers. What to do: agree in advance that each person uses their own prefix for point names (for example Zhang San starts from `Z001`, changing each point by hand), or have the leader renumber them after the day's work.
+- **Point names repeat**: each phone numbers its own points from `D001`; see "Names used twice" below.
 - **Sharing my position**: see "Sharing positions" below.
-- **Showing who changed it**: on the map, tap **Menu** → **Map** → **Show who changed it**, and under each feature's label is the last person who changed it; see chapter 3.
+- **Showing names**: on the map, tap **Menu** → **Map** → **Show names**, and under each feature's label is who last changed it, or who collected it; see chapter 3.
 - **Chat**: see chapter 10.
 - **Looking at team data on a computer**:
   1. In a browser on the computer, open the team server's address. The web page shows a code (and a QR code).
@@ -388,20 +426,242 @@ For a Shared team, the whole project stays on the phone.
   4. Confirm **Let "computer" use your account?** and tap **Allow**. **Only allow it on your own computer.**
   5. It says you are signed in, and the computer can show the team's data.
 
-  The web page can only look, not change, for now:
-
-  - The map shows the team's layers, which you can turn on and off one by one. Layers whose coordinate system is not longitude and latitude cannot be drawn on the web page yet; it says which coordinate system they are in. The web map has no basemap (the basemap service's key is the team's own, and the web page is not connected to it yet, ADR 0015): only points, lines and areas on a grey background. Each layer is drawn in its one colour; colouring by category or by class, and labels, are not on the web page; and which layer is on top of which does not follow the layer order on the phone.
-  - Each layer can open its **Table**. Tap a row and the map moves there. The table and an opened feature list each field by name, with **Collected by** as the last column.
-  - Photos and files, conflicts and chat are not on the web page yet; look at them on the phone.
-  - It shows who is online, and teammates sharing their position are marked with their names on the map.
-  - Changes teammates sync up refresh on the web page by themselves.
-  - When you are done, tap **Sign out**.
+  What the web page can do is in chapter 14, "The web console".
 
   Things to watch:
 
   - **Do not allow a code or QR code that someone else sent you.** Whoever's computer shows the code on its web page signs in with your account.
   - The computer's name in the confirm box (for example "Windows · Chrome") is what the computer says about itself, and is no proof.
   - Always tap **Sign out** on the web page when you are done. The confirm box says it can be signed out later from the team's device list, but the phone has no device list yet. If you forget to sign out, or allowed the wrong one, for now the only way is for the leader to remove you from the team (which also stops the web page), and for you to join again with an invite code, as a new member. (To be checked: whether a device list will come.)
+
+## Names used twice
+
+The point name filled in when placing a point (chapter 4, "Point names numbered for you") only looks at the points on this phone. When two people each place a point while offline, both get the same number; in an **Individual** team everyone only sees their own points and starts from `D001`.
+
+### First, a prefix of your own
+
+1. On the home page tap **Settings**, and under **Team** tap **Prefix for my points' names**.
+2. Enter a letter or two, your initials for example, and tap **Save**.
+
+From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own from 001, not on from your teammates'. Other projects get no prefix, and points already there keep their names.
+
+### When names repeat already
+
+If, after a sync, points of two people in one layer have the same name, you see **n point names are used by two people**; tap **View**. The same ones are said only once; later, tap **Names used twice** on the team page.
+
+That page lists them name by name, says whose each point is, and opens it on the map. **GeoCrew renames nothing**: agree on it, then whoever collected a point renames their own, saves and syncs.
+
+- Only names with a number in them, in point layers, are looked at. Lines and areas are often named after a rock unit or a road, and points may simply be called "well" or "outcrop": those may well share a name.
+- Only points on this phone count: in an **Individual** team, only those who see everyone's points (the leader, for example) are told.
+
+<!-- Screenshot: the Names used twice page; the dialog with the prefix -->
+
+## Tasks
+
+The leader picks a place on the map, writes what to do there, and gives it to one person or several. They see a flag on their map, open it, walk there, and say when it is done, with photos if they like. Tasks are kept apart: they are in no layer, and exporting a layer does not include them.
+
+<!-- Screenshot: task flags on the map and an open task card -->
+
+### Giving a task
+
+1. On the map of a team project, tap **Menu** → **Project** → **Give a task**.
+2. Choose **Point**, **Line** or **Area** and tap the place on the map. A line needs at least two points, an area three. The backspace icon takes back the last one.
+3. Tap **Next**, write **What to do**, tick **Who should do it**, and tap **Choose time** if it has to be done by a certain time.
+4. Tap **Send**.
+
+To send someone to a feature that is already mapped, tap it on the map and tap **Give a task** in its form. The team must have the feature already. If someone you chose cannot see it, the task is not sent, and you are told who.
+
+Giving a task needs signal. If it does not go, what you wrote is still there; try again once there is signal.
+
+Who may: anyone with the permission to give tasks. **In a new team of any of the four types, members have it from the start**, so members can give each other tasks too. The server can take this permission out of the member role, so that only the leader gives tasks, but the phone has no setting for it yet.
+
+### Getting a task
+
+- With the map open and signal, a line at the bottom says who gave you a task; tap **View**. To be told with GeoCrew in the background too, turn on "Staying connected in the background" (below).
+- A purple flag is yours to do, a grey one is someone else's, a red one is past its due time. Tasks that are done or cancelled are not drawn.
+- Tap a flag for its card. All tasks are under **Menu** → **Project** → **Tasks**, or **Tasks** on the team page.
+
+On the card:
+
+| Button | What it does |
+|---|---|
+| **Go there** | Same as going to any point: a line, the direction and the distance, see chapter 3. Others now see that you are **On it** |
+| **Done** | Add a word and photos if you like (up to 9), then tap **Done** |
+| **Not done yet** | If you said done by mistake, this puts it back to being under way |
+
+**You can tap Done without signal.** The card says **Not sent yet. It goes by itself once there is signal**; it goes when there is signal and GeoCrew is open, in whatever project. Photos are slower than words, so your words arrive first. If you no longer want to send it, tap **Do not send**. When the server refused it, the card says why: tap **Send again** or **Do not send**.
+
+### Seeing how it goes
+
+On the card, whoever gave the task and the leader see for each person **Not seen yet**, **Seen**, **On it** or **Done**, and what they wrote and photographed. People given the same task see whether the others are done, not their words or photos.
+
+**Change task** changes what to do, who does it and the due time. Someone taken off no longer has the task; what they reported stays. After **Cancel task**, those it was given to see **Cancelled**; **Bring back** undoes it. The leader, whoever gave the task, and those who may give tasks and rank above the giver can change and cancel it.
+
+## Review
+
+The leader can have every feature collected in a layer reviewed: passed, or returned saying what is missing. Other layers stay as they are.
+
+<!-- Screenshot: the review page with a feature returned to me and what is missing; on the map, the red arrow beside a returned point -->
+
+### Setting it up (the leader)
+
+1. On the layers page, open the layer's menu and choose **Under review**.
+2. Turn on **Features are passed or returned one by one** and tap **Save**. This needs the server.
+
+Turn it off the same way. What was decided is kept, and is back when it is turned on again.
+
+### Reviewing features
+
+This needs the review permission; the leader always has it.
+
+1. Open **Menu** → **Project** → **Review** and tap one under **To review**: the map goes to it. Or tap a feature on the map.
+2. The top of its form says where it stands. Tap **Pass**, or **Return**, write what is missing and tap **Return** again.
+
+- Tapped the wrong one? **Take back** makes it not reviewed again.
+- If someone changed it while you were looking, you are told so, and the form below shows it as it is now: look again and tap **I have looked**, then review it. A reason you had half written is still there.
+- What you changed in the form yourself has to be saved and synced first; otherwise you would pass it as it was.
+- Reviewing needs signal.
+
+### Several at once
+
+1. On the **Review** page tap **Review several** and tick them one by one, or tap a layer's name to tick all of its features.
+2. Tap **Pass** at the bottom and confirm; or tap **Return** and write one reason for all of them.
+
+You are then told how many were marked, and how many were not and why. Those stay ticked: open them and look. The × at the top right, or the back button, ends picking.
+
+For going through them one by one beside their photos and the map, the web console on a computer is better.
+
+### Returned to you
+
+- On the map a dot with an arrow stands beside a returned feature: red for one you collected, orange for someone else's.
+- The **Review** page starts with **Returned to me**: what is missing and who returned it. Tap one and the map goes to it.
+- Complete it, save and sync as usual. Once changed it waits to be reviewed again, and the reviewer sees why it was returned. Adding a photo counts as a change.
+
+A review is not a field: it is in no attribute table and no exported file.
+
+## Statistics
+
+On the team page tap **Statistics** to see how much everyone collected each day, and how far the tracks go.
+
+1. Pick the days at the top: **Today**, **Last 7 days**, **Last 30 days**, **All**, or **Pick days** for your own first and last day.
+2. **Each person**: how many features they collected, and the length of their tracks.
+3. **Features each day**: a table with the latest day on the left; slide it to see earlier ones. With many days a column is a week or a month.
+4. **Each layer**: tap a layer, then a field (rock, say), to see how many there are of each kind.
+
+<!-- Screenshot: the statistics page with each person and the table of days; a layer divided by rock -->
+
+- Only what you may see is counted: in a team where you see only your own data, it is your own.
+- The server does the counting, so it needs signal; what teammates have not synced yet is not in it.
+- A feature counts for whoever collected it, on the day it was collected, whoever changes it later. Deleted ones do not count.
+- **Tracks** are the lines in track layers only; their length leaves out ups and downs.
+
+## Open in QGIS
+
+The team's data opens straight in QGIS or ArcGIS on a computer, with nothing to export and send. It can be looked at, not changed; what teammates sync is there after a refresh.
+
+### Make a token
+
+1. On the phone's team page tap **Open in QGIS**. The address is at the top.
+2. Tap **New token**, say which computer it is for, and tap **Make**.
+3. **The token is shown only this once**: enter it in QGIS now, or copy it. Only **I have it** closes it.
+
+Make one for each computer. Should a computer be lost or lent, come back to this page, tap the bin beside its token, then **End**: it stops working at once.
+
+<!-- Screenshot: the Open in QGIS page with the address and the list of tokens; the dialog with a new token -->
+
+### Connect in QGIS
+
+1. **Layer** → **Add Layer** → **Add WFS / OGC API - Features Layer** → **New**.
+2. Any name; for **URL** enter the address from the phone.
+3. For **Authentication** choose **Basic**: any user name, and the token as the password (capitals and dashes do not matter).
+4. For **Version** choose **OGC API - Features**, press **OK**, then **Connect**, pick the layers and press **Add**.
+5. To have it refresh by itself: double-click the layer → **Rendering** → refresh at an interval, 60 seconds.
+
+### What you will see
+
+- The same as you may export: without permission to export you cannot make a token; in a **Collaborative** team a member sees only what they collected, the leader everything. The page says which layers have only your own, and which are not there.
+- Layers keep their own coordinate system, with the same numbers as on the phone. Each feature has two more columns: `collected_by`, who collected it, and `collected_at`, when.
+- Photos and recordings are not in it.
+- Leave out layers with no features yet: QGIS cannot tell whether they are points or lines. Add them once something was collected and synced.
+- If the server uses its own certificate, QGIS reports SSL errors the first time: press **Save SSL Server Exception**. Do that on a network you trust, such as the office's.
+- When you leave the team your tokens stop working; files already saved on the computer stay.
+
+## Calling for help, roll calls and going out
+
+All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
+
+<!-- Screenshot: the page, and the alarm over the screen when someone calls for help -->
+
+**Every member can use them**, read-only ones and those who may not write included, and the leader cannot turn that off. Only calling the roll needs its own permission.
+
+> **GeoCrew reaches your teammates through your team's server. It does not call the emergency services.** When a life is in danger and you can phone, phone them first.
+
+### Calling for help
+
+1. Write a few words if you can. You do not have to.
+2. **Hold "Hold 3 s for help"** until the ring is full. If you let go before that, nothing is sent.
+
+Once it is out:
+
+- Your position goes with it. Without one yet, it follows as soon as there is one, and it is updated when you move.
+- On teammates' phones, with GeoCrew in front, the whole screen turns red and the alarm sound plays, with the ringer off too. It says who and how far away. They tap **I am coming** or **I cannot**, and you see how many have seen it and who is on the way.
+- On the map, whoever calls for help is a red ring with their name.
+- A red strip stays at the top of everyone's screen; tap it for more.
+- Tap **I am fine now** when it is over. The leader can end it too.
+
+**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried again every ten seconds or so (with signal coming and going, one try may take half a minute to tell), and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal.
+
+**On a Wi-Fi that wants a sign-in, or a router out of credit**, the strip says **this network does not reach the server**: sign in to the Wi-Fi, or turn it off and use mobile data; GeoCrew goes on trying. If it says **Your call for help cannot go out**, the server refused it (the team was dissolved, for one) and it is not tried again: reach them another way at once.
+
+ **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
+
+**With GeoCrew not in front**, only those who turned on "Staying connected in the background" (below) are alarmed; the others see the call when they open the team project. **Before going out, everyone should turn it on.**
+
+### Calling the roll
+
+1. Tap **Call the roll**, write what everyone should do, and choose **Answer by**.
+2. Tap **Call the roll** in the dialog.
+
+Members tap **I am here**, or **I am here, with my position**. Only whoever called the roll, the leader and those who may see members' positions see that position. The card lists who has not answered, in red once the time is up. Tap **End roll call** when you no longer wait. Answers that come later are still noted.
+
+### Going out alone
+
+Before you go, tap **Report going out**, write **Where to**, choose **Back by** (GeoCrew does not fill it in for you), and tap **Report**. Your position goes with it. Once back, tap **I am back**.
+
+**If you have not by then, the server tells the whole team**: an alarm over their screens, and the place you set out from on their maps. It does so even if your phone is dead or without signal. For someone back without a phone, the leader can tap **They are back**.
+
+Without signal the report waits, and goes once there is some. If it arrives after the time you gave, the server treats you as late at once.
+
+## Staying connected in the background
+
+Normally you hear from the team only while GeoCrew is open in front. With this on, you hear with the screen off and in other apps too. Each project has its own switch, off by default.
+
+### Turning it on
+
+1. Open the team page (**Menu** → **Project** → **Team**).
+2. Turn on **Stay connected in the background**.
+3. The phone asks two things; allow both: **notifications** (without them you see nothing), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps). A red line under the switch says what is still missing; tap it to change that.
+
+From then on a notification stays in the shade with the project's name and **connected to the team**, or **no connection, trying again** without signal. **Connected, but what was missed is not read yet** means the signal is too weak: only **connected to the team** means you have it all. Pull the shade down to see how it stands.
+
+### What you are told of
+
+| What | Sound |
+|---|---|
+| Someone calls for help; someone out is late back | The alarm sound, with the ringer off too, for a minute or until you tap it or swipe it away |
+| A roll call (again when its time is up and you have not answered); you are late back yourself; your own roll call is due and someone has not answered | An ordinary notification |
+| Someone mentions you, writes to you, or gives you a task; a feature you collected is returned | An ordinary notification |
+
+Tap a notification to open its page. One about a call for help that is over, or a roll call you answered, goes away by itself. What you missed without signal comes once you are connected. Of several direct messages from one person only the last stays.
+
+### Notes
+
+- **Sharing your position goes on too.** For a project with **Share my location** on, it is sent with the screen off as well; the notification says **Sharing my location**, and **Stop sharing my location** on it stops it at once.
+- **It uses more battery**: the phone cannot sleep fully and stays connected. For a whole day out, take a power bank.
+- **After restarting the phone, open GeoCrew once** for it to connect again. If it was cut off for more than 20 minutes, a notification says from when to when, and what you missed in that time comes then.
+- If the phone ended GeoCrew and started it again by itself, the team is connected but your position is not sent; the notification says **Your team cannot see where you are now**. Open GeoCrew once and it goes on.
+- Some phones close apps in the background by themselves. Lock the screen for a while and see whether the notification is still there; if not, allow GeoCrew to start by itself and run in the background in the phone's settings.
+- After another network, no network, or the phone's sleep, it connects again by itself.
 
 ## Sharing positions
 
@@ -418,7 +678,7 @@ To turn it off, tap **Stop sharing my location** in **Menu** → **Location** li
 
 ### Notes
 
-- **It only sends while the map is open in front.** It sends every 10 seconds. Going back to the home screen, switching to another app or locking the screen stops sending; going back to the map sends again. It does not send while recording a track in the background either.
+- **It only sends while the map is open in front.** It sends every 10 seconds. Going back to the home screen, switching to another app or locking the screen stops sending; going back to the map sends again. It does not send while recording a track in the background either. To send all the time, turn on "Staying connected in the background" (above).
 - **Leaving the map does not turn sharing off.** It only pauses: on teammates' maps your dot stays at your last position, and turns grey after 5 minutes. For teammates to stop seeing you, tap **Stop sharing my location**.
 - **It is remembered for each project separately**, also after closing and opening GeoCrew again: the next time you open that project's map, it goes on sharing. It is off by default.
 - **It sends the longitude and latitude from the phone's positioning**, whatever coordinate system the layers use. Positions are only kept in the server's memory for 15 minutes, and are not written into the team's data; a server restart loses them. To keep the route you walked, record a track (chapter 5).

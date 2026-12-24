@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddTask
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -101,6 +102,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 
@@ -138,7 +140,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
  * changed; [onDelete] deletes it and [onMove] moves it to another layer;
- * [onShare] sends it into the team's chat, [onWay] shows the way there.
+ * [onShare] sends it into the team's chat, [onTask] gives someone a task
+ * there, [onWay] shows the way there.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS.
  *
@@ -168,6 +171,10 @@ fun FeatureForm(
     onWay: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
+    // For those who may give tasks: one for it.
+    onTask: (() -> Unit)? = null,
+    // What stands above the fields: where a feature under the team's review stands. It is told whether something is changed in the form.
+    above: (@Composable (edited: Boolean) -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -182,7 +189,13 @@ fun FeatureForm(
     val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
     val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
-    val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
+    val texts = remember { mutableStateMapOf<String, String>().apply { putAll(original) } }
+    // A teammate's change that comes in while the form is open shows, but not over what is typed here.
+    var before by remember { mutableStateOf(original) }
+    if (before != original) {
+        texts += afterChange(texts, before, original)
+        before = original
+    }
     val start = remember(coordinates) { coordinates?.let { degrees(it.first) to degrees(it.second) } }
     var longitude by remember(coordinates) { mutableStateOf(start?.first.orEmpty()) }
     var latitude by remember(coordinates) { mutableStateOf(start?.second.orEmpty()) }
@@ -305,6 +318,12 @@ fun FeatureForm(
         }
     }
 
+    val edited = !isNew && (
+        fields.any { settable(it.type) && texts[it.name].orEmpty() != original[it.name].orEmpty() } ||
+            attachments != null && files.toList() != attachments ||
+            start != null && if (byXY) startXY?.let { easting != it.first || northing != it.second } == true else longitude != start.first || latitude != start.second
+        )
+
     fun save() {
         val values = fields.filter {
             val text = texts[it.name].orEmpty()
@@ -342,6 +361,7 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }
@@ -355,6 +375,7 @@ fun FeatureForm(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    above?.invoke(edited)
                     if (start != null) {
                         // The header and "my position" on one line, the button's text ending where the fields end.
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -503,6 +524,14 @@ fun FeatureForm(
                             Icon(Icons.Rounded.Forum, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.chat_send_feature))
+                        }
+                    }
+                    if (onTask != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onTask, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.AddTask, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.task_give))
                         }
                     }
                     if (onMove != null) {
@@ -841,6 +870,10 @@ internal fun valueProblem(field: FormField, text: String): ValueProblem? {
         else -> null
     }
 }
+
+/** The [typed] texts of a form's fields once what is stored went from [was] to [now]: what the user changed stays, the rest is as stored. */
+internal fun afterChange(typed: Map<String, String>, was: Map<String, String>, now: Map<String, String>): Map<String, String> =
+    now.mapValues { (name, stored) -> typed[name]?.takeIf { it != was[name].orEmpty() } ?: stored }
 
 /** A number as people write it: 90, not 90.0. */
 internal fun plainNumber(x: Double): String = BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()
