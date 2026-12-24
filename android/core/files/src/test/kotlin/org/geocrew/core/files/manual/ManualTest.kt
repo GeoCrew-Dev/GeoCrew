@@ -19,7 +19,7 @@ class ManualTest {
 
     @Test
     fun bothLanguagesHaveTheSameSections() {
-        assertEquals((0..13).toList(), zh.chapters.map { it.number })
+        assertEquals(zh.chapters.indices.toList(), zh.chapters.map { it.number }, "a chapter is missing between two others")
         assertEquals(zh.chapters.map { it.number }, en.chapters.map { it.number })
         for (c in zh.chapters) assertEquals(c.sections.map { it.level }, en.chapter(c.number)!!.sections.map { it.level }, "chapter ${c.number}: a heading is missing in one language, or of another level")
     }

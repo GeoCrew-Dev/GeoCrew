@@ -268,6 +268,8 @@ fun TeamScreen(
     }
 
     // Back to the team this phone let go of, dissolved or only disconnected: tied again, then synced.
+    val signedOut = stringResource(R.string.team_back_out)
+    val dissolvedByLeader = stringResource(R.string.team_back_dissolved)
     fun backToTeam() = scope.launch {
         busy = true
         val done = graph.invoke(SyncActions.BACK)
@@ -275,8 +277,8 @@ fun TeamScreen(
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
         if (done is Outcome.Done) syncNow() else failure = (done as? Outcome.Failed)?.let {
             when (it.code) {
-                "unauthorized", "not_found", "forbidden" -> context.getString(R.string.team_back_out)
-                SyncActions.DISSOLVED -> context.getString(R.string.team_back_dissolved)
+                "unauthorized", "not_found", "forbidden" -> signedOut
+                SyncActions.DISSOLVED -> dissolvedByLeader
                 else -> null
             }
         } ?: sync.of(done)

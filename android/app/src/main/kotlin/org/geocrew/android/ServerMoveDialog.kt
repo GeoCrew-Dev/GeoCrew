@@ -18,7 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -40,7 +39,9 @@ import org.geocrew.storage.SyncActions
 @Composable
 internal fun ServerMoveDialog(graph: AppGraph, now: String, fingerprint: String?, onDismiss: () -> Unit, onMoved: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val offline = stringResource(R.string.team_server_moved_offline)
+    val other = stringResource(R.string.team_server_moved_other)
+    val notGeoCrew = stringResource(R.string.team_server_moved_not_geocrew)
     val sync = syncTexts()
     var typed by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -63,9 +64,9 @@ internal fun ServerMoveDialog(graph: AppGraph, now: String, fingerprint: String?
         }
         busy = false
         if (toCheck == null) wrong = when (code) {
-            SyncActions.OFFLINE -> context.getString(R.string.team_server_moved_offline)
-            ServerMove.NOT_THE_TEAM -> context.getString(R.string.team_server_moved_other)
-            ServerMove.NO_GEOCREW -> context.getString(R.string.team_server_moved_not_geocrew)
+            SyncActions.OFFLINE -> offline
+            ServerMove.NOT_THE_TEAM -> other
+            ServerMove.NO_GEOCREW -> notGeoCrew
             else -> sync.of(done)
         }
     }
