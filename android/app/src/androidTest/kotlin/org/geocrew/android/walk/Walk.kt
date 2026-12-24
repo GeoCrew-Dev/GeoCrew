@@ -404,7 +404,7 @@ abstract class Walk {
     // no place, and says it is at the list's top. The user does not see it.
     private fun placed(node: SemanticsNode): Boolean = generateSequence(node) { it.parent }.all { it.layoutInfo.isPlaced }
 
-    // The emulator's own "System UI isn't responding" lies over the app now and then, on a slow computer: it is told to wait.
+    // The emulator's own "System UI isn't responding" lies over the app now and then, on a slow computer: it is put away.
     // A window of the app's that has just opened or closed takes a moment too.
     private fun inFrontAgain() {
         if (scenario == null || nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
@@ -414,7 +414,7 @@ abstract class Walk {
             Thread.sleep(50)
             if (nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
         }
-        steps += "in front of the app: ${Phone.focus()}" + if (Phone.keepWaiting()) ", told to wait" else ""
+        steps += "in front of the app: ${Phone.focus()}" + if (Phone.putDialogAway()) ", put away" else ""
     }
 
     // The page, or the dialog or menu over it: the one that has the phone's attention.
@@ -628,6 +628,8 @@ abstract class Walk {
     private inner class Prepared : ExternalResource() {
         override fun before() {
             assumeTrue("walks delete every project: on an emulator only", Phone.isEmulator)
+            // One the system showed before the first walk, or since the last, would lie over all of them.
+            repeat(5) { if (Phone.putDialogAway()) Thread.sleep(500) }
             if (!withoutPermissions) Phone.grantAll()
             Phone.set(look)
             if (withoutPermissions) return

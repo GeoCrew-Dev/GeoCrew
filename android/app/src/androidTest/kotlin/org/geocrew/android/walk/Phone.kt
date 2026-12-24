@@ -70,14 +70,19 @@ object Phone {
         automation.setRotation(if (landscape) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0)
     }
 
-    /** Where the keyboard is on the screen; null while it is down. */
-    fun keyboard(): Rect? {
+    // Every window on the screen, the system's too: they are given only to who asked for them.
+    private fun windows(): List<AccessibilityWindowInfo> {
         val info = automation.serviceInfo
         if (info.flags and AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS == 0) {
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             automation.serviceInfo = info
         }
-        val window = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return null
+        return automation.windows.orEmpty()
+    }
+
+    /** Where the keyboard is on the screen; null while it is down. */
+    fun keyboard(): Rect? {
+        val window = windows().firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return null
         return Rect().also(window::getBoundsInScreen).takeIf { it.height() > 0 }
     }
 
@@ -123,10 +128,13 @@ object Phone {
     /** The window that has the phone's attention, as the system says; not always one of the app's. */
     fun focus(): String = shell("dumpsys window displays").lineSequence().firstOrNull { "mCurrentFocus" in it }?.trim() ?: "unknown"
 
-    /** Taps "Wait" when the system says that something is not responding; whether it did. */
-    fun keepWaiting(): Boolean = automation.windows.orEmpty().mapNotNull { it.root }
-        .flatMap { it.findAccessibilityNodeInfosByViewId("android:id/aerr_wait").orEmpty() }
-        .any { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+    /** Puts away a dialog of the system's that something is not responding or has stopped, which keeps the app from the user; whether there was one. */
+    fun putDialogAway(): Boolean {
+        val roots = windows().mapNotNull { it.root }
+        return listOf("android:id/aerr_wait", "android:id/aerr_close").any { id ->
+            roots.flatMap { it.findAccessibilityNodeInfosByViewId(id).orEmpty() }.any { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        }
+    }
 
     fun leave() {
         if (at == null) return

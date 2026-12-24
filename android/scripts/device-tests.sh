@@ -14,6 +14,10 @@ failed=0
 share=()
 [ "${PARTS:-1}" -gt 1 ] && share=("-Pandroid.testInstrumentationRunnerArguments.numShards=$PARTS" "-Pandroid.testInstrumentationRunnerArguments.shardIndex=$((PART - 1))")
 
+# The system's own programs may answer late on a busy computer, while it starts most of all: from the start on, without a
+# dialog about it, which would lie over the app in every walk (they put away one that came before this).
+adb shell settings put global hide_error_dialogs 1
+
 if [ "$only" != walks ]; then
   ./gradlew :storage:connectedDebugAndroidTest "${share[@]}" || failed=1
 fi
@@ -22,8 +26,6 @@ fi
 adb shell wm size 720x1560
 adb shell wm density 320
 adb shell rm -rf /data/local/tmp/walks
-# The system's own programs may answer late on a busy computer: without a dialog about it over the app.
-adb shell settings put global hide_error_dialogs 1
 
 # A team's server on this computer, for the walks that need a team; the emulator reaches it at 10.0.2.2.
 port=18600
