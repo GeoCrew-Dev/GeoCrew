@@ -3,10 +3,10 @@ package org.geocrew.android.walk.team
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
-import kotlin.test.assertEquals
 import org.geocrew.android.R
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Opening the team's data in QGIS (protocol v1 17), on a real server: from the team's page, a token made, seen once and ended. */

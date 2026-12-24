@@ -1,6 +1,5 @@
 package org.geocrew.android.walk.team
 
-import kotlin.test.assertFailsWith
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -10,6 +9,7 @@ import org.geocrew.android.walk.Walk
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.ServerError
 import org.geocrew.core.sync.SyncClient
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Someone uses the user's phone change code on a phone of their own: this one says so, and signs it out (protocol v1 10.2). */
@@ -28,7 +28,7 @@ class NewDeviceWalk : Walk() {
         tap(R.string.device_not_mine)
         see(R.string.device_out, seconds = 30)
         shot("out")
-        assertFailsWith<ServerError> { theirs.members(joined.workspace, joined.token) }
+        assertThrows(ServerError::class.java) { theirs.members(joined.workspace, joined.token) }
         tap(R.string.ok)
         gone(R.string.device_added_title)
     }
