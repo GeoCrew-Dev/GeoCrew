@@ -20,6 +20,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.LayerColors
 import org.geocrew.core.style.FittedStyle
 import org.geocrew.core.style.LayerStyle
@@ -142,7 +143,16 @@ class StyleActions(private val workspace: Workspace, private val folder: File) {
             } catch (_: BadCondition) {
                 false
             }
-        }
+        }.let { fit -> if (strange(project, layer, fit.style, fields.toMap())) FittedStyle(fit.style, fit.lost + StyleLoss(StyleLoss.Kind.VALUES, fit.style.field)) else fit }
+    }
+
+    // Whether [layer] has words in the field [style] goes by, and none of them is one the style has a colour for.
+    private fun strange(project: Project, layer: String, style: LayerStyle, fields: Map<String, String?>): Boolean {
+        val by = style.field?.takeIf { style.ranges == null && style.classes.isNotEmpty() && fields[it] == "string" } ?: return false
+        val column = ProjectFormat.identifier(by)
+        val from = "SELECT 1 AS one FROM ${ProjectFormat.identifier(layer)} WHERE $column"
+        val known = style.classes.joinToString { ProjectFormat.quote(it.value) }
+        return project.data { ds -> rows(ds, "$from <> '' LIMIT 1").isNotEmpty() && rows(ds, "$from IN ($known) LIMIT 1").isEmpty() }
     }
 
     private fun put(project: Project, styles: List<Pair<String, FittedStyle>>): ActionResult {

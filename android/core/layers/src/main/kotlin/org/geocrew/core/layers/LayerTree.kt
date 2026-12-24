@@ -76,6 +76,40 @@ object LayerTree {
         return nodes.map { n -> top[n.id]?.let { n.copy(parent = null, sort = it) } ?: n } + sheets.mapIndexed { i, id -> TreeNode(id, group = false, sort = top.size + i) }
     }
 
+    /**
+     * [nodes] once [sheets] (rasters, then basemaps) have places among the layers, with a place for each layer at the top that
+     * has none: a teammate's new one goes right under the lowest layer, as the last of the layers, and never under a sheet
+     * that is under them all. When two nodes at the top have one place, an older version of the app numbered the layers on
+     * their own again: then they are as it drew them, layers over sheets.
+     */
+    fun whole(nodes: List<TreeNode>, sheets: List<String>): List<TreeNode> {
+        val tree = tree(nodes)
+        val top = tree.map { it.first }
+        val placed = top.filter { it.sort != null }
+        if (placed.distinctBy { it.sort }.size < placed.size) {
+            val loose = top.map { it.id }.toSet().let { ids -> sheets.filter { it in ids } }
+            return over(nodes.filter { it.id !in loose }, loose)
+        }
+        val new = top.filter { it.sort == null && it.id !in sheets }
+        if (new.isEmpty()) return nodes
+        val last = tree.filter { it.first.sort != null }.indexOfLast { (node, children) -> node.id !in sheets && (children.isEmpty() || children.any { it.id !in sheets }) }
+        val at = (placed.take(last + 1) + new + placed.drop(last + 1)).withIndex().associate { (i, node) -> node.id to i }
+        return nodes.map { n -> at[n.id]?.let { n.copy(parent = null, sort = it) } ?: n }
+    }
+
+    /**
+     * [order] with its layers as [wanted] has them, and the sheets between them so that none covers a layer it did not
+     * cover: each goes right under the last of the layers it was under, in their new order. The order of the layers is the
+     * team's, where the sheets lie is this phone's.
+     */
+    fun reorder(order: List<String>, wanted: List<String>): List<String> {
+        val rank = wanted.withIndex().associate { (i, id) -> id to i }
+        val under = HashMap<Int, MutableList<String>>()
+        var passed = -1
+        for (id in order) rank[id]?.let { passed = maxOf(passed, it) } ?: run { under.getOrPut(passed) { ArrayList() } += id }
+        return under[-1].orEmpty() + wanted.flatMapIndexed { i, id -> listOf(id) + under[i].orEmpty() }
+    }
+
     /** The place among the nodes beside it that puts node [id] right over node [other], or right under it with [under]: the group, and the index for [move]. */
     fun beside(nodes: List<TreeNode>, id: String, other: String, under: Boolean = false): Pair<String?, Int> {
         val tree = tree(nodes.filter { it.id != id })

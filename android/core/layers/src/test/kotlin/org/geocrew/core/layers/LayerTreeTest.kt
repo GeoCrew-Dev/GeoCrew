@@ -103,6 +103,34 @@ class LayerTreeTest {
     }
 
     @Test
+    fun aLayerWithNoPlaceGoesUnderTheLowestLayerAndOverWhatIsUnderIt() {
+        val sheets = listOf("r1", "r2", "m1")
+        fun top(vararg nodes: TreeNode) = LayerTree.tree(LayerTree.whole(nodes.toList(), sheets)).map { it.first.id }
+        fun node(id: String, sort: Int?, made: Int = 0) = TreeNode(id, group = false, sort = sort, made = made)
+        assertEquals(listOf("a", "r1", "b", "c", "d", "r2", "m1"), top(node("a", 0), node("r1", 1), node("b", 2), node("r2", 3), node("m1", 4), node("c", null, 1), node("d", null, 2)))
+        assertEquals(listOf("c", "r1", "m1"), top(node("r1", 0), node("m1", 1), node("c", null)), "over all when it is the only one")
+        // A group counts by what is in it.
+        val group = TreeNode("g", group = true, sort = 1)
+        assertEquals(listOf("a", "g", "c", "m1"), top(node("a", 0), group, TreeNode("b", group = false, parent = "g", sort = 0), node("m1", 2), node("c", null)))
+        assertEquals(listOf("a", "c", "g", "m1"), top(node("a", 0), group, TreeNode("r1", group = false, parent = "g", sort = 0), node("m1", 2), node("c", null)))
+        // A basemap just added has no place, and gets none.
+        assertEquals(null, LayerTree.whole(listOf(node("a", 0), node("c", null), node("m1", null)), sheets).single { it.id == "m1" }.sort)
+        // Numbered again from 0 by a version that knew nothing of one list.
+        assertEquals(listOf("b", "a", "r2", "r1", "m1"), LayerTree.tree(LayerTree.whole(listOf(node("b", 0), node("a", 1), node("r2", 0), node("r1", 3), node("m1", 1)), listOf("r2", "r1", "m1"))).map { it.first.id })
+    }
+
+    @Test
+    fun theTeamsOrderPutsNoLayerUnderASheetItWasOver() {
+        fun order(now: String, wanted: String) = LayerTree.reorder(now.map { it.toString() }, wanted.map { it.toString() }).joinToString("")
+        assertEquals("cabR", order("abcR", "cab"), "one under all stays there")
+        assertEquals("baRc", order("aRbc", "bac"), "a was over it")
+        assertEquals("Rcba", order("Rabc", "cba"), "one over all too")
+        assertEquals("aRbS", order("aRbS", "ab"))
+        assertEquals("baRS", order("aRbS", "ba"))
+        assertEquals("RS", order("RS", ""))
+    }
+
+    @Test
     fun whatIsDrawnIsSheetsWithRunsOfLayersBetween() {
         fun slots(vararg order: String) = LayerTree.slots(order.toList()) { it.startsWith("r") }.map { it.sheet ?: it.layers.joinToString("+", "[", "]") }
         assertEquals(listOf("[a+b]", "r1", "[c]", "r2", "r3"), slots("a", "b", "r1", "c", "r2", "r3"))

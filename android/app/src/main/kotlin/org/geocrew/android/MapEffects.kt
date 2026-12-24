@@ -96,7 +96,7 @@ internal fun MapSetup(
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
                 draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.stack.ids(*SNAP_LAYERS)) else null) ?: point.wrap()
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.snapLayers(point.wrap())) else null) ?: point.wrap()
                 }
                 return@addOnMapClickListener true
             }
@@ -108,9 +108,13 @@ internal fun MapSetup(
             val at = map.projection.toScreenLocation(point)
             val reach = 24 * density
             val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
-            val hit = map.queryRenderedFeatures(near, *data.stack.ids(POINT_SOURCE)).firstOrNull()
-                ?: map.queryRenderedFeatures(near, *data.stack.ids(FEATURE_LINE, FEATURE_DASHES)).firstOrNull()
-                ?: map.queryRenderedFeatures(at, *data.stack.ids(FEATURE_FILL)).firstOrNull()
+            // From the top down, and nothing under a raster that hides it: what is picked is what is seen.
+            val here = point.wrap()
+            val hit = data.stack.seen(data.rasters, here.longitude, here.latitude).firstNotNullOfOrNull { band ->
+                map.queryRenderedFeatures(near, bandId(POINT_SOURCE, band)).firstOrNull()
+                    ?: map.queryRenderedFeatures(near, bandId(FEATURE_LINE, band), bandId(FEATURE_DASHES, band)).firstOrNull()
+                    ?: map.queryRenderedFeatures(at, bandId(FEATURE_FILL, band)).firstOrNull()
+            }
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false
             namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { onFeature(it, fid) } }
@@ -163,6 +167,10 @@ internal fun MapSetup(
     }
 }
 
+// The map's layers a drawing snaps to at [at]: those that are seen there.
+private fun MapProject.snapLayers(at: LatLng): Array<String> =
+    stack.seen(rasters, at.longitude, at.latitude).flatMap { band -> SNAP_LAYERS.map { bandId(it, band) } }.toTypedArray()
+
 /**
  * What the map shows, drawn again as it changes: the drawing or measurement in
  * hand, the rasters, the [track], the [phone] and where it points ([heading]),
@@ -200,7 +208,7 @@ internal fun MapContents(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.stack.ids(*SNAP_LAYERS))
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.snapLayers(c))
     }
 
     LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {

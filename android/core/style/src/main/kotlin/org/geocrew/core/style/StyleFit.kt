@@ -9,6 +9,9 @@ data class StyleLoss(val kind: Kind, val name: String? = null, val count: Int = 
         /** Ranges of field [name], which holds no numbers there: it is drawn in one colour. */
         NOT_NUMBERS,
 
+        /** The colours by field [name], none of whose values the layer has: everything is drawn as "other". */
+        VALUES,
+
         /** [count] rules whose conditions the layer cannot use. */
         RULES,
 

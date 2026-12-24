@@ -67,6 +67,7 @@ private class KeptStyle(val path: String, val layer: String)
 private fun lostText(lost: LostStyle): String = when (lost.what) {
     "field" -> stringResource(R.string.style_lost_field, lost.layer, lost.name)
     "not_numbers" -> stringResource(R.string.style_lost_numbers, lost.layer, lost.name)
+    "values" -> stringResource(R.string.style_lost_values, lost.layer, lost.name)
     "rules" -> pluralStringResource(R.plurals.style_lost_rules, lost.count, lost.layer, lost.count)
     "label" -> stringResource(R.string.style_lost_label, lost.layer, lost.name)
     else -> stringResource(R.string.style_lost_words, lost.layer)

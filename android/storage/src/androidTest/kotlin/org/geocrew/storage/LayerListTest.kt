@@ -120,14 +120,27 @@ class LayerListTest {
         project.deleteLayer("甲")
         again()
         assertEquals(listOf("丁", "新的", "晕渲", "img", "乙", geology.id, "丙"), list())
-        // The team's order of the layers: they change places among themselves.
+        // The team's order of the layers: no raster and no basemap comes to cover a layer that was over it.
         project.setOrder(listOf("丙", "丁", "乙"))
-        assertEquals(listOf("丙", "新的", "晕渲", "img", "丁", geology.id, "乙"), list())
+        assertEquals(listOf("丙", "丁", "新的", "晕渲", "img", "乙", geology.id), list())
         // Other basemaps in place of these.
         project.basemaps.replace(listOf("tianditu:cva" to "", "tianditu:vec" to ""))
         assertEquals(2, project.basemaps.list.size)
-        assertEquals(listOf("丙", "新的", "晕渲", "丁", "乙"), list().filter { n -> project.basemaps.list.none { it.id == n } })
+        assertEquals(listOf("丙", "丁", "新的", "晕渲", "乙"), list().filter { n -> project.basemaps.list.none { it.id == n } })
         assertEquals(listOf("tianditu:cva", "tianditu:vec"), project.basemaps.list.map { it.source })
+    }
+
+    /** A layer a teammate made comes with no place: it is the last of the layers, not under the imagery. */
+    @Test
+    fun aTeammatesNewLayerIsNotUnderTheBasemap() {
+        project.move(layer = "丙", index = 0)
+        fun theirs(name: String) = project.createSharedLayer(java.util.UUID.randomUUID().toString(), name, "POINT", "EPSG:4490", emptyList())
+        theirs("队友的")
+        assertEquals(listOf("丙", "甲", "乙", "队友的", "晕渲", "影像", "cia", "img"), list())
+        theirs("又一个")
+        project.setOrder(listOf("队友的", "丙", "甲", "乙", "又一个"))
+        again()
+        assertEquals(listOf("队友的", "丙", "甲", "乙", "又一个", "晕渲", "影像", "cia", "img"), list())
     }
 
     @Test

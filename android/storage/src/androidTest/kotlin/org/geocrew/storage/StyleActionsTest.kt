@@ -85,6 +85,21 @@ class StyleActionsTest {
         assertNull(kept("地层"), "one not picked stays as it was")
     }
 
+    /** The same field with other words in it: every feature would be drawn as "other", and nobody would know why. */
+    @Test
+    fun wordsTheStyleHasNoColourForAreSaid() {
+        layer("次级断层", "field-line", "类型" to "string")
+        done(run(Workspace.LAYER_STYLE, """{"layer": "断层", "style": {"field": "类型", "classes": [{"value": "正断层", "color": "#e53935"}, {"value": "它's", "color": "#1e88e5"}]}}"""))
+        fun copied() = lost(done(run(StyleActions.COPY, """{"layer": "断层", "to": ["次级断层"]}""")))["次级断层"]
+        fun line(kind: String) = workspace.current!!.data { ds -> ds.sql("INSERT INTO \"次级断层\" (\"类型\") VALUES ('$kind')") }
+        line("")
+        assertEquals(emptyList(), copied(), "nothing in the field yet")
+        line("逆断层")
+        assertEquals(listOf("values:类型"), copied())
+        line("正断层")
+        assertEquals(emptyList(), copied())
+    }
+
     @Test
     fun rangesNeedNumbersAndRulesWhatTheyAskFor() {
         done(run(Workspace.LAYER_STYLE, """{"layer": "地层", "style": {"field": "类型", "ranges": [{"from": 0, "to": 5, "color": "#1e88e5"}], "method": "equal"}}"""))

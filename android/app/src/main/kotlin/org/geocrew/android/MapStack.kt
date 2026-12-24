@@ -31,6 +31,19 @@ internal data class MapStack(val slots: List<LayerTree.Slot>) {
     /** The map's layers that draw [base] ([FEATURE_LINE], say) in every band. */
     fun ids(vararg bases: String): Array<String> = bases.flatMap { base -> bands.map { bandId(base, it) } }.toTypedArray()
 
+    /** The bands that can be seen where [covers] says of a raster or basemap, by its key, whether it hides what is under it: from the top, down to the first that does. */
+    fun seen(covers: (String) -> Boolean): List<Int> {
+        val seen = ArrayList<Int>()
+        for (slot in slots) if (slot.sheet == null) seen += seen.size else if (covers(slot.sheet!!)) break
+        return seen
+    }
+
+    /** [seen] at [longitude], [latitude] among [rasters]: one that shows, not see-through, hides what is under it as far as it reaches. */
+    fun seen(rasters: List<RasterInfo>, longitude: Double, latitude: Double): List<Int> = seen { key ->
+        val raster = rasters.firstOrNull { rasterKey(it.name) == key && it.visible && !it.missing && it.opacity >= 1f }
+        raster?.extent?.let { (west, south, east, north) -> latitude in south..north && (longitude in west..east || longitude + 360 in west..east) } ?: false
+    }
+
     companion object {
         val EMPTY = MapStack(LayerTree.slots(emptyList()) { false })
 

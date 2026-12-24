@@ -211,7 +211,7 @@ A layer's ⋮ → **Copy or save style**, then pick what to do at the top:
 - **Save to a file**: makes a small file in the export folder (the layer's name and "style", `.json`), and **Share** sends it to someone. It holds the style only, no features. When the team doesn't let its data leave the app, it can't be saved.
 - **Take from a file**: lists the styles saved in the export folder; pick one and tap **Use it**. For one someone sent you, tap **Choose another file on this phone**. It works in another project and on another phone.
 
-When a layer lacks a field the style needs, it gets what it can take, and what it can't is written out: without the field that classes or ranges go by, all of it is one colour; rules it can't use are left out; without the field for labels, its features are labelled by name.
+When a layer lacks a field the style needs, it gets what it can take, and what it can't is written out: without the field that classes or ranges go by, all of it is one colour; rules it can't use are left out; without the field for labels, the name field is used if there is one. It also says when the field is there but none of its values is one the style has a colour for.
 
 ### Picking a colour
 

@@ -162,11 +162,12 @@
     </plurals>
     <string name="style_lost_field">“%1$s”没有字段“%2$s”，分不了颜色，全部用一种颜色。</string>
     <string name="style_lost_numbers">“%1$s”的字段“%2$s”不是数字，分不了级，全部用一种颜色。</string>
+    <string name="style_lost_values">“%1$s”的“%2$s”没有一个值和样式里的对得上，现在全部按「其他」的颜色画。</string>
     <plurals name="style_lost_rules">
         <item quantity="other">有 %2$d 条规则“%1$s”用不了（多半是缺字段），没有带过去。</item>
     </plurals>
-    <string name="style_lost_label">“%1$s”没有字段“%2$s”，标注改成标名称。</string>
-    <string name="style_lost_words">标注的表达式“%1$s”用不了（多半是缺字段），改成标名称。</string>
+    <string name="style_lost_label">“%1$s”没有字段“%2$s”，标注改成标名称字段，没有名称字段就不标。</string>
+    <string name="style_lost_words">标注的表达式“%1$s”用不了（多半是缺字段），改成标名称字段，没有名称字段就不标。</string>
     <string name="style_not_style">这个文件里没有样式。要选用「存成文件」存出来的 .json 文件。</string>
     <string name="style_newer">这个样式是新版本的同勘存的，先更新应用再用。</string>
     <string name="style_no_file">这个文件已经不在了，换一个。</string>

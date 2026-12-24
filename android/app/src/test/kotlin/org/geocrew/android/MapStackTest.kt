@@ -29,6 +29,18 @@ class MapStackTest {
     }
 
     @Test
+    fun whatARasterHidesIsNotPicked() {
+        val stack = stack(layerKey("点"), rasterKey("地质图"), layerKey("钻孔"), basemapKey("img"), layerKey("面"))
+        fun raster(visible: Boolean = true, opacity: Float = 1f) =
+            listOf(RasterInfo("r", "地质图", java.io.File("a.tif"), false, visible, opacity, Json.parseToJsonElement("""{"extent": [110.0, 30.0, 111.0, 31.0]}""").jsonObject))
+        assertEquals(listOf(0), stack.seen(raster(), 110.5, 30.5))
+        assertEquals(listOf(0, 1, 2), stack.seen(raster(), 112.0, 30.5), "beside it")
+        assertEquals(listOf(0, 1, 2), stack.seen(raster(opacity = 0.6f), 110.5, 30.5), "seen through it")
+        assertEquals(listOf(0, 1, 2), stack.seen(raster(visible = false), 110.5, 30.5))
+        assertEquals(listOf(0), MapStack.EMPTY.seen(raster(), 110.5, 30.5))
+    }
+
+    @Test
     fun whatIsDrawnOfALowerLayerSaysItsBand() {
         val layers = Json.parseToJsonElement("""[{"name": "点", "id": "a", "geometry": "POINT", "made": 0}, {"name": "线", "id": "b", "geometry": "LINESTRING", "made": 1, "style": {"label": "名称"}}]""").jsonArray.map { it.jsonObject }
         fun collection(geometry: String) = Json.parseToJsonElement("""{"fields": [{"name": "名称", "type": "string"}], "features": [{"type": "Feature", "id": 1, "geometry": $geometry, "properties": {"名称": "F1"}}]}""").jsonObject

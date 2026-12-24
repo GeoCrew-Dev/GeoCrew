@@ -170,12 +170,13 @@
     </plurals>
     <string name="style_lost_field">“%1$s” has no field “%2$s” to colour by, so all of it is one colour.</string>
     <string name="style_lost_numbers">Field “%2$s” of “%1$s” holds no numbers to range over, so all of it is one colour.</string>
+    <string name="style_lost_values">No value of “%2$s” in “%1$s” is one the style has a colour for, so all of it is drawn as “Other”.</string>
     <plurals name="style_lost_rules">
         <item quantity="one">%2$d rule was left out: “%1$s” cannot use it, most likely for want of a field.</item>
         <item quantity="other">%2$d rules were left out: “%1$s” cannot use them, most likely for want of a field.</item>
     </plurals>
-    <string name="style_lost_label">“%1$s” has no field “%2$s”, so its features are labelled by name.</string>
-    <string name="style_lost_words">“%1$s” cannot use the labels\' expression, most likely for want of a field, so its features are labelled by name.</string>
+    <string name="style_lost_label">“%1$s” has no field “%2$s” to label by: the name field is used instead, if there is one.</string>
+    <string name="style_lost_words">“%1$s” cannot use the labels\' expression, most likely for want of a field: the name field is used instead, if there is one.</string>
     <string name="style_not_style">There is no style in this file. Choose a .json file made with “Save to a file”.</string>
     <string name="style_newer">A newer version of GeoCrew saved this style. Update the app, then try again.</string>
     <string name="style_no_file">This file is gone. Choose another.</string>

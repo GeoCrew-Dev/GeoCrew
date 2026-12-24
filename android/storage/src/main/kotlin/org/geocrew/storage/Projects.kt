@@ -1286,8 +1286,11 @@ class Project internal constructor(
         val rasters = rasters
         if (!mixed) return LayerTree.over(own, rasters.map { it.id } + basemaps.list.map { Basemaps.key(it.id) })
         val display = readDisplay(dataset)
-        return own + rasters.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) } +
-            basemaps.list.map { b -> TreeNode(Basemaps.key(b.id), group = false, sort = display[Basemaps.key(b.id)]?.sort) }
+        val maps = basemaps.list.map { b -> TreeNode(Basemaps.key(b.id), group = false, sort = display[Basemaps.key(b.id)]?.sort) }
+        return LayerTree.whole(
+            own + rasters.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) } + maps,
+            rasters.map { it.id } + maps.sortedBy { it.sort ?: -1 }.map { it.id },
+        )
     }
 
     /** Whether layer [layer] shows on the map: its own switch, and its group's. */
@@ -1502,18 +1505,15 @@ class Project internal constructor(
         require(names.size == layers.size && names.toSet() == layers.map { it.name }.toSet()) { "name every layer once" }
         val at = names.withIndex().associate { (i, n) -> layers.single { it.name == n }.id to i }
         val places = LinkedHashMap<String, Place>()
-        // The layers go where layers were: rasters and basemaps, and groups of them alone, keep their places among them.
-        fun <T> sorted(all: List<T>, moves: (T) -> Boolean, by: (T) -> Int): List<T> {
-            val next = all.filter(moves).sortedBy(by).iterator()
-            return all.map { if (moves(it)) next.next() else it }
-        }
-        val top = sorted(LayerTree.tree(nodes()), { (node, children) -> node.id in at || node.group && (children.isEmpty() || children.any { it.id in at }) }) { (node, children) ->
-            if (node.group) children.mapNotNull { at[it.id] }.minOrNull() ?: Int.MAX_VALUE else at.getValue(node.id)
-        }
-        for ((i, pair) in top.withIndex()) {
-            val (node, children) = pair
-            places[node.id] = Place(null, i)
-            sorted(children, { it.id in at }) { at.getValue(it.id) }.forEachIndexed { j, c -> places[c.id] = Place(node.id, j) }
+        // A group goes by its first layer, one with nothing in it after all; one of rasters alone lies among the layers as a raster does.
+        val tree = LayerTree.tree(nodes())
+        fun rank(node: TreeNode, children: List<TreeNode>): Int? =
+            if (!node.group) at[node.id] else if (children.isEmpty()) Int.MAX_VALUE else children.mapNotNull { at[it.id] }.minOrNull()
+        val wanted = tree.mapNotNull { (node, children) -> rank(node, children)?.let { node.id to it } }.sortedBy { it.second }.map { it.first }
+        LayerTree.reorder(tree.map { it.first.id }, wanted).forEachIndexed { i, id -> places[id] = Place(null, i) }
+        for ((node, children) in tree) {
+            val own = children.map { it.id }
+            LayerTree.reorder(own, own.filter { it in at }.sortedBy(at::getValue)).forEachIndexed { j, id -> places[id] = Place(node.id, j) }
         }
         try {
             dataset.transaction { writePlaces(places) }
