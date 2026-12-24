@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.sync.MAX_TASK_TEXT
 
@@ -103,7 +104,10 @@ fun CallsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onWay: (Gu
             TopAppBar(
                 title = { Text(stringResource(R.string.call_title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                actions = { if (desk.busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp) },
+                actions = {
+                    if (desk.busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp)
+                    HelpButton(Help.CALLS)
+                },
             )
         },
     ) { padding ->

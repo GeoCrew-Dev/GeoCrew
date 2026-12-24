@@ -35,6 +35,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,6 +52,7 @@ import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /**
@@ -234,7 +236,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                 } else {
                     ModelClient(own!!)
                 }
-                val planner = Planner(client)
+                // Sums, units and dates are worked out on the phone at once, for the model to go on with.
+                val planner = Planner(client, look = { action, params -> runBlocking { lookedUp(graph.invokeAs(Caller.AI, action, params)) } })
                 planner.plan(said.trim(), graph.registry.specs(), where).also {
                     // The team's use is counted by its server; the user's own here.
                     if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
@@ -320,7 +323,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         onDismissRequest = onDismiss,
         twoPane = true,
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-        title = { Text(stringResource(R.string.map_ai)) },
+        title = { TitleWithHelp(stringResource(R.string.map_ai), Help.ASSISTANT) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
@@ -370,6 +373,14 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             }
         },
     )
+}
+
+// What a sum, a unit or a date came to, as the model reads it.
+private fun lookedUp(o: Outcome): String = when (o) {
+    is Outcome.Done -> o.output.toString()
+    is Outcome.Failed -> "Failed: ${o.message}"
+    is Outcome.Invalid -> "Invalid: ${o.reason}"
+    else -> "Not done"
 }
 
 /**

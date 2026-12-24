@@ -111,6 +111,7 @@ internal fun failures() = Failures(
         "same-layer" to stringResource(R.string.failure_same_layer),
         "not-editing" to stringResource(R.string.failure_not_editing),
         "nothing" to stringResource(R.string.failure_nothing),
+        NO_ROOM to stringResource(R.string.first_no_space),
     ),
     stringResource(R.string.action_failed),
 )

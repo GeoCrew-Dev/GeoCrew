@@ -18,15 +18,33 @@ class AnalysisWalk : Walk() {
         see(R.string.tool_run)
     }
 
-    @Test
-    fun everyForm() {
+    // Every form of a group in a walk of its own, so that two emulators can share them out.
+    private fun everyFormOf(group: String) {
         open(Sample(look.chinese).also { it.make(this) }.project)
-        for ((group, tools) in toolsByGroup()) for (tool in tools) {
+        for (tool in toolsByGroup().toMap().getValue(group)) {
             form(group, tool.id)
             shot(tool.id.removePrefix("analysis.").replace('_', '-'))
             tap(R.string.cancel)
         }
     }
+
+    @Test
+    fun overlayForms() = everyFormOf(AnalysisActions.OVERLAY)
+
+    @Test
+    fun geometryForms() = everyFormOf(AnalysisActions.GEOMETRY)
+
+    @Test
+    fun checkForms() = everyFormOf(AnalysisActions.CHECK)
+
+    @Test
+    fun statisticsForms() = everyFormOf(AnalysisActions.STATISTICS)
+
+    @Test
+    fun elevationForms() = everyFormOf(AnalysisActions.ELEVATION)
+
+    @Test
+    fun geologyForms() = everyFormOf(AnalysisActions.GEOLOGY)
 
     @Test
     fun buffer() {

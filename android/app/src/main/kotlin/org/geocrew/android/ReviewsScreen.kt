@@ -58,6 +58,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.Workspace
 
 /**
@@ -104,6 +105,7 @@ fun ReviewsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
                         // What changed on the server comes by itself; a row it is about comes with a sync.
                         IconButton(onClick = { scope.launch { graph.sync(); desk.load() } }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.team_sync_now)) }
                     }
+                    if (picked == null) HelpButton(Help.REVIEWS)
                 },
             )
         },

@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -26,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -82,31 +78,32 @@ internal fun TaskPlacePanel(mode: MeasureMode, points: List<LatLng>, onKind: (Me
         shadowElevation = 3.dp,
         modifier = Modifier.widthIn(max = 560.dp),
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)) {
-            Icon(Icons.Rounded.AddTask, null, modifier = Modifier.padding(top = 12.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.task_pick_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.measure_undo)) }
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
-                }
-                Text(
-                    stringResource(
-                        when (mode) {
-                            MeasureMode.TASK_LINE -> R.string.task_pick_line
-                            MeasureMode.TASK_AREA -> R.string.task_pick_area
-                            else -> R.string.task_pick_point
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((kind, label) in listOf(MeasureMode.TASK_POINT to R.string.task_kind_point, MeasureMode.TASK_LINE to R.string.task_kind_line, MeasureMode.TASK_AREA to R.string.task_kind_area)) {
-                        FilterChip(selected = mode == kind, onClick = { onKind(kind) }, label = { Text(stringResource(label)) })
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 8.dp)) {
+            PanelRow(
+                icon = { Icon(Icons.Rounded.AddTask, null, modifier = Modifier.padding(end = 12.dp)) },
+                words = {
+                    Column {
+                        Text(stringResource(R.string.task_pick_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(
+                                when (mode) {
+                                    MeasureMode.TASK_LINE -> R.string.task_pick_line
+                                    MeasureMode.TASK_AREA -> R.string.task_pick_area
+                                    else -> R.string.task_pick_point
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
-                    Button(onClick = onNext, enabled = points.size >= pointsNeeded(mode)) { Text(stringResource(R.string.task_next)) }
+                },
+                buttons = { IconButton(onClick = onUndo, enabled = points.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.measure_undo)) } },
+                close = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+            )
+            FlowRow(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((kind, label) in listOf(MeasureMode.TASK_POINT to R.string.task_kind_point, MeasureMode.TASK_LINE to R.string.task_kind_line, MeasureMode.TASK_AREA to R.string.task_kind_area)) {
+                    FilterChip(selected = mode == kind, onClick = { onKind(kind) }, label = { Text(stringResource(label)) })
                 }
+                Button(onClick = onNext, enabled = points.size >= pointsNeeded(mode)) { Text(stringResource(R.string.task_next)) }
             }
         }
     }

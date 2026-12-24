@@ -28,6 +28,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ServerMove
 import org.geocrew.storage.SyncActions
 
@@ -77,7 +78,7 @@ internal fun ServerMoveDialog(graph: AppGraph, now: String, fingerprint: String?
     AppDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         icon = { Icon(Icons.Rounded.Dns, null) },
-        title = { Text(stringResource(R.string.team_server_moved_title)) },
+        title = { TitleWithHelp(stringResource(R.string.team_server_moved_title), Help.SERVER_MOVED) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.team_server_moved_body))

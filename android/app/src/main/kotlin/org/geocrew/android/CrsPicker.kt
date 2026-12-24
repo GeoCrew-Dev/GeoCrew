@@ -66,6 +66,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.GaussCrs
@@ -257,6 +258,7 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
                 TopAppBar(
                     title = { Text(stringResource(R.string.layer_crs)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.CRS) },
                 )
             },
         ) { padding ->

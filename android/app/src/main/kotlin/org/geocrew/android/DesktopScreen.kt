@@ -57,6 +57,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.DesktopActions
 import org.geocrew.storage.StatsActions
@@ -116,7 +117,10 @@ fun DesktopScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.desktop_title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                actions = { if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp) },
+                actions = {
+                    if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp)
+                    HelpButton(Help.DESKTOP)
+                },
             )
         },
     ) { padding ->
