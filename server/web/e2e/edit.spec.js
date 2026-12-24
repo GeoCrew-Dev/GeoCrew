@@ -229,3 +229,29 @@ test('two people change the same thing: the page asks which; one who may only ch
   await expect(button('changeFields')).toHaveCount(0)
   await expect(button('movePoint')).toHaveCount(0)
 })
+
+test('what is being written survives a change of what one may do', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '改权限' })
+  const { leader, li } = team.people
+  await signIn(page, li)
+  await open(page, team, team.places['point:11'])
+  const card = page.locator('.card')
+  await card.getByRole('button', { name: words('changeFields') }).click()
+  await card.getByLabel('倾角').fill('45')
+  const base = async () => (await leader.call('GET', '/roles')).find((r) => r.id === 'member')
+  let role = await base()
+  const news = () => page.waitForResponse((r) => r.url().endsWith('/access'))
+  let told = news()
+  await leader.call('PATCH', '/roles/member', { permissions: { ...role.permissions, start_rollcall: true }, base_version: role.version })
+  await told
+  await expect(page.locator('.layers li', { hasText: '地质点' })).toContainText(words('rows', { n: 64 }))
+  await expect(card.getByLabel('倾角')).toHaveValue('45')
+  await expect(card.getByRole('button', { name: words('save') })).toBeEnabled()
+  // Now they may really not: said so, and what they wrote is still there.
+  role = await base()
+  await leader.call('PATCH', '/roles/member', { permissions: { ...role.permissions, edit_rows: 'none' }, base_version: role.version })
+  await expect(card.getByRole('alert')).toHaveText(words('barredNow'))
+  await expect(card.getByRole('button', { name: words('save') })).toBeDisabled()
+  await expect(card.getByLabel('倾角')).toHaveValue('45')
+  await shot('8b-barred')
+})

@@ -47,6 +47,16 @@ export function sumBy(cells, by) {
   return out
 }
 
+// Everyone who shows in [cells], in the order their colours go by: the team's ([here], those who left after). When there are
+// more of them than [most] colours, those who collected most come first, still in that order among themselves.
+export function inOrder(cells, here, most) {
+  const sums = sumBy(cells, (c) => c.member)
+  const all = [...here, ...[...sums.keys()].filter((m) => !here.includes(m)).sort()]
+  if (here.length <= most) return all
+  const top = new Set([...sums].sort((a, b) => b[1].rows - a[1].rows).slice(0, most).map(([m]) => m))
+  return [...all.filter((m) => top.has(m)), ...all.filter((m) => sums.has(m) && !top.has(m))]
+}
+
 // The key of a cell's value: apart for text and numbers that look the same, for none, and for the rest.
 export const valueKey = (c) => (c.other ? 'other' : c.value === null || c.value === undefined ? 'none' : JSON.stringify(c.value))
 

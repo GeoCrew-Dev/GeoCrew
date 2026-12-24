@@ -3,7 +3,7 @@ import { api } from './api.js'
 import { Bars, colourOf, Columns, MOST_COLOURS } from './Charts.jsx'
 import { whyNot } from './Chat.jsx'
 import { LANG, t } from './i18n.js'
-import { columnsOver, csvOf, rangeOf, stacked, sumBy, valueKey } from './stats.js'
+import { columnsOver, csvOf, inOrder, rangeOf, stacked, sumBy, valueKey } from './stats.js'
 
 const RANGES = [['7', 'week'], ['30', 'month30'], ['all', 'allDays']]
 // Counting the whole team again is work for the server: while things keep coming in, not more often than this.
@@ -13,6 +13,9 @@ const locale = LANG === 'en' ? 'en' : 'zh-CN'
 const utc = (day, how) => new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { timeZone: 'UTC', ...how })
 const dayText = (day) => utc(day, { month: 'numeric', day: 'numeric' })
 const km = (metres) => (metres / 1000).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+// A line of forty metres is no 0.0 kilometres.
+const far = (metres) => (metres > 0 && metres < 1000 ? { n: Math.max(1, Math.round(metres)).toLocaleString(locale), unit: t('metresWord') } : { n: km(metres), unit: t('kmWord') })
+const farText = (metres) => (metres > 0 && metres < 1000 ? t('metresLong', { n: far(metres).n }) : t('kmLong', { n: km(metres) }))
 const count = (n) => n.toLocaleString(locale)
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10)
 
@@ -28,9 +31,11 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
 
   const own = typeof days === 'object'
   const range = rangeOf(days, today())
+  const reversed = !!range.from && !!range.to && range.from > range.to
   const chosen = layers.find((l) => l.id === layer)
   const query = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '+00:00', ...(range.from && { from: range.from }), ...(range.to && { to: range.to }), ...(chosen && { layer }), ...(chosen && field && { field }) }).toString()
   useEffect(() => {
+    if (reversed) return
     const { key, at } = asked.current
     const wait = key === query ? Math.max(0, at + AGAIN - Date.now()) : 0
     const timer = setTimeout(() => {
@@ -49,11 +54,7 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
   const cells = got?.cells ?? []
   const nameOf = (id) => names[id] ?? t('leftTeam')
   // The colour is the person's, whatever is being counted: by their place among the members, those who left after.
-  const members = useMemo(() => {
-    const here = Object.keys(names)
-    const seen = new Set(cells.map((c) => c.member))
-    return [...here, ...[...seen].filter((m) => !names[m]).sort()].filter((m) => here.length <= MOST_COLOURS || seen.has(m))
-  }, [names, got])
+  const members = useMemo(() => inOrder(cells, Object.keys(names), MOST_COLOURS), [names, got])
   const over = useMemo(() => {
     if (!cells.length) return { unit: 'day', columns: [] }
     const { unit, columns } = columnsOver(range.from ?? cells[0].day, range.to ?? cells.at(-1).day)
@@ -91,7 +92,7 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
     <section class="stats" aria-label={t('stats')}>
       <div class="card-head">
         <strong>{t('stats')}</strong>
-        <button class="link" disabled={!cells.length} onClick={save}>{t('saveCsv')}</button>
+        <button class="link" disabled={!cells.length || reversed} onClick={save}>{t('saveCsv')}</button>
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       <div class="stats-ask">
@@ -124,13 +125,14 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
       </div>
       {error && <p class="warn" role="alert">{error}</p>}
       {!got && !error && <p class="muted">{t('loading')}</p>}
-      {got && cells.length === 0 && <p class="muted">{t('nothingThen')}</p>}
+      {reversed && <p class="warn" role="alert">{t('daysReversed')}</p>}
+      {!reversed && got && cells.length === 0 && <p class="muted">{t('nothingThen')}</p>}
       {got?.unmeasured > 0 && <p class="warn small">{t('notMeasured', { n: got.unmeasured })}</p>}
-      {cells.length > 0 && (
+      {!reversed && cells.length > 0 && (
         <div class={`stats-body${got.query === query ? '' : ' old'}`}>
           <ul class="tiles">
             <li><b>{count(total.rows)}</b> {t('rowsWord')}</li>
-            {total.metres !== null && <li><b>{km(total.metres)}</b> {t('kmWord')}</li>}
+            {total.metres !== null && <li><b>{far(total.metres).n}</b> {far(total.metres).unit}</li>}
             <li><b>{count(people.size)}</b> {t('peopleWord')}</li>
             <li><b>{count(new Set(cells.map((c) => c.day)).size)}</b> {t('daysWord')}</li>
           </ul>
@@ -156,13 +158,13 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
           {total.metres !== null && (
             <figure>
               <figcaption>{t('kmPerPerson')}</figcaption>
-              <Bars bars={ranked(people, nameOf, (s) => s.metres ?? 0, (s) => km(s.metres))} more={more} />
+              <Bars bars={ranked(people, nameOf, (s) => s.metres ?? 0, (s) => farText(s.metres))} more={more} />
             </figure>
           )}
           {total.metres !== null && !byField && !chosen && (
             <figure>
               <figcaption>{t('kmPerLayer')}</figcaption>
-              <Bars bars={ranked(parts, layerName, (s) => s.metres ?? 0, (s) => km(s.metres))} more={more} />
+              <Bars bars={ranked(parts, layerName, (s) => s.metres ?? 0, (s) => farText(s.metres))} more={more} />
             </figure>
           )}
           <figure class="wide">

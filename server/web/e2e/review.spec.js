@@ -98,3 +98,31 @@ test('whoever collected it sees what came back and why, and cannot review', asyn
   await leader.call('PUT', `/reviews/layers/${layer}`, { on: false })
   await expect(open).toHaveCount(0)
 })
+
+test('the keys mark nothing that is not looked at: not under a call for help, nor with a reason half written', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '按错' })
+  const { leader, li } = team.people
+  const layer = team.layers.points.id
+  await leader.call('PUT', `/reviews/layers/${layer}`, { on: true })
+  await signIn(page, leader)
+  await page.locator('.open-review').click()
+  const panel = page.locator('.review')
+  await expect(panel.locator('dl')).toContainText('D001')
+  await page.keyboard.press('p')
+  await expect(panel.locator('dl')).toContainText('D002')
+  await li.call('POST', '/calls', { id: team.id('sos'), kind: 'help', text: '', at: new Date().toISOString(), client_now: new Date().toISOString() })
+  const help = page.locator('.help')
+  await expect(help).toBeVisible()
+  await page.keyboard.press('p')
+  await page.keyboard.press('p')
+  await help.getByRole('button', { name: words('close'), exact: true }).click()
+  await expect(panel.locator('dl')).toContainText('D002')
+
+  await page.keyboard.press('r')
+  await panel.locator('textarea').fill('照片糊了')
+  await page.locator('.map canvas').first().focus()
+  await page.keyboard.press('p')
+  await expect(panel.locator('textarea')).toHaveValue('照片糊了')
+  await shot('96-half')
+  expect(Object.values(await reviewsOf(leader)).filter((r) => r.state !== 'pending')).toHaveLength(1)
+})

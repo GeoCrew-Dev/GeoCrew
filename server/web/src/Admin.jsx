@@ -72,7 +72,11 @@ function Member({ m, base, team, act, stamp }) {
     setError('')
     promise.then(() => setSure(null), (e) => setError(whyNot(e))).finally(() => setBusy(false))
   }
-  const give = (role, on) => run(act('PATCH', `/members/${m.id}`, { roles: on ? [...m.roles, role.id] : m.roles.filter((x) => x !== role.id) }))
+  // The whole list goes: read again first, so that what someone else has just given stays.
+  const give = async (role, on) => {
+    const now = (await api('GET', `${base}/members`)).data.find((x) => x.id === m.id)?.roles ?? m.roles
+    return act('PATCH', `/members/${m.id}`, { roles: on ? [...new Set([...now, role.id])] : now.filter((x) => x !== role.id) })
+  }
   const mine = m.roles.map((id) => roles.find((r) => r.id === id)).filter(Boolean)
   return (
     <li>
@@ -85,7 +89,7 @@ function Member({ m, base, team, act, stamp }) {
         <div class="chips" role="group" aria-label={t('rolesOf', { name: m.nickname })}>
           {roles.map((r) => {
             const on = m.roles.includes(r.id)
-            return <button key={r.id} class={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy || !mayRole(team, r, 'manage_members')} onClick={() => give(r, !on)}>{r.name}</button>
+            return <button key={r.id} class={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy || !mayRole(team, r, 'manage_members')} onClick={() => run(give(r, !on))}>{r.name}</button>
           })}
         </div>
       )}

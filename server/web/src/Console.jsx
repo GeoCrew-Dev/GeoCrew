@@ -181,8 +181,8 @@ export function Console({ session, onSignedOut }) {
         case 'access_changed':
           // What this member sees changed: rows of layers no longer theirs never come as gone (protocol 10.4),
           // so the console starts over from nothing.
+          // What is being written stays: most such changes have nothing to do with it (Editing.jsx, barred).
           team.current = emptyTeam()
-          setEditing(null)
           setVersion((v) => v + 1)
           update(false)
           break
@@ -527,7 +527,7 @@ export function Console({ session, onSignedOut }) {
           setSide('tasks')
         }}
       />
-      {editing && <Editing key={editing.id} editing={editing} onEditing={setEditing} onSave={saveRow} onClose={() => setEditing(null)} />}
+      {editing && <Editing key={editing.id} editing={editing} barred={!!edits.access && !may(edits.access, 'edit_rows', editing.layer.id, session.member, editing.row?.owner)} onEditing={setEditing} onSave={saveRow} onClose={() => setEditing(null)} />}
       {!editing && cardRow && layers[cardRow.layer] && (
         <Card layer={layers[cardRow.layer]} row={cardRow} names={names} conflicts={conflicts.filter((c) => c.row === cardRow.id)} review={saidOf(cardRow)} onSettle={settle} onClose={() => setCard(null)}>
           {may(edits.access, 'edit_rows', cardRow.layer, session.member, cardRow.owner) && (
@@ -626,6 +626,7 @@ export function Console({ session, onSignedOut }) {
           mayReview={mayReview}
           leader={!!edits.access?.leader}
           keep={chat.keep}
+          busyElsewhere={!!editing}
           chosen={reviewing}
           onChosen={(id) => { setReviewing(id); if (id) setCard(null) }}
           onShow={showReviewed}
