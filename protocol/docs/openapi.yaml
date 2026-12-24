@@ -750,8 +750,11 @@ paths:
     post:
       tags: [view]
       operationId: createViewLink
-      summary: Make a read-only, expiring view link (capability "view")
+      summary: Make a read-only, expiring view link (leader only, capability "view")
       description: |
+        Leaders only, for at most 24 hours: whoever holds the link needs no
+        login. A member gets `403 forbidden`.
+
         The token (prefix `v_`) reads as the calling member with the
         readonly role, and cannot write anything, post comments (urgent
         ones included), register push or send positions. Its realtime
@@ -765,7 +768,7 @@ paths:
             schema:
               type: object
               properties:
-                hours: { type: integer, minimum: 1, maximum: 168, default: 24 }
+                hours: { type: integer, minimum: 1, maximum: 24, default: 24 }
       responses:
         "201":
           description: New link

@@ -154,7 +154,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+ws+"/files/{sha}", s.view(s.getFile))
 	mux.Handle("HEAD "+ws+"/files/{sha}", s.view(s.getFile))
 	mux.Handle("GET "+ws+"/ws", s.view(s.realtime))
-	mux.Handle("POST "+ws+"/view-links", s.auth(s.createViewLink, anyRole))
+	mux.Handle("POST "+ws+"/view-links", s.auth(s.createViewLink, leaderOnly))
 	mux.Handle("DELETE "+ws+"/view-links", s.auth(s.revokeViewLinks, anyRole))
 	mux.HandleFunc("GET /view/{$}", s.viewPage)
 	// Read-only MCP tools for AI clients (protocol §11). A view link is the

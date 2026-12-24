@@ -166,7 +166,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<invite_code>
 | GET / HEAD | `/api/v0/workspaces/{id}/files/{sha256}` | 任意 | 下载附件 / 查询是否存在 |
 | GET | `/api/v0/workspaces/{id}/ws` | 任意 | 升级为 WebSocket 实时通道 |
 | GET / PUT / DELETE | `/api/v0/workspaces/{id}/push` | 任意 | 查看、登记、取消我的推送地址（见第 9 节） |
-| POST / DELETE | `/api/v0/workspaces/{id}/view-links` | 任意（不含查看链接本身） | 生成一个只读查看链接 / 撤销我生成的全部查看链接（见第 10 节） |
+| POST / DELETE | `/api/v0/workspaces/{id}/view-links` | 组长 / 任意（不含查看链接本身） | 生成一个只读查看链接 / 撤销我生成的全部查看链接（见第 10 节） |
 | POST | `/api/v0/workspaces/{id}/ai-links` | 组长、组员 | 生成一个 AI 写入链接，只在 MCP 地址上有效（见第 11.1 节） |
 | POST | `/api/v0/workspaces/{id}/mcp` | 任意（含查看链接） | 供 AI 工具读取工作组的 MCP 接口（JSON-RPC 2.0，见第 11 节）。能力名 `mcp` |
 | GET | `/view/` | 无 | 浏览器查看页（令牌在网址 `#` 后面，见第 10 节） |
@@ -656,9 +656,9 @@ GET /api/v0/workspaces/{id}/features?since=17&limit=500
 
 ## 10. 查看链接
 
-服务器能力里有 `view` 时可用。成员可以生成一个有时限的只读令牌，在电脑浏览器上查看工作组（例如组长在驻地看全组进度），不必在电脑上加入工作组。
+服务器能力里有 `view` 时可用。组长可以生成一个有时限的只读令牌，在电脑浏览器上查看工作组（例如组长在驻地看全组进度），不必在电脑上加入工作组。
 
-- 生成：`POST …/view-links` 提交 `{hours?}`，`hours` 为 1 到 168，省略时为 24，越界返回 `400 bad_hours`。返回 `201`：
+- 生成：`POST …/view-links` 提交 `{hours?}`，只有组长能生成，其他人返回 `403`；`hours` 为 1 到 24，省略时为 24，越界返回 `400 bad_hours`。拿到链接的人不用登录就能看全组的记录，所以时间短、也不让每个人都能往外发。返回 `201`：
 
 ```json
 { "token": "v_…", "expires_at": "2026-11-25T19:30:00Z", "path": "/view/#ws=w-1c2d&t=v_…" }
