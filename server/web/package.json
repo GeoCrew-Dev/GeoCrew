@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test \"test/**/*.test.js\"",
+    "e2e": "playwright test -c e2e"
   },
   "dependencies": {
     "maplibre-gl": "6.20.0",
@@ -15,6 +17,7 @@
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@preact/preset-vite": "2.10.6",
     "vite": "8.4.0"
   }

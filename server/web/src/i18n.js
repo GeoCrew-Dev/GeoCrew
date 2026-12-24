@@ -1,5 +1,5 @@
 // The console's words, in Chinese or English as the browser's language says (ADR 0023).
-const zh = {
+export const zh = {
   title: '同勘网页端',
   loginTitle: '在电脑上登录',
   loginStep1: '在手机上打开团队的工程',
@@ -24,7 +24,7 @@ const zh = {
   collectedBy: '采集人',
   offline: '连不上服务器，正在重试',
 }
-const en = {
+export const en = {
   title: 'GeoCrew web',
   loginTitle: 'Sign in on this computer',
   loginStep1: 'Open the team project on your phone',
@@ -40,6 +40,7 @@ const en = {
   members: 'Members',
   me: 'me',
   rows: '{n} rows',
+  rows_one: '{n} row',
   table: 'Table',
   close: 'Close',
   loading: 'Loading…',
@@ -50,8 +51,14 @@ const en = {
   offline: 'Cannot reach the server; trying again',
 }
 
-const words = (navigator.language || '').toLowerCase().startsWith('zh') ? zh : en
+const chinese = (globalThis.navigator?.language || '').toLowerCase().startsWith('zh')
+const words = chinese ? zh : en
 
+// The page's language, for the browser's fonts and for screen readers.
+export const LANG = chinese ? 'zh-CN' : 'en'
+
+// The words for [key]; English has its own for one of something, under [key]_one.
 export function t(key, args = {}) {
-  return (words[key] || key).replace(/\{(\w+)\}/g, (_, k) => args[k] ?? '')
+  const text = (args.n === 1 && words[`${key}_one`]) || words[key] || key
+  return text.replace(/\{(\w+)\}/g, (_, k) => args[k] ?? '')
 }

@@ -4,12 +4,13 @@ import { api } from './api.js'
 import { drawable, follow, members, pull } from './data.js'
 import { t } from './i18n.js'
 import { colorOf, FRESH_MS, MapView } from './MapView.jsx'
+import { countOf, emptyTeam, layersOf, rowsOf } from './team.js'
 
 // The console, read-only (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and
 // where teammates are, kept up to date over the realtime channel.
 export function Console({ session, onSignedOut }) {
   const ws = session.workspace
-  const team = useRef({ seq: 0, layers: {}, rows: {} })
+  const team = useRef(emptyTeam())
   const [version, setVersion] = useState(0)
   const [names, setNames] = useState({})
   const [online, setOnline] = useState([])
@@ -69,7 +70,7 @@ export function Console({ session, onSignedOut }) {
         case 'access_changed':
           // What this member sees changed: rows of layers no longer theirs never come as gone (protocol 10.4),
           // so the console starts over from nothing.
-          team.current = { seq: 0, layers: {}, rows: {} }
+          team.current = emptyTeam()
           setVersion((v) => v + 1)
           update(false)
           break
@@ -100,10 +101,7 @@ export function Console({ session, onSignedOut }) {
   }, [ws])
 
   const { layers, rows } = team.current
-  const shown = Object.values(layers)
-    .filter((l) => !l.deleted)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name))
-  const count = (id) => Object.values(rows).filter((r) => r.layer === id && !r.deleted).length
+  const shown = layersOf(team.current)
   const pickedRow = picked && rows[picked]
 
   return (
@@ -121,11 +119,11 @@ export function Console({ session, onSignedOut }) {
           {shown.map((l, i) => (
             <li key={l.id}>
               <label>
-                <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => setVisible({ ...visible, [l.id]: e.currentTarget.checked })} />
-                <span class="swatch" style={{ background: colorOf(l, i) }} />
+                {l.geometry !== 'None' && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => setVisible({ ...visible, [l.id]: e.currentTarget.checked })} />}
+                {l.geometry !== 'None' && <span class="swatch" style={{ background: colorOf(l, i) }} />}
                 <span class="name">{l.name || t('unnamed')}</span>
               </label>
-              <span class="muted">{t('rows', { n: count(l.id) })}</span>
+              <span class="muted">{t('rows', { n: countOf(team.current, l.id) })}</span>
               <button class="link" onClick={() => setTable(l.id)}>{t('table')}</button>
               {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: l.crs })}</p>}
             </li>
@@ -142,7 +140,7 @@ export function Console({ session, onSignedOut }) {
           ))}
         </ul>
       </aside>
-      <MapView layers={layers} rows={rows} visible={visible} fresh={fresh} positions={positions} names={names} focus={focus} onPick={setPicked} key="map" />
+      <MapView team={team.current} version={version} shown={shown} visible={visible} fresh={fresh} positions={positions} names={names} focus={focus} onPick={setPicked} key="map" />
       {pickedRow && layers[pickedRow.layer] && (
         <div class="card">
           <div class="card-head">
@@ -162,7 +160,7 @@ export function Console({ session, onSignedOut }) {
         </div>
       )}
       {table && layers[table] && (
-        <Table layer={layers[table]} rows={Object.values(rows).filter((r) => r.layer === table && !r.deleted)} names={names} onClose={() => setTable(null)} onPick={setFocus} />
+        <Table layer={layers[table]} rows={rowsOf(team.current, table)} names={names} onClose={() => setTable(null)} onPick={setFocus} />
       )}
     </div>
   )

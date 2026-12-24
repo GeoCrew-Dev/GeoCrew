@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'preact/hooks'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { boxOf, mainBox } from './bounds.js'
 import { drawable } from './data.js'
+import { rowsOf } from './team.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
 maplibregl.setWorkerUrl(workerUrl)
@@ -19,7 +21,7 @@ export function colorOf(layer, index) {
 }
 
 // The team's layers on a map of its own: no basemap yet (a map service's key is the team's to bring, ADR 0015).
-export function MapView({ layers, rows, visible, fresh, positions, names, focus, onPick }) {
+export function MapView({ team, version, shown, visible, fresh, positions, names, focus, onPick }) {
   const box = useRef(null)
   const map = useRef(null)
   const ready = useRef(false)
@@ -37,6 +39,8 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
     })
     map.current.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
     map.current.addControl(new maplibregl.ScaleControl(), 'bottom-left')
+    // For the browser walks (e2e/), which ask the map what it has drawn.
+    box.current.map = map.current
     map.current.on('load', () => {
       ready.current = true
       map.current.fire('geocrew:data')
@@ -49,14 +53,16 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
     const m = map.current
     const draw = () => {
       if (!ready.current) return
-      const shown = Object.values(layers).filter((l) => !l.deleted && drawable(l))
-      const bounds = new maplibregl.LngLatBounds()
+      const boxes = []
+      const drawn = []
       shown.forEach((l, i) => {
+        if (!drawable(l)) return
+        drawn.push(l)
         const now = Date.now()
-        const features = Object.values(rows)
-          .filter((r) => r.layer === l.id && !r.deleted && r.fields.geom)
+        const features = rowsOf(team, l.id)
+          .filter((r) => r.fields.geom)
           .map((r) => ({ type: 'Feature', id: undefined, geometry: r.fields.geom, properties: { row: r.id, fresh: (fresh[r.id] || 0) > now ? 1 : 0 } }))
-        features.forEach((f) => extend(bounds, f.geometry))
+        if (!fitted.current) for (const f of features) boxes.push(boxOf(f.geometry))
         const data = { type: 'FeatureCollection', features }
         const src = `layer-${l.id}`
         const color = colorOf(l, i)
@@ -83,21 +89,22 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
         for (const kind of ['fill', 'line', 'point']) m.setLayoutProperty(`${src}-${kind}`, 'visibility', visible[l.id] === false ? 'none' : 'visible')
       })
       // Layers gone (deleted, or no longer this member's to see) leave the map.
-      const keep = new Set(shown.map((l) => `layer-${l.id}`))
+      const keep = new Set(drawn.map((l) => `layer-${l.id}`))
       for (const src of Object.keys(m.getStyle().sources)) {
         if (keep.has(src)) continue
         for (const kind of ['fill', 'line', 'point']) if (m.getLayer(`${src}-${kind}`)) m.removeLayer(`${src}-${kind}`)
         m.removeSource(src)
       }
-      if (!fitted.current && !bounds.isEmpty()) {
+      const all = mainBox(boxes)
+      if (all) {
         fitted.current = true
-        m.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 })
+        m.fitBounds(all, { padding: Math.min(60, roomAround(box.current)), maxZoom: 15, duration: 0 })
       }
     }
     draw()
     m.on('geocrew:data', draw)
     return () => m.off('geocrew:data', draw)
-  }, [layers, rows, visible, fresh])
+  }, [team, version, visible, fresh])
 
   // Teammates where they last shared their position (protocol v1 10.3), with their names.
   useEffect(() => {
@@ -126,22 +133,17 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
 
   // A row chosen in the table: shown on the map.
   useEffect(() => {
-    const r = focus && rows[focus]
-    if (!r || !r.fields.geom || !drawable(layers[r.layer] || {})) return
-    const b = new maplibregl.LngLatBounds()
-    extend(b, r.fields.geom)
-    if (!b.isEmpty()) map.current.fitBounds(b, { padding: 120, maxZoom: 17 })
+    const r = focus && team.rows[focus]
+    if (!r || !drawable(team.layers[r.layer] || {})) return
+    const b = boxOf(r.fields.geom)
+    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17 })
   }, [focus])
 
   return <div ref={box} class="map" />
 }
 
-function extend(bounds, g) {
-  const walk = (c) => {
-    if (typeof c[0] === 'number') {
-      if (Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90) bounds.extend([c[0], c[1]])
-    } else c.forEach(walk)
-  }
-  if (g && g.coordinates) walk(g.coordinates)
-  if (g && g.geometries) g.geometries.forEach((x) => extend(bounds, x))
+// The margin kept around what the map goes to: with a fixed one, a map as small as a phone's has no room left inside it,
+// and MapLibre then does not move at all.
+function roomAround(el) {
+  return Math.min(120, Math.min(el.clientWidth, el.clientHeight) / 4)
 }
