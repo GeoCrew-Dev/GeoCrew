@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
@@ -117,6 +118,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     NOTEBOOK("notebook", R.string.menu_data, R.string.geo_book, Icons.AutoMirrored.Rounded.MenuBook),
     SAMPLES("samples", R.string.menu_data, R.string.geo_samples, Icons.Rounded.QrCode2),
+    DELIVERY("delivery", R.string.menu_data, R.string.geo_hand, Icons.AutoMirrored.Rounded.FactCheck),
     WORDS("words", R.string.menu_data, R.string.geo_words, Icons.AutoMirrored.Rounded.MenuBook),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),

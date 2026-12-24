@@ -34,6 +34,7 @@ import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.CutActions
+import org.geocrew.storage.DeliveryActions
 import org.geocrew.storage.FigureActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
@@ -238,6 +239,7 @@ class AppGraph(private val app: Application) {
         ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        DeliveryActions(ws, folder, AndroidReportHands, aside = registry).actions.forEach(registry::register)
         WordActions(words, folder).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)

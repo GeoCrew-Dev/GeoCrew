@@ -488,4 +488,45 @@
     <string name="geo_col_open">Bed %1$s is the last and nothing says where it ends: it is not drawn. Add a field for the depths beds end at, or a row at the foot with the depth of the hole</string>
     <string name="geo_col_saved_without">Not drawn, as no bed of theirs has depths that can be used: %1$s</string>
     <string name="geo_col_saved_odd">With beds that overlap, leave a gap or are not drawn: %1$s. Pick the hole on this page to see which</string>
+    <string name="geo_hand">Check before handing over</string>
+    <string name="geo_hand_layers">Layers to look at</string>
+    <string name="geo_hand_area">Work area</string>
+    <string name="geo_hand_no_area">Do not check</string>
+    <string name="geo_hand_checking">Checking</string>
+    <string name="geo_hand_fine">Nothing wrong in what was looked at</string>
+    <plurals name="geo_hand_found">
+        <item quantity="one">%1$d thing to look at. Open it, and tap to go and fix it on the map</item>
+        <item quantity="other">%1$d things to look at. Open a kind, and tap one to fix it on the map</item>
+    </plurals>
+    <string name="geo_hand_more">Show %1$d more</string>
+    <string name="geo_hand_not_all">Only the first %1$d are listed. Fix these and look again</string>
+    <string name="geo_hand_unsaved">There are edits not saved yet, and only what is saved is checked</string>
+    <string name="geo_hand_no_areas">The layer picked as work area holds no areas</string>
+    <string name="geo_hand_no_crs">The layer picked as work area does not say its coordinate system</string>
+    <string name="geo_hand_no_space">The phone has no room for this package. Free some, or leave the photos out</string>
+    <string name="geo_hand_nothing">There is no layer to hand over</string>
+    <string name="geo_hand_name_field">Field with the points\' names</string>
+    <string name="geo_hand_description_field">Field with the descriptions</string>
+    <string name="geo_hand_by_itself">Find it</string>
+    <string name="geo_hand_least">List overlaps and gaps of</string>
+    <string name="geo_hand_all">Any size</string>
+    <string name="geo_hand_square">%1$d m² or more</string>
+    <string name="geo_hand_inside">What goes in the package</string>
+    <string name="geo_hand_always">A GeoPackage and a list of contents always do. The list says what is still wrong</string>
+    <string name="geo_hand_map">Map as PDF (the layers that show, no basemap)</string>
+    <string name="geo_hand_photos">Photos and recordings, named after their points</string>
+    <string name="geo_hand_format">Notebook and list as</string>
+    <string name="geo_hand_pack">Pack</string>
+    <string name="geo_hand_packing">Packing</string>
+    <plurals name="geo_hand_photos_in">
+        <item quantity="one">%1$d photo or recording is in it</item>
+        <item quantity="other">%1$d photos and recordings are in it</item>
+    </plurals>
+    <string name="geo_hand_without_map">There is no map in it: %1$s</string>
+    <string name="geo_hand_without_book">There is no field notebook in it: these layers have no record for one. Make it by itself under Data → Field notebook</string>
+    <plurals name="geo_hand_still">
+        <item quantity="one">%1$d thing is still wrong, and written in the list of contents</item>
+        <item quantity="other">%1$d things are still wrong, and written in the list of contents</item>
+    </plurals>
+    <string name="geo_hand_do_pack">Pack the project to hand over</string>
 </resources>

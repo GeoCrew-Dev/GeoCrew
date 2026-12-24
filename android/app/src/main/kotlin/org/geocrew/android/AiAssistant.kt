@@ -550,6 +550,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.SampleActions.FORM to R.string.geo_sample_do_form,
     org.geocrew.storage.ColumnActions.DRAW to R.string.geo_col_do_draw,
     org.geocrew.storage.CutActions.DRAW to R.string.geo_cut_do_draw,
+    org.geocrew.storage.DeliveryActions.PACK to R.string.geo_hand_do_pack,
     org.geocrew.storage.WordActions.ADD to R.string.geo_words_do_add,
     org.geocrew.storage.WordActions.REMOVE to R.string.geo_words_do_remove,
     org.geocrew.storage.WordActions.IMPORT to R.string.geo_words_do_import,

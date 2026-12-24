@@ -462,4 +462,42 @@
     <string name="geo_col_open">第 %1$s 层是最后一层，不知道到哪里为止，没有画。加一个终止深度的字段，或者在最下面加一行写孔底的深度</string>
     <string name="geo_col_saved_without">这些孔没有画，因为没有一层有能用的深度：%1$s</string>
     <string name="geo_col_saved_odd">这些孔里有重叠、缺段，或者没有画的层：%1$s。在这一页选那个孔，能看到是哪几层</string>
+    <string name="geo_hand">交付前检查</string>
+    <string name="geo_hand_layers">检查哪些图层</string>
+    <string name="geo_hand_area">工作范围</string>
+    <string name="geo_hand_no_area">不查范围</string>
+    <string name="geo_hand_checking">正在检查</string>
+    <string name="geo_hand_fine">检查过的都没有问题</string>
+    <plurals name="geo_hand_found">
+        <item quantity="other">有 %1$d 处要看一下，点开后点一下就到地图上去改</item>
+    </plurals>
+    <string name="geo_hand_more">再看 %1$d 处</string>
+    <string name="geo_hand_not_all">这里只列前 %1$d 处，改完再来看剩下的</string>
+    <string name="geo_hand_unsaved">有没保存的修改，检查只看保存过的</string>
+    <string name="geo_hand_no_areas">选作工作范围的图层里没有面</string>
+    <string name="geo_hand_no_crs">选作工作范围的图层没有写坐标系，比不了</string>
+    <string name="geo_hand_no_space">手机剩余空间不够打这个包。清出一些，或者不放照片</string>
+    <string name="geo_hand_nothing">没有图层可以交付</string>
+    <string name="geo_hand_name_field">点名在哪个字段</string>
+    <string name="geo_hand_description_field">描述在哪个字段</string>
+    <string name="geo_hand_by_itself">自动认</string>
+    <string name="geo_hand_least">重叠和缝，多大的才列</string>
+    <string name="geo_hand_all">全部</string>
+    <string name="geo_hand_square">%1$d 平方米以上</string>
+    <string name="geo_hand_inside">打包时放进去</string>
+    <string name="geo_hand_always">GeoPackage 和清单一定有，清单里写着还有哪些问题没改</string>
+    <string name="geo_hand_map">PDF 地图（正在显示的图层，不含底图）</string>
+    <string name="geo_hand_photos">照片和录音，按点名命名</string>
+    <string name="geo_hand_format">记录簿和清单的格式</string>
+    <string name="geo_hand_pack">打包</string>
+    <string name="geo_hand_packing">正在打包</string>
+    <plurals name="geo_hand_photos_in">
+        <item quantity="other">放进了 %1$d 个照片和录音</item>
+    </plurals>
+    <string name="geo_hand_without_map">没有放地图：%1$s</string>
+    <string name="geo_hand_without_book">没有放野外记录簿：选的图层里没有能写的记录。在「数据」→「野外记录簿」里可以单独做</string>
+    <plurals name="geo_hand_still">
+        <item quantity="other">还有 %1$d 处问题没改，都写在清单里</item>
+    </plurals>
+    <string name="geo_hand_do_pack">把工程打包交付</string>
 </resources>

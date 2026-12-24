@@ -107,6 +107,7 @@ fun MapScreen(
     onSection: () -> Unit,
     onSamples: () -> Unit,
     onWords: () -> Unit,
+    onDelivery: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -555,6 +556,7 @@ fun MapScreen(
             MapTool.SECTION -> onSection()
             MapTool.SAMPLES -> onSamples()
             MapTool.WORDS -> onWords()
+            MapTool.DELIVERY -> onDelivery()
             MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown

@@ -181,6 +181,39 @@ Rocks, ages and other words you keep typing, filled in with a tap.
 
 **Colours by age**: the layer's **Style** → by category → the field with the units → **Colour each class by its age**. It knows J, J2s and Middle Jurassic; within a system the lower part is darker and the upper lighter, and the legend runs from young to old. A formation's name alone, or the code of a granite (γ), says no age: those keep their colour, for you to change. The colours follow the custom of geological maps and are our own, not those of a standard; change an age's colour by tapping its dot under Word lists → Ages.
 
+## Check before handing over, and the package
+
+Menu → Data → **Check before handing over** goes through the layers you hand over and lists what is missing or wrong; a tap takes you there to fix it. Then it packs everything in one file.
+
+1. Pick the **Layers to look at**. If a layer holds the outline of the work area, pick it under **Work area**.
+2. Below, what was found, by kind and with how many. Open a kind and tap one: the map opens that feature (two areas over each other are both selected, a gap is shown). Fix it, save, and open the page again to look anew.
+3. **Pack**, at the top right, makes a zip in `GeoCrew/导出` on the phone, ready to share.
+
+| Looked for | How |
+|---|---|
+| No position | A feature with no shape |
+| No name, name used twice | In layers of points; twice within one layer, capitals or not |
+| No description | The layer has a field for it, and it is empty |
+| No photo | In layers of points |
+| Photos not on this phone | A teammate's photo that has not been downloaded: sync first |
+| Outside the work area | A corner more than 1 m outside; it says how far the farthest is |
+| Areas over each other, gaps between areas | Within one layer of areas; from 1 m² on, or what you pick under **List overlaps and gaps of** |
+
+- Only saved data is looked at. Features a filter hides are looked at too, as they are handed over as well.
+- Ground left empty on purpose, such as a lake, is listed as a gap: you be the judge. A ragged outer edge is no gap.
+- What could not be looked at is said below, with the reason. If your fields have other names, pick them under **Field with the points' names** and **Field with the descriptions**.
+- A layer with more than 3000 areas is not looked at for overlaps and gaps.
+
+The package holds:
+
+- `project.gpkg`: every layer, for QGIS and ArcGIS.
+- `Map.pdf`: the layers that show, on one sheet of A4, with no basemap. If they reach too far or there is nothing to draw, it is left out, and that is said.
+- `Field notebook`: the records of the layers of points, as PDF or Word. Where a filter is on, only what it lets through.
+- `Photos`: photos and recordings named after their points (`D001-1.jpg`, `D001-2.jpg`). `Photos.csv` in it says which is of which point, when it was taken and which way it faces.
+- `Contents`: what is in the package, how many features each layer has and in which CRS, and what is still wrong.
+
+You can pack before all is fixed: what is left is written in the list. Of a team's online project only data that may be taken away goes in.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".
