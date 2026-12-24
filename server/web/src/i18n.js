@@ -1,3 +1,5 @@
+import { appLanguage } from './language.js'
+
 // The console's words, in Chinese or English as the browser's language says (ADR 0023).
 export const zh = {
   title: '同勘网页端',
@@ -15,7 +17,34 @@ export const zh = {
   members: '成员',
   me: '我',
   rows: '{n} 条',
+  rowsOf: '{n} / {total} 条',
   table: '属性表',
+  searchTable: '搜索这张表',
+  onlyTheseOnMap: '地图上也只看这些',
+  clear: '清除',
+  chosen: '选中 {n} 条',
+  sortHint: '{name}：点一下排序，再点换方向；按住 Shift 再点，加一列一起排',
+  filterBy: '筛选「{name}」',
+  atLeast: '最小',
+  atMost: '最大',
+  onlyEmpty: '只看没填的',
+  done: '好了',
+  nothingFound: '没有符合的，改一下搜索或筛选',
+  noRows: '这个图层还没有数据',
+  yes: '是',
+  no: '否',
+  filter: '筛选',
+  byPerson: '按采集人',
+  byTime: '按采集时间',
+  today: '今天',
+  yesterday: '昨天',
+  week: '最近 7 天',
+  ownDays: '自己选',
+  firstDay: '从哪天',
+  lastDay: '到哪天',
+  leftTeam: '已离开的人',
+  showEveryone: '全部显示',
+  loadingRows: '正在读取，已经读了 {n} 条…',
   close: '关闭',
   loading: '正在读取…',
   noLayers: '还没有图层',
@@ -40,6 +69,7 @@ export const zh = {
   and: '并且',
   or: '或者',
   collectedBy: '采集人',
+  collectedAt: '采集时间',
   offline: '连不上服务器，正在重试',
 }
 export const en = {
@@ -59,7 +89,35 @@ export const en = {
   me: 'me',
   rows: '{n} rows',
   rows_one: '{n} row',
+  rowsOf: '{n} of {total}',
   table: 'Table',
+  searchTable: 'Search this table',
+  onlyTheseOnMap: 'Only these on the map',
+  clear: 'Clear',
+  chosen: '{n} chosen',
+  sortHint: '{name}: click to sort, again to turn it round; hold Shift to sort by another column too',
+  filterBy: 'Filter {name}',
+  atLeast: 'at least',
+  atMost: 'at most',
+  onlyEmpty: 'Only the empty ones',
+  done: 'Done',
+  nothingFound: 'Nothing matches; change the search or the filter',
+  noRows: 'Nothing in this layer yet',
+  yes: 'Yes',
+  no: 'No',
+  filter: 'Filter',
+  byPerson: 'By who collected it',
+  byTime: 'By when it was collected',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  week: 'Last 7 days',
+  ownDays: 'Choose days',
+  firstDay: 'First day',
+  lastDay: 'Last day',
+  leftTeam: 'Someone who left',
+  showEveryone: 'Show all',
+  loadingRows: 'Loading, {n} rows so far…',
+  loadingRows_one: 'Loading, {n} row so far…',
   close: 'Close',
   loading: 'Loading…',
   noLayers: 'No layers yet',
@@ -85,14 +143,13 @@ export const en = {
   and: 'and',
   or: 'or',
   collectedBy: 'Collected by',
+  collectedAt: 'Collected at',
   offline: 'Cannot reach the server; trying again',
 }
 
-const chinese = (globalThis.navigator?.language || '').toLowerCase().startsWith('zh')
-const words = chinese ? zh : en
-
 // The page's language, for the browser's fonts and for screen readers.
-export const LANG = chinese ? 'zh-CN' : 'en'
+export const LANG = appLanguage()
+const words = LANG === 'en' ? en : zh
 
 // The words for [key]; English has its own for one of something, under [key]_one.
 export function t(key, args = {}) {

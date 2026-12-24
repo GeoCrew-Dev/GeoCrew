@@ -33,8 +33,14 @@ export function applyChanges(team, page) {
   for (const r of page.rows || []) {
     if (SYSTEM_TABLES.has(r.layer)) continue
     const fields = {}
-    for (const k in r.fields) fields[k] = value(r.fields[k])
-    const row = { id: r.id, layer: r.layer, owner: r.owner, fields, deleted: value(r.deleted) === true }
+    // When it was collected: the earliest of the times its fields were written (6.3); the protocol has no other word of it.
+    let made = Infinity
+    for (const k in r.fields) {
+      fields[k] = value(r.fields[k])
+      const at = Date.parse(r.fields[k]?.at)
+      if (at < made) made = at
+    }
+    const row = { id: r.id, layer: r.layer, owner: r.owner, made: made === Infinity ? NaN : made, fields, deleted: value(r.deleted) === true }
     team.rows[r.id] = row
     const of = (team.byLayer[r.layer] ??= new Map())
     if (row.deleted) of.delete(r.id)
