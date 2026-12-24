@@ -144,9 +144,10 @@ function Talk({ chat, names, keep, here, attached, onAttached, placing, onPlacin
   const goTo = (id) => box.current.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'center' })
   return (
     <>
-      <div class="talk" ref={box} tabIndex={0} role="log" onLoadCapture={() => {
-        // A picture that comes in makes the messages longer: the newest stays in sight.
-        if (down.current) box.current.scrollTop = box.current.scrollHeight
+      <div class="talk" ref={box} tabIndex={0} role="log" onLoadCapture={(e) => {
+        // A picture that comes in makes the messages longer: the newest stays in sight. It may come in just as another chat is opened.
+        const el = e.currentTarget
+        if (down.current && el) el.scrollTop = el.scrollHeight
       }} onScroll={(e) => {
         const el = e.currentTarget
         down.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30

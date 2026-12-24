@@ -87,8 +87,10 @@ export class Shaping {
       return [p.lng, p.lat]
     }
     let dragged = false
-    el.addEventListener('pointerdown', () => {
+    el.addEventListener('pointerdown', (e) => {
       this.gripped = true
+      // All of the press goes to the handle: let go over the card or beside the map, the map would not hear of it.
+      if (e.isTrusted) el.setPointerCapture(e.pointerId)
       const letGo = () => {
         for (const e of ['pointerup', 'pointercancel']) window.removeEventListener(e, letGo, true)
         // After the click or the end of the drag, which come of the same press.
