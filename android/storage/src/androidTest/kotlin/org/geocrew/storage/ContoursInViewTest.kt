@@ -56,7 +56,8 @@ class ContoursInViewTest {
     fun onlyWhatTheMapShowsIsDrawnAndCloserWhenNearer() {
         val view = listOf(110.0, 34.0, 110.01, 34.01)
         val drawn = assertNotNull(draw(view, 15.0))
-        assertEquals(5.0, drawn.interval)
+        // 140 m from the top down to the corner, 1000 - 10 * 14: fourteen lines at the 10 m usual for this zoom, half of what the zoom above has.
+        assertEquals(10.0, drawn.interval)
         assertTrue(drawn.lines.flatMap { it.line }.all { it.x in 109.9999..110.0101 && it.y in 33.9999..34.0101 })
         assertNull(draw(listOf(120.0, 34.0, 120.1, 34.1), 12.0))
         // All of it in the part without data.
