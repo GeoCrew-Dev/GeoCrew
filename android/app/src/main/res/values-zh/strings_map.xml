@@ -63,4 +63,35 @@
     <string name="ai_action_basemap_add">叠一张底图</string>
     <string name="ai_action_basemap_move">调底图顺序</string>
     <string name="ai_action_basemap_remove">移除底图</string>
+    <string name="map_key_fill">填 Key</string>
+    <string name="map_needs_key">还没填 Key，点一下来填</string>
+    <string name="map_list_send">把底图发给队友</string>
+    <string name="map_list_send_about">存成一个文件，不带你的 Key</string>
+    <string name="map_list_no_keys">选要发的底图。Key 不会写进文件，队友要填他们自己的。</string>
+    <string name="map_list_is_file">这是手机里的文件，发不了。把那个文件直接传给队友</string>
+    <string name="map_list_maybe_key">地址里有一串像 Key 的字，不是 Key 再勾上：%1$s</string>
+    <string name="map_list_write">存成文件</string>
+    <string name="map_list_file_name">底图</string>
+    <string name="map_list_none_to_send">选的底图名称或地址里写着 Key，不能发给别人</string>
+    <string name="map_list_left_out">名称或地址里写着 Key，没有放进去：%1$s</string>
+    <string name="map_list_take">从队友发来的文件里加</string>
+    <string name="map_list_take_about">队友用「把底图发给队友」存的那个文件</string>
+    <string name="map_list_not_one">这不是同勘的底图文件。要队友在「底图」里点「把底图发给队友」存出来的那个</string>
+    <plurals name="map_list_added">
+        <item quantity="other">加了 %1$d 个底图，在「底图」里点名称就换成它</item>
+    </plurals>
+    <string name="map_list_added_none">没有新的底图可加</string>
+    <plurals name="map_list_already">
+        <item quantity="other">%1$d 个这台手机上已经有了</item>
+    </plurals>
+    <plurals name="map_list_broken">
+        <item quantity="other">%1$d 个写得不全，没有加</item>
+    </plurals>
+    <plurals name="map_list_need_key">
+        <item quantity="other">%1$d 个要填你自己的 Key，在列表里点一下来填</item>
+    </plurals>
+    <string name="ai_action_basemap_source_add">加一个底图来源</string>
+    <string name="ai_action_basemap_source_remove">删掉底图来源</string>
+    <string name="ai_action_basemap_source_export">把底图来源存成文件</string>
+    <string name="ai_action_basemap_source_import">从文件里加底图来源</string>
 </resources>

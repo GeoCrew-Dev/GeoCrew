@@ -104,6 +104,23 @@ class OwnMaps(private val dir: File) {
         writeMaps()
     }
 
+    /** Adds [maps] after those there, all or none. */
+    @Synchronized
+    fun addAll(maps: List<MapSource>) {
+        val before = list
+        list = before + maps
+        try {
+            writeMaps()
+        } catch (e: IOException) {
+            list = before
+            throw e
+        }
+    }
+
+    /** Every key kept here, whatever it is for: what must be in nothing that leaves the phone. */
+    @Synchronized
+    fun allKeys(): List<String> = (keys.values + offered.values).flatten()
+
     /** Takes off the map [id], and its key once no other map uses it. */
     @Synchronized
     fun remove(id: String) {

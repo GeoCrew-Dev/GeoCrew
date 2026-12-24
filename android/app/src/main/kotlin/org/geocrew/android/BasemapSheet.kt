@@ -1,5 +1,7 @@
 package org.geocrew.android
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,12 +14,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -65,6 +71,11 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
     var changingKey by remember { mutableStateOf<MapSource?>(null) }
     var removing by remember { mutableStateOf<MapSource?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<Pair<File, List<String>>?>(null) }
+    var taken by remember { mutableStateOf<Outcome?>(null) }
+    val context = LocalContext.current
+    val pickList = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch { taken = graph.addMapsFrom(context, uri) } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.tool_basemap), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -89,6 +100,7 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
             for (map in own.list) {
                 ListItem(
                     headlineContent = { Text(map.name) },
+                    supportingContent = if (map.keyed && !own.hasKey(map.keyName)) ({ Text(stringResource(R.string.map_needs_key), color = MaterialTheme.colorScheme.error) }) else null,
                     leadingContent = { Icon(if (map.file != null) Icons.Rounded.SdStorage else Icons.Rounded.Public, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,7 +111,7 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().clickable { onPick(map.kind) },
+                    modifier = Modifier.fillMaxWidth().clickable { if (map.keyed && !own.hasKey(map.keyName)) changingKey = map else onPick(map.kind) },
                 )
             }
             ListItem(
@@ -130,6 +142,23 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth().clickable { adding = true },
             )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.map_list_take)) },
+                supportingContent = { Text(stringResource(R.string.map_list_take_about)) },
+                leadingContent = { Icon(Icons.Rounded.FileOpen, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                // What sends it may call it anything: a chat app says it is some bytes.
+                modifier = Modifier.fillMaxWidth().clickable { pickList.launch(arrayOf("*/*")) },
+            )
+            if (own.list.any { it.file == null }) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.map_list_send)) },
+                    supportingContent = { Text(stringResource(R.string.map_list_send_about)) },
+                    leadingContent = { Icon(Icons.Rounded.Share, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.fillMaxWidth().clickable { sending = true },
+                )
+            }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -164,6 +193,18 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
     }
     changingKey?.let { map -> MapKeyDialog(graph, map) { changingKey = null } }
     failure?.let { MessageDialog(it) { failure = null } }
+    if (sending) {
+        MapListDialog(graph, onDismiss = { sending = false }) { file, left ->
+            sending = false
+            sent = file to left
+        }
+    }
+    sent?.let { (file, left) ->
+        val title = stringResource(R.string.share_title)
+        val stayed = if (left.isEmpty()) "" else "\n\n" + stringResource(R.string.map_list_left_out, left.joinToString(stringResource(R.string.list_separator)))
+        ExportedDialog(exportedText(file.path, null) + stayed, onShare = { sent = null; share(context, file, title) }, onDismiss = { sent = null })
+    }
+    taken?.let { MessageDialog(addedMapsText(it)) { taken = null } }
     removing?.let { map ->
         AppDialog(
             onDismissRequest = { removing = null },

@@ -65,3 +65,4 @@
 - **系统的 SQLite 碰到坏的数据库会把文件删掉**（`DefaultDatabaseErrorHandler`），打开用户的文件时一律换掉这个处理。
 - GeoPackage 的瓦片不是 Web 墨卡托时，照在线的那一套换网格。
 - **矢量瓦片的默认样式**（`maps/VectorStyle`）：按图层名认出 OpenMapTiles、Protomaps、Shortbread 的水、路、房屋、地类、境界，别的图层各给一种颜色，所以自己做的矢量瓦片也看得见。地名、路名也在手机上现做：和工程的标注一样，用手机自带的字体把每个名字画成一张小图（`BaseNames`），MapLibre 要用到哪个才画哪个，中文也有，不用带字体文件，也不联网。不走 MapLibre 自己的写字：它要按编号成套取字形，2026-12-24 照它的格式给了，字排好了，模拟器上却一个也画不出来。
+- **图源发给队友**（`maps/MapList`，动作 `basemap.source.export`、`basemap.source.import`）：JSON 文件，`format` 是 `geocrew-basemaps`，`version` 1，`maps` 里每张图和手机上存的一样，不带 id 和 Key（地址里 Key 的位置是 `{key}`）。写之前拿这台手机上所有的 Key（含天地图的）在名称、地址、来源里找一遍，有的整张不写；地址里有一长串像 Key 的字而认不准的，界面上标出来、默认不选。读的时候和手填的一样检查，地址里带着别人的 Key 就去掉，一个文件最多 200 张。

@@ -114,6 +114,19 @@ If you have the tile address of another map service, you can add it (experimenta
 - It is kept on this phone only: not synced, and not in the project file. A project only keeps which one it uses and its name; opened on another phone, the **Layers** page says **(not on this phone)**.
 - To delete it, tap the bin beside it. It is taken off the open project too, which goes back to Tianditu imagery if it had no other; other projects no longer show it.
 
+### Sending basemaps to teammates
+
+Basemaps you added yourself can be saved as a file that teammates add on their phones, without typing the address again (experimental). Keys are not written to the file.
+
+1. Under **Basemap**, tap **Send basemaps to teammates**, tick the ones to send, tap **Save as a file**, then **Share**.
+2. Your teammate taps **Add from a teammate's file** under **Basemap** and picks that file.
+3. Where it says **No key yet**, they tap it and fill in a key of their own.
+
+- Offline basemaps from files on your phone can't go along: send the file itself.
+- Any basemap with one of your keys in its name or address is left out, and you are told which. Some services hide the key in the middle of the address, where GeoCrew can't be sure: those are marked in red and not ticked. Tick one only after checking that it isn't a key.
+- A basemap your teammate already has is not added twice.
+- Tianditu needn't be sent: it's there once they fill in their own key.
+
 ### Map cache
 
 Maps you have looked at are kept on the phone, so places you've seen still show when there is no signal.

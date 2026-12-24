@@ -124,24 +124,30 @@ internal fun KeyField(value: String, onChange: (String) -> Unit, label: String, 
 /** Puts another key in place of the one [map] uses, as every map of its provider does. */
 @Composable
 internal fun MapKeyDialog(graph: AppGraph, map: MapSource, onDismiss: () -> Unit) {
-    var key by remember { mutableStateOf("") }
+    // Most have one place for a key; one left empty keeps what it has.
+    val places = maxOf(1, MapSource.keyPlaces(map.url))
+    val had = remember { graph.ownMaps.keysOf(map.keyName) }
+    var typed by remember { mutableStateOf(List(places) { "" }) }
     var failed by remember { mutableStateOf(false) }
-    val typed = key.trim()
-    val wrong = map.provider == MapTiler.ID && typed.isNotEmpty() && !MapTiler.isKey(typed)
+    val keys = typed.mapIndexed { i, t -> t.trim().ifEmpty { had.getOrNull(i).orEmpty() } }
+    val wrong = map.provider == MapTiler.ID && typed[0].isNotBlank() && !MapTiler.isKey(typed[0].trim())
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.map_key_change)) },
+        title = { Text(stringResource(if (had.isEmpty()) R.string.map_key_fill else R.string.map_key_change)) },
         text = {
-            KeyField(
-                key, onChange = { key = it; failed = false }, label = map.name, had = false,
-                wrong = if (failed) stringResource(R.string.map_source_not_kept) else if (wrong) stringResource(R.string.maptiler_key_wrong) else null,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0 until places) {
+                    KeyField(
+                        typed[i], onChange = { new -> typed = typed.toMutableList().also { it[i] = new }; failed = false }, label = if (places == 1) map.name else "${map.name} ${i + 1}", had = places > 1 && had.getOrNull(i).orEmpty().isNotEmpty(),
+                        wrong = if (failed) stringResource(R.string.map_source_not_kept) else if (wrong) stringResource(R.string.maptiler_key_wrong) else null,
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    // The other keys of an address with several stay.
-                    graph.ownMaps.offer(map.keyName, listOf(typed) + graph.ownMaps.keysOf(map.keyName).drop(1))
+                    graph.ownMaps.offer(map.keyName, keys)
                     if (runCatching { graph.ownMaps.keep(map.keyName) }.isSuccess) {
                         onDismiss()
                     } else {
@@ -149,7 +155,7 @@ internal fun MapKeyDialog(graph: AppGraph, map: MapSource, onDismiss: () -> Unit
                         failed = true
                     }
                 },
-                enabled = typed.isNotEmpty() && !wrong,
+                enabled = typed.any { it.isNotBlank() } && keys.all { it.isNotEmpty() } && !wrong,
             ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

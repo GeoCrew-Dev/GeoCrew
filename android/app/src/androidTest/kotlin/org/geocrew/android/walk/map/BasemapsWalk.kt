@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import org.geocrew.android.MapListActions
 import org.geocrew.android.MapNet
 import org.geocrew.android.MapSourceActions
 import org.geocrew.android.OnlineMaps
@@ -14,6 +15,7 @@ import org.geocrew.android.R
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.project.maps.MapTiler
+import org.geocrew.storage.Projects
 import org.geocrew.storage.Workspace
 import org.junit.After
 import org.junit.Test
@@ -314,6 +316,28 @@ class BasemapsWalk : Walk() {
         toBasemaps()
         tap(R.string.map_key_change, nth = 0)
         shot("change-key")
+        tap(R.string.cancel)
+
+        // Handed to teammates: a file, with no key in it.
+        tap(R.string.map_list_send)
+        see(R.string.map_list_no_keys)
+        shot("send")
+        tap(R.string.map_list_write)
+        see(R.string.share)
+        shot("sent")
+        val file = File(projects, Projects.EXPORTS).listFiles().orEmpty().single { it.extension == "json" }
+        check("abcdef123456" !in file.readText()) { "the key is in the file" }
+        tap(R.string.ok)
+        // The system's own page picks the file on the other phone: added here as that does, then its key asked for.
+        for (map in graph.ownMaps.list.toList()) act(MapSourceActions.REMOVE, """{"id": "${map.id}"}""")
+        act(MapListActions.IMPORT, """{"path": "${Projects.EXPORTS}/${file.name}"}""")
+        val name = "MapTiler " + words(R.string.maptiler_topo)
+        see(name)
+        see(R.string.map_needs_key)
+        shot("needs-key")
+        tap(name)
+        see(R.string.map_key_fill)
+        shot("fill-key")
         tap(R.string.cancel)
     }
 

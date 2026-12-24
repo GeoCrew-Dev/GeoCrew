@@ -63,4 +63,39 @@
     <string name="ai_action_basemap_add">Put a basemap on top</string>
     <string name="ai_action_basemap_move">Reorder basemaps</string>
     <string name="ai_action_basemap_remove">Take a basemap off</string>
+    <string name="map_key_fill">Fill in the key</string>
+    <string name="map_needs_key">No key yet. Tap to fill it in</string>
+    <string name="map_list_send">Send basemaps to teammates</string>
+    <string name="map_list_send_about">Saved as a file, without your keys</string>
+    <string name="map_list_no_keys">Choose the basemaps to send. Keys are not written to the file; teammates fill in their own.</string>
+    <string name="map_list_is_file">This is a file on your phone and can\'t go along. Send teammates the file itself</string>
+    <string name="map_list_maybe_key">Something in the address looks like a key. Tick it only if it isn\'t one: %1$s</string>
+    <string name="map_list_write">Save as a file</string>
+    <string name="map_list_file_name">Basemaps</string>
+    <string name="map_list_none_to_send">The basemaps you chose have a key in their name or address, so they can\'t be sent</string>
+    <string name="map_list_left_out">Left out, as there is a key in the name or address: %1$s</string>
+    <string name="map_list_take">Add from a teammate\'s file</string>
+    <string name="map_list_take_about">The file they saved with “Send basemaps to teammates”</string>
+    <string name="map_list_not_one">This isn\'t a GeoCrew basemap file. Ask your teammate for the one saved with “Send basemaps to teammates” under Basemap</string>
+    <plurals name="map_list_added">
+        <item quantity="one">Added %1$d basemap. Tap its name under Basemap to use it</item>
+        <item quantity="other">Added %1$d basemaps. Tap a name under Basemap to use it</item>
+    </plurals>
+    <string name="map_list_added_none">There was no new basemap to add</string>
+    <plurals name="map_list_already">
+        <item quantity="one">%1$d is on this phone already</item>
+        <item quantity="other">%1$d are on this phone already</item>
+    </plurals>
+    <plurals name="map_list_broken">
+        <item quantity="one">%1$d is incomplete and was not added</item>
+        <item quantity="other">%1$d are incomplete and were not added</item>
+    </plurals>
+    <plurals name="map_list_need_key">
+        <item quantity="one">%1$d needs a key of your own. Tap it in the list to fill it in</item>
+        <item quantity="other">%1$d need a key of your own. Tap them in the list to fill it in</item>
+    </plurals>
+    <string name="ai_action_basemap_source_add">Add a basemap source</string>
+    <string name="ai_action_basemap_source_remove">Delete a basemap source</string>
+    <string name="ai_action_basemap_source_export">Save basemap sources as a file</string>
+    <string name="ai_action_basemap_source_import">Add basemap sources from a file</string>
 </resources>
