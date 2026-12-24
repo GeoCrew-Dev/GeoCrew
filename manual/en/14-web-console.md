@@ -127,6 +127,14 @@ The map and the tables follow together, and a layer then says "3 of 64". **Show 
 
 **Collected at** is when the row was first saved, and does not change however it is edited. Rows from before the server was updated have no such time: for them it is the earliest any field was filled in. Days are those of your computer's time zone.
 
+## Photo wall
+
+Click **Photos** at the top right: every photo of the team, by day, the newest first. Choose a layer, who took them, or which days at the top.
+
+- Click a photo to go to the feature it hangs on, on the map. If the filter on the left hides that feature, the top of the page says so; **Show all** brings it back.
+- **Enlarge** shows the original. While the phone that took it has not uploaded the original, the page says it could not be loaded.
+- Only photos are here; recordings, videos and other files are under review and chat.
+
 ## Statistics
 
 Click **Statistics** at the top right to count what the team collected: rows by day, by person and by layer, the length of lines and tracks, and at the bottom a table of people and days. It counts what you can see, without what was deleted; a row someone else edited still counts for the one who collected it.
@@ -242,6 +250,15 @@ Phones that are online follow at once. When two people change the same role, the
 - **Members may write to each other directly**.
 - **Server key**: compare it with what the phone shows when someone joins.
 - **Dissolve the team**: no one can send changes or messages any more; the data stays on the server. Click **Open it again** here to go on.
+
+## By keyboard alone
+
+- `Tab` goes on, `Shift` + `Tab` back, Enter presses. The first stop of the page is **Skip to the map**.
+- On the map, the arrow keys move it, `+` and `-` zoom, Enter clicks at the cross in the middle, and `Shift` + Enter double-clicks there (to finish a measurement or a task's shape).
+- `Esc` closes the open card, the photo wall, the statistics or the panel on the right, and goes back to the button that opened it. It does nothing while you are writing, changing data or drawing, so nothing is lost. **Manage** is closed with its **Close**.
+- Review has keys of its own, see above.
+
+**Open-source licenses**, at the bottom left and on the sign-in page, lists the open-source software the web console is made with.
 
 ## When you are done
 

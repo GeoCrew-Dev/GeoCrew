@@ -41,6 +41,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     const dark = matchMedia('(prefers-color-scheme: dark)').matches
     const m = (map.current = new maplibregl.Map({
       container: box.current,
+      locale: { 'Map.Title': t('mapByKeys'), 'NavigationControl.ZoomIn': t('nearer'), 'NavigationControl.ZoomOut': t('farther'), 'NavigationControl.ResetBearing': t('northUp') },
       style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': dark ? '#1b1d22' : '#eef1f4' } }] },
       center: [105, 35],
       zoom: 3,
@@ -72,6 +73,13 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       if (heard.current.onPick(row) === false) return
       // On a narrow page the row's card covers the lower half of the map: what was picked moves above it.
       if (row && innerWidth <= 720) m.easeTo({ center: e.lngLat, offset: [0, -box.current.clientHeight / 4] })
+    })
+    // By keyboard: arrows and + and - are MapLibre's own, Enter is a click in the middle, with Shift a double one.
+    m.getCanvas().addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.repeat) return
+      e.preventDefault()
+      const middle = { lngLat: m.getCenter(), point: m.project(m.getCenter()), originalEvent: e, preventDefault() {} }
+      m.fire(e.shiftKey ? 'dblclick' : 'click', middle)
     })
     m.on('dblclick', (e) => {
       if (!heard.current.onPlace) return

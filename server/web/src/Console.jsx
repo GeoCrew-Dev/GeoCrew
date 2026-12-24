@@ -13,6 +13,7 @@ import { Help, Late } from './Help.jsx'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
+import { LicensesButton } from './Licenses.jsx'
 import { FRESH_MS, MapView, MINE } from './MapView.jsx'
 import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { among, cellText, daysOf, filtering, timeText } from './rows.js'
@@ -382,6 +383,31 @@ export function Console({ session, onSignedOut }) {
     return { warn: r.state === 'returned' || (r.state === 'pending' && r.verdict?.state === 'returned'), text: r.verdict ? verdictText(r.state, r.verdict, names) : t(REVIEW_STATES[r.state]) }
   }
 
+  // Escape closes what was opened last over the map or beside it, and the keyboard goes back to the button that opened it.
+  // Not while something is written, changed or drawn, which would be lost.
+  const escape = useRef(null)
+  escape.current = (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || editing || e.target.closest?.('input, textarea, select, [role=dialog]') || document.querySelector('[aria-modal=true], .ask-box')) return
+    const back = (name) => document.querySelector(`.open-${name}`)?.focus()
+    if (walling || counting) {
+      uncover()
+      back(walling ? 'photos' : 'stats')
+    } else if (managing) return
+    else if (card) {
+      setCard(null)
+      document.querySelector('.map canvas').focus()
+    } else if (side && !placing && !(side === 'tasks' && giving) && !(side === 'calls' && calling) && !(side === 'tools' && tool)) {
+      setSide(null)
+      setReviewing(null)
+      back(side)
+    }
+  }
+  useEffect(() => {
+    const press = (e) => escape.current(e)
+    document.addEventListener('keydown', press)
+    return () => document.removeEventListener('keydown', press)
+  }, [])
+
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
     uncover()
@@ -414,6 +440,7 @@ export function Console({ session, onSignedOut }) {
   return (
     <div class={`console${side ? ' talking' : ''}${placing || drawing || measuring ? ' placing' : ''}${side === 'review' ? ' reviewing' : side === 'tools' ? ' tooling' : ''}`}>
       <header>
+        <button class="skip" onClick={() => document.querySelector('.map canvas').focus()}>{t('toMap')}</button>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {lost ? <Lost since={lost} /> : note && <span class="warn" role="status">{note.text ?? note}{note.action && <button class="link" onClick={note.onAct}>{note.action}</button>}</span>}
@@ -444,7 +471,7 @@ export function Console({ session, onSignedOut }) {
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
-      <aside>
+      <aside aria-label={t('layersAndMembers')}>
         <details class="box" open={filtering(filter) || undefined}>
           <summary>
             {t('filter')}
@@ -493,6 +520,7 @@ export function Console({ session, onSignedOut }) {
             </li>
           ))}
         </ul>
+        <LicensesButton />
       </aside>
       <MapView
         key="map"

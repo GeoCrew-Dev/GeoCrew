@@ -1686,3 +1686,53 @@ button.danger {
 .tiles-of-photos .link {
   margin-left: 8px;
 }
+.licenses-page {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  overflow: auto;
+  padding: 16px max(20px, 50vw - 400px) 32px;
+  background: var(--bg);
+  text-align: left;
+}
+.licenses-page h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.licenses-page h1:focus {
+  outline: none;
+}
+.licenses-page pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+}
+.licenses-page summary {
+  padding: 6px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+/* For the keyboard alone: seen once it has the focus. */
+.skip:not(:focus) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+}
+/* Where Enter clicks. */
+.map:has(canvas:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.map:has(canvas:focus-visible)::after {
+  content: '+';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 300 34px/1 sans-serif;
+  color: var(--accent);
+  pointer-events: none;
+}
