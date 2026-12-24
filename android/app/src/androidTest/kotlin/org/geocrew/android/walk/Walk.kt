@@ -1,0 +1,518 @@
+package org.geocrew.android.walk
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import org.geocrew.android.AppGraph
+import org.geocrew.android.GeoCrewApplication
+import org.geocrew.android.LayerKind
+import org.geocrew.android.MainActivity
+import org.geocrew.android.MapTool
+import org.geocrew.android.R
+import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
+import org.geocrew.storage.Workspace
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+
+/**
+ * A walk through the app as a user takes it: from the page it opens on, by the words on the screen, with a picture
+ * ([shot]) at each step. Every test of a subclass is walked once in each [Look], from an app with every permission and
+ * no project. What is not where the user would look for it, or lies under the keyboard, fails the walk; a picture of
+ * how the screen was then is kept too (FAILED).
+ */
+@RunWith(Parameterized::class)
+abstract class Walk {
+    @Parameterized.Parameter
+    lateinit var look: Look
+
+    // The rule of the second kind: the app's coroutines go on on its main thread, as on a phone (MapLibre insists).
+    private val compose = createEmptyComposeRule()
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private var folder = ""
+    private var shots = 0
+    private val notes = ArrayList<String>()
+
+    // What the walk did so far, for the log when it fails.
+    private val steps = ArrayList<String>()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(Prepared()).around(compose).around(Watched())
+
+    /** Whether the walk begins on the permission page; every other begins with all of them given. */
+    protected open val withoutPermissions get() = false
+
+    protected val graph: AppGraph get() = (Phone.context.applicationContext as GeoCrewApplication).graph
+
+    /** The GeoCrew folder on the phone: the projects, and what is imported and exported. */
+    val projects: File get() = graph.root
+
+    /** A team's server for this run (http://10.0.2.2:…), which lets a new workspace be made; walks that need one are left out without it. */
+    val server: String get() = InstrumentationRegistry.getArguments().getString("geocrewServer").orEmpty().also { assumeTrue("no geocrewServer given", it.isNotEmpty()) }
+
+    // ---- The app ----
+
+    /** Starts the app, on the page it opens on. */
+    fun open() {
+        scenario?.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        settle()
+    }
+
+    /** Starts the app and opens project [name] from its card at home, as far as its map. */
+    fun open(name: String) {
+        if (scenario == null) open()
+        tap(name)
+        see(R.string.map_menu)
+        // Its features are read after the map is there, which then goes to them from all of China; an empty project's stays.
+        val end = System.nanoTime() + MAP_PATIENCE_MS * 1_000_000
+        while (onMap { _, map -> map.cameraPosition.zoom } < 5 && System.nanoTime() < end) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(50)
+        }
+        mapSettled()
+    }
+
+    /** The app leaves the screen and comes back, as after a look at the system's settings. */
+    fun reopen() {
+        checkNotNull(scenario) { "open() comes first" }.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        settle()
+    }
+
+    fun <T> onActivity(block: (MainActivity) -> T): T {
+        var result: Result<T>? = null
+        checkNotNull(scenario) { "open() comes first" }.onActivity { result = runCatching { block(it) } }
+        return result!!.getOrThrow()
+    }
+
+    /** Runs action [action] as the user, to have something to look at before a walk; it must be done. Its output. */
+    fun act(action: String, params: String = "{}"): JsonElement {
+        val done = runBlocking { graph.invoke(action, Json.parseToJsonElement(params).jsonObject) }
+        check(done is Outcome.Done) { "$action: $done" }
+        return done.output
+    }
+
+    // ---- Words ----
+
+    fun words(@StringRes id: Int, vararg args: Any): String = onActivity { it.getString(id, *args) }
+
+    /** The words for [n] of something, from a plural. */
+    fun counted(@PluralsRes id: Int, n: Int, vararg args: Any = arrayOf(n)): String = onActivity { it.resources.getQuantityString(id, n, *args) }
+
+    // ---- What the user does ----
+
+    /**
+     * Taps what says [text] (a button's words, or its icon's name for screen readers), scrolling to it if it must.
+     * When several do, [beside] says next to which other words (the menu of one layer among many), [nth] which one, from 0.
+     */
+    fun tap(text: String, beside: String? = null, nth: Int? = null) {
+        steps += "tap $text" + (beside?.let { " beside $it" } ?: "")
+        reach(text, beside, nth).performClick()
+        settle()
+    }
+
+    fun tap(@StringRes id: Int, beside: String? = null, nth: Int? = null) = tap(words(id), beside, nth)
+
+    /** Holds a finger on what says [text]. */
+    fun hold(text: String, beside: String? = null, nth: Int? = null) {
+        reach(text, beside, nth).performTouchInput { longClick() }
+        settle()
+    }
+
+    /** Taps the field labelled [label], and types [text] in place of what it has; the keyboard stays up. */
+    fun type(label: String, text: String, nth: Int? = null) {
+        steps += "type $text into $label"
+        val field = reach(label, null, nth, only = hasSetTextAction())
+        field.performClick()
+        until("the keyboard") { Phone.keyboard() != null }
+        // With the keyboard up, the field may have moved.
+        reach(label, null, nth, only = hasSetTextAction()).performTextReplacement(text)
+        settle()
+    }
+
+    fun type(@StringRes label: Int, text: String, nth: Int? = null) = type(words(label), text, nth)
+
+    /** The phone's back: puts the keyboard down when it is up, else what the app makes of it. */
+    fun back() {
+        val keyboard = Phone.keyboard() != null
+        Phone.automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        if (keyboard) until("the keyboard gone") { Phone.keyboard() == null } else Thread.sleep(300)
+        settle()
+    }
+
+    /** Puts the keyboard down if it is up. */
+    fun hideKeyboard() {
+        if (Phone.keyboard() != null) back()
+    }
+
+    /** A tap on the map at a place. */
+    fun tapMap(longitude: Double, latitude: Double) {
+        mapSettled()
+        val at = onScreen(longitude, latitude)
+        Phone.touch(at.x, at.y)
+        // MapLibre waits to see whether it is the first of two.
+        Thread.sleep(500)
+        settle()
+    }
+
+    // Where on the screen the map shows a place.
+    private fun onScreen(longitude: Double, latitude: Double): PointF = onMap { view, map ->
+        val p: PointF = map.projection.toScreenLocation(LatLng(latitude, longitude))
+        val corner = IntArray(2).also(view::getLocationOnScreen)
+        check(p.x >= 0 && p.y >= 0 && p.x < view.width && p.y < view.height) { "$longitude, $latitude is off the map shown" }
+        PointF(p.x + corner[0], p.y + corner[1])
+    }
+
+    /** Turns the phone, or its colours, with the page as it is: what was typed must still be there after. */
+    fun turn(landscape: Boolean) {
+        Phone.turn(landscape)
+        until("the screen turned") { onActivity { it.resources.configuration.orientation == if (landscape) 2 else 1 } }
+        settle()
+    }
+
+    fun dark(on: Boolean) {
+        Phone.dark(on)
+        until("the colours changed") { onActivity { it.resources.configuration.isNightModeActive == on } }
+        settle()
+    }
+
+    // ---- What the user sees ----
+
+    /** Waits until something says [text]. */
+    fun see(text: String, seconds: Int = PATIENCE) {
+        until("\"$text\"", seconds) { nodes(says(text)).isNotEmpty() || nodes(says(text), unmerged = true).isNotEmpty() }
+        settle()
+    }
+
+    /** Scrolls the page in front until something says [text], when it is a long one. */
+    fun scrollTo(text: String) {
+        reach(text, null, 0)
+    }
+
+    fun scrollTo(@StringRes id: Int) = scrollTo(words(id))
+
+    fun see(@StringRes id: Int, seconds: Int = PATIENCE) = see(words(id), seconds)
+
+    /** Whether something says [text] now, without waiting. */
+    fun shows(text: String): Boolean = nodes(says(text)).isNotEmpty() || nodes(says(text), unmerged = true).isNotEmpty()
+
+    /** Waits until nothing says [text]. */
+    fun gone(text: String, seconds: Int = PATIENCE) = until("\"$text\" gone", seconds) { !shows(text) }
+
+    fun gone(@StringRes id: Int, seconds: Int = PATIENCE) = gone(words(id), seconds)
+
+    /**
+     * Waits until the map has really drawn something in [colour] (such as "#fdd835") at a place, or within [reach] pixels
+     * of it: read from the screen, as MapLibre may leave out what it was given without a word. A see-through colour or one
+     * under another comes out otherwise: give the one that is seen.
+     */
+    fun seeOnMap(colour: String, longitude: Double, latitude: Double, reach: Int = 16) {
+        val wanted = Color.parseColor(colour)
+        mapSettled()
+        var nearest = 0
+        val end = System.nanoTime() + PATIENCE * 1_000_000_000L
+        while (true) {
+            val at = onScreen(longitude, latitude)
+            val screen = checkNotNull(Phone.automation.takeScreenshot()) { "no picture of the screen" }.let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+            val near = (-reach..reach).flatMap { dy -> (-reach..reach).map { dx -> (at.x.toInt() + dx).coerceIn(0, screen.width - 1) to (at.y.toInt() + dy).coerceIn(0, screen.height - 1) } }
+            fun away(c: Int) = maxOf(abs(Color.red(c) - Color.red(wanted)), abs(Color.green(c) - Color.green(wanted)), abs(Color.blue(c) - Color.blue(wanted)))
+            nearest = near.map { (x, y) -> screen.getPixel(x, y) }.minBy(::away)
+            screen.recycle()
+            if (away(nearest) <= 24) return
+            if (System.nanoTime() > end) throw AssertionError("nothing in $colour on the map at $longitude, $latitude; the nearest colour there is #%06x".format(nearest and 0xffffff))
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(200)
+        }
+    }
+
+    /** Waits until [met], for what the app does on its own time (reading a file, asking a server). */
+    fun until(what: String, seconds: Int = PATIENCE, met: () -> Boolean) {
+        val end = System.nanoTime() + seconds * 1_000_000_000L
+        while (true) {
+            compose.waitForIdle()
+            if (met()) return
+            if (System.nanoTime() > end) throw AssertionError("waited $seconds s for $what; the screen has:\n${tree()}")
+            // The app's own clock (its delays, its animations) goes only as the test moves it.
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(20)
+        }
+    }
+
+    /**
+     * A picture of the whole screen, with the map, the keyboard and the system's bars, kept as
+     * <look>/<class>.<test>/<nn>-[name].png among CI's walk-screenshots.
+     */
+    fun shot(name: String) {
+        require(Regex("[a-z0-9-]+").matches(name)) { "$name: small letters, digits and - only" }
+        settle()
+        mapSettled()
+        picture(name)
+        note(name)
+    }
+
+    // ---- How it is done ----
+
+    private fun picture(name: String) {
+        steps += "shot $name, " + if (scenario == null) "no app" else nodes(SemanticsMatcher("in front", ::inFront)).take(60).mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }.joinToString(" / ")
+        // An online project's pages do not let themselves be pictured (ADR 0018): only for the picture, they do.
+        val secure = scenario != null && onActivity { a ->
+            (a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0).also { if (it) a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        }
+        // A frame for what was just composed to reach the screen.
+        Thread.sleep(if (secure) 500 else 120)
+        val picture = Phone.automation.takeScreenshot()
+        if (secure) onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        val path = "$FOLDER/${look.folder}/$folder/${"%02d".format(++shots)}-$name"
+        if (picture == null) {
+            Phone.write("$path.txt", "no picture could be taken".encodeToByteArray())
+            return
+        }
+        val png = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        picture.recycle()
+        Phone.write("$path.png", png)
+    }
+
+    // What a program can tell is wrong with the words on the screen, for whoever looks at the picture: in notes.txt, and
+    // in the log of the CI run. Cut short may be meant (a long name on one line), squeezed never is.
+    private fun note(name: String) {
+        val found = nodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), unmerged = true).mapNotNull { node ->
+            val shown = node.boundsInWindow
+            if (shown.isEmpty) return@mapNotNull null
+            val layout = ArrayList<TextLayoutResult>().also { l -> onActivity { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l) } }.firstOrNull() ?: return@mapNotNull null
+            val text = layout.layoutInput.text.text.replace('\n', ' ')
+            val letter = layout.multiParagraph.getLineHeight(0)
+            when {
+                layout.lineCount > 3 && layout.size.width < 2.5f * letter -> "squeezed: $text"
+                // By more than the rounding of its size to whole pixels.
+                layout.isLineEllipsized(layout.lineCount - 1) || layout.multiParagraph.didExceedMaxLines ||
+                    layout.multiParagraph.height - layout.size.height > 2 -> "cut short: $text"
+                node.size.width - shown.width > 4 -> "off the side: $text"
+                else -> null
+            }
+        }
+        if (found.isEmpty()) return
+        notes += "%02d-%s".format(shots, name)
+        notes += found.distinct().map { "  $it" }
+    }
+
+    private fun settle() = compose.waitForIdle()
+
+    private fun says(text: String): SemanticsMatcher = hasText(text) or hasContentDescription(text)
+
+    private fun nodes(matcher: SemanticsMatcher, unmerged: Boolean = false): List<SemanticsNode> =
+        compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false)
+
+    // The page, or the dialog or menu over it: the one that has the phone's attention.
+    private fun inFront(node: SemanticsNode): Boolean = (node.root as? ViewRootForTest)?.view?.hasWindowFocus() == true
+
+    // What says [text] and can be tapped, else what just says it, brought on the screen and clear of the keyboard.
+    private fun reach(text: String, beside: String?, nth: Int?, only: SemanticsMatcher? = null): SemanticsNodeInteraction {
+        val wanted = if (only != null) listOf(says(text) and only) else listOf(says(text) and hasClickAction(), says(text))
+        var found: SemanticsNodeInteraction? = null
+        until("\"$text\" to tap") {
+            found = wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) } ?: scrolledTo(text, wanted, beside, nth)
+            found != null
+        }
+        val node = found!!
+        runCatching { node.performScrollTo() }
+        // A tap while the page still scrolls only stops it, as on a phone.
+        var at = node.fetchSemanticsNode().positionOnScreen
+        until("the page to stand still") {
+            compose.mainClock.advanceTimeBy(100)
+            val now = node.fetchSemanticsNode().positionOnScreen
+            (now == at).also { at = now }
+        }
+        // A sheet that does not scroll loses what does not fit, on a phone held sideways or with big letters.
+        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) { !node.fetchSemanticsNode().boundsInWindow.isEmpty }
+        // A dialog moves up as the keyboard comes: a moment for that.
+        fun under(): String? {
+            val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
+            return Phone.keyboard()?.takeIf { middle >= it.top }?.let { "at $middle, the keyboard at $it" }
+        }
+        var tries = 0
+        while (under() != null && tries++ < 20) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(100)
+        }
+        under()?.let { throw AssertionError("\"$text\" lies under the keyboard ($it): a user cannot tap it (hideKeyboard() if they would put it down first)") }
+        return node
+    }
+
+    private fun pick(matcher: SemanticsMatcher, text: String, beside: String?, nth: Int?): SemanticsNodeInteraction? {
+        val all = nodes(matcher).withIndex().toList()
+        val here = all.filter { inFront(it.value) }.ifEmpty { all }
+        if (here.isEmpty()) return null
+        val index = when {
+            beside != null -> {
+                val row = nodes(says(beside), unmerged = true).filter(::inFront).firstOrNull() ?: return null
+                here.minBy { abs(middle(it.value) - middle(row)) }.index
+            }
+            nth != null -> here.getOrNull(nth)?.index ?: return null
+            here.size == 1 -> here.single().index
+            else -> throw AssertionError("${here.size} things say \"$text\" (at ${here.joinToString { it.value.boundsInWindow.toString() }}): say which with beside or nth")
+        }
+        return compose.onAllNodes(matcher)[index]
+    }
+
+    private fun middle(node: SemanticsNode): Float = node.positionInWindow.y + node.size.height / 2f
+
+    // A long list has only the rows on the screen: each list in front is scrolled until it has the one wanted.
+    private fun scrolledTo(text: String, wanted: List<SemanticsMatcher>, beside: String?, nth: Int?): SemanticsNodeInteraction? {
+        val lists = nodes(hasScrollToNodeAction()).withIndex().filter { inFront(it.value) }
+        for (list in lists) {
+            val there = runCatching { compose.onAllNodes(hasScrollToNodeAction())[list.index].performScrollToNode(says(beside ?: text)) }.isSuccess
+            settle()
+            if (there) wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) }?.let { return it }
+        }
+        return null
+    }
+
+    private fun mapView(): MapView? = scenario?.let { onActivity { a -> find(a.window.decorView) } }
+
+    private fun find(view: View): MapView? = when (view) {
+        is MapView -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
+        else -> null
+    }
+
+    /** Runs [block] with the map, on the app's own thread. */
+    fun <T> onMap(block: (MapView, MapLibreMap) -> T): T {
+        val view = checkNotNull(mapView()) { "there is no map on the screen" }
+        val done = CountDownLatch(1)
+        var result: Result<T>? = null
+        onActivity {
+            view.getMapAsync { map ->
+                result = runCatching { block(view, map) }
+                done.countDown()
+            }
+        }
+        check(done.await(10, TimeUnit.SECONDS)) { "the map did not come" }
+        return result!!.getOrThrow()
+    }
+
+    // Waits for the map to have drawn all it has, but not for ever: tiles from the internet may never come.
+    private fun mapSettled() {
+        val view = mapView() ?: return
+        val idle = CountDownLatch(1)
+        val listener = MapView.OnDidBecomeIdleListener { idle.countDown() }
+        onMap { _, map ->
+            view.addOnDidBecomeIdleListener(listener)
+            map.triggerRepaint()
+        }
+        idle.await(MAP_PATIENCE_MS, TimeUnit.MILLISECONDS)
+        onActivity { view.removeOnDidBecomeIdleListener(listener) }
+    }
+
+    // What is on the screen, for the log of a walk that failed: each window's words with where they are, * those that can
+    // be tapped, the window in front first.
+    private fun tree(): String = runCatching {
+        nodes(SemanticsMatcher("anything") { true }).groupBy { it.root }.values.sortedByDescending { inFront(it.first()) }.joinToString("\n") { window ->
+            (if (inFront(window.first())) "in front:" else "behind:") + window.mapNotNull { node ->
+                val said = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.EditableText)?.let { "[$it]" } +
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                val words = said.filterNotNull().joinToString(" | ")
+                if (words.isEmpty()) return@mapNotNull null
+                val at = node.boundsInWindow.let { b -> if (b.isEmpty) "off the screen" else "${b.left.toInt()},${b.top.toInt()} ${b.right.toInt()},${b.bottom.toInt()}" }
+                "\n  ${if (SemanticsActions.OnClick in node.config) "*" else " "} $words  ($at)"
+            }.joinToString("")
+        }
+    }.getOrElse { it.toString() }
+
+    private inner class Prepared : ExternalResource() {
+        override fun before() {
+            assumeTrue("walks delete every project: on an emulator only", Phone.isEmulator)
+            if (!withoutPermissions) Phone.grantAll()
+            Phone.set(look)
+            if (withoutPermissions) return
+            // What the walk before left open goes, with its edits.
+            runBlocking {
+                graph.invoke(Editing.DISCARD_ALL)
+                val closed = graph.invoke(Workspace.CLOSE)
+                check(closed is Outcome.Done) { "$closed" }
+            }
+            graph.root.listFiles().orEmpty().forEach { it.deleteRecursively() }
+            File(Phone.context.filesDir, "thumbnails").deleteRecursively()
+            graph.settings.changeAddKind(LayerKind.POINT)
+            graph.settings.changeToolbar(MapTool.DEFAULT)
+            graph.cameras.clear()
+            graph.views.clear()
+        }
+
+        override fun after() = Phone.leave()
+    }
+
+    private inner class Watched : TestWatcher() {
+        override fun starting(description: Description) {
+            folder = "${description.testClass.simpleName}.${description.methodName.substringBefore('[')}"
+        }
+
+        override fun failed(e: Throwable, description: Description) {
+            runCatching { picture("FAILED") }
+            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\n${tree()}".encodeToByteArray()) }
+        }
+
+        override fun finished(description: Description) {
+            if (notes.isNotEmpty()) runCatching { Phone.write("$FOLDER/${look.folder}/$folder/notes.txt", notes.joinToString("\n", postfix = "\n").encodeToByteArray()) }
+            scenario?.close()
+        }
+    }
+
+    companion object {
+        /** Taken from the emulator after the tests (android/scripts/device-tests.sh). */
+        const val FOLDER = "/data/local/tmp/walks"
+
+        private const val PATIENCE = 15
+        private const val MAP_PATIENCE_MS = 4_000L
+
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}")
+        fun looks(): List<Look> = Look.here()
+    }
+}
