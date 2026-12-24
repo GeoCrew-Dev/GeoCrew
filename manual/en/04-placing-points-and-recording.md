@@ -123,6 +123,27 @@ A text field can have a set of choices (set as in chapter 6). Once set:
 - In the form, tap the field and pick from the list, or clear it.
 - A value filled in before that is not in the list still shows, marked **Not in the list** underneath.
 
+## Filled in and checked
+
+A field can be filled in for a new feature (the time, your nickname, the same as the last one, a value worked out), and can be set to **Must be filled in**, **No repeats** or a condition of your own; see “Default and checks” in chapter 6. When a value isn't right there are red words under the field, and saving asks once more; you can save anyway.
+
+## Several records at one point
+
+(Experimental: not tried on a phone yet)
+
+Several attitudes measured or samples taken at one outcrop can all go under that one point.
+
+1. Save the point, then tap it to open its form, and scroll to **Records under it**.
+2. The first time, tap **New kind of records**, choose **Attitudes**, **Samples**, **Beds** or **Notes**, change the name if you like, and tap **Create**. Every point of the layer can have this kind from then on.
+3. Tap **Add to Attitudes**, fill it in, and tap the tick at the top. Attitudes can be measured with the phone here too.
+4. Tap a record to change or delete it.
+
+- As with other edits, tap **Save** on the map to keep them in the project; until then you can undo.
+- Each kind is a table, shown in the layer list: it has an attribute table, filters and export, and you can add fields to it.
+- Deleting the point deletes the records under it. It says how many first.
+- Save your edits before you make a new kind of records.
+- In a team where members may only change their own features, a teammate's point that has no records yet can't get any: the first one writes a record number on the point.
+
 ## Photos and files
 
 The **Photos and files** section of the form adds photos and files to a point.

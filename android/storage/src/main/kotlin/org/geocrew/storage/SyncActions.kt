@@ -75,6 +75,9 @@ class SyncActions(
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
+
+    /** This phone's member in the team of project [project] (its id): what the team calls them, once a sync has said, and their id there; null for a project of no team. */
+    fun me(project: String): Pair<String?, String>? = accounts.of(project)?.let { accounts.nicknames(project)[it.member] to it.member }
     private val going = ConcurrentHashMap.newKeySet<String>() // the projects a sync.now of is going
 
     init {

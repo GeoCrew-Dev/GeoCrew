@@ -74,4 +74,31 @@ class FormDraftTest {
         assertEquals(mapOf("描述" to typed.texts.getValue("描述"), "空了" to ""), typed.homeless(listOf("说明", "倾角")))
         assertTrue(FormDraft.Typed().empty && !typed.empty)
     }
+
+    private fun photo(id: String?, file: String) = JsonObject(listOfNotNull(id?.let { "id" to JsonPrimitive(it) }, "file" to JsonPrimitive(file)).toMap())
+
+    /** A teammate's photo that came meanwhile stays, one they took away stays away, and so does one taken away here. */
+    @Test
+    fun photosAddedMeanwhileAreNotLost() {
+        val (a, b, c) = Triple(photo("1", "a"), photo("2", "b"), photo("3", "c"))
+        val new = photo(null, "n")
+        // Of a and b, b was taken away and one was added.
+        val typed = FormDraft.Typed(files = listOf(a, new), filesWere = listOf("1", "2"))
+        assertEquals(listOf(a, new), typed.filesOver(listOf(a, b)))
+        assertEquals(listOf(a, c, new), typed.filesOver(listOf(a, b, c)))
+        assertEquals(listOf(c, new), typed.filesOver(listOf(b, c)))
+        // Saved already, power lost before the draft went: not twice. It has an id by then.
+        assertEquals(listOf(a, photo("9", "n")), typed.filesOver(listOf(a, photo("9", "n"))))
+        // Nothing done to them here.
+        assertEquals(listOf(a, c), FormDraft.Typed(mapOf("描述" to "灰岩")).filesOver(listOf(a, c)))
+    }
+
+    /** Only a field that has something else than when it was typed into, and than was typed, has been overtaken. */
+    @Test
+    fun aValueSomebodyChangedMeanwhileIsKnown() {
+        val typed = FormDraft.Typed(mapOf("岩性" to "砂岩", "描述" to "风化", "备注" to "x"), was = mapOf("岩性" to "", "描述" to "", "备注" to "y"))
+        assertEquals(mapOf("岩性" to "灰岩"), typed.overtaken(mapOf("岩性" to "灰岩", "描述" to "风化", "备注" to "y", "别的" to "z")))
+        val draft = FormDraft(FormDraft.Kind.FEATURE, "l1", "露头", 5, 7, typed = typed.copy(files = listOf(photo("1", "a")), filesWere = listOf("1", "2")), before = "m")
+        assertEquals(draft, FormDraft.of(draft.json()))
+    }
 }

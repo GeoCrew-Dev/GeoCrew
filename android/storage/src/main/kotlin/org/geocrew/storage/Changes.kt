@@ -15,7 +15,9 @@ import org.geocrew.nativelib.VectorDataset
  *
  * Not thread-safe: used inside actions, which run one at a time.
  */
-internal class Changes(private val dataset: VectorDataset) {
+internal class Changes(private val from: () -> VectorDataset) {
+    private val dataset: VectorDataset get() = from()
+
     // A file opened again counts from nothing, and its layers may have other names and fields: all of it is new.
     private val opening = OPENINGS.incrementAndGet()
     private val layers = HashMap<String, Long>()
@@ -32,6 +34,12 @@ internal class Changes(private val dataset: VectorDataset) {
     /** A feature of layer [id] was written. */
     fun wrote(id: String) {
         layers[id] = (layers[id] ?: 0) + 1
+    }
+
+    /** The file was opened again under the same project: what it counts starts anew, and what was read of it goes. */
+    fun reopened() {
+        all++
+        seen = written()
     }
 
     /** Writes that are answered for begin; [end] follows whatever happens. Within others, these count as part of them. */

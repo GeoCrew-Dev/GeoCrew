@@ -183,14 +183,7 @@ internal object AttachmentTables {
             )
             dataset.sql("INSERT INTO gpkg_contents (table_name, data_type, identifier, description) VALUES ('$TABLE', 'attributes', '$TABLE', '')")
         }
-        if (!exists(dataset, RELATIONS)) {
-            dataset.sql(
-                "CREATE TABLE $RELATIONS (id INTEGER PRIMARY KEY AUTOINCREMENT, base_table_name TEXT NOT NULL, " +
-                    "base_primary_column TEXT NOT NULL DEFAULT 'id', related_table_name TEXT NOT NULL, related_primary_column TEXT NOT NULL DEFAULT 'id', " +
-                    "relation_name TEXT NOT NULL, mapping_table_name TEXT NOT NULL UNIQUE)",
-            )
-            register(dataset, RELATIONS)
-        }
+        relations(dataset)
         if (!exists(dataset, map)) {
             dataset.sql("CREATE TABLE ${id(map)} (base_id INTEGER NOT NULL, related_id INTEGER NOT NULL UNIQUE, position INTEGER NOT NULL)")
             val key = rows(dataset, "SELECT name FROM pragma_table_info(${quote(layer)}) WHERE pk = 1").firstOrNull()?.get("name") ?: "fid"
@@ -199,6 +192,32 @@ internal object AttachmentTables {
                     "VALUES (${quote(layer)}, ${quote(key)}, '$TABLE', 'id', 'attributes', ${quote(map)})",
             )
             register(dataset, map)
+        }
+    }
+
+    /** Notes for other programs that rows of table [child] belong to rows of [parent], as the view [map] says (ADR 0026). */
+    fun relate(dataset: VectorDataset, parent: String, child: String, map: String) {
+        relations(dataset)
+        dataset.sql(
+            "INSERT INTO $RELATIONS (base_table_name, base_primary_column, related_table_name, related_primary_column, relation_name, mapping_table_name) " +
+                "VALUES (${quote(parent)}, 'fid', ${quote(child)}, 'fid', 'attributes', ${quote(map)})",
+        )
+        register(dataset, map)
+    }
+
+    fun unrelate(dataset: VectorDataset, map: String) {
+        if (exists(dataset, RELATIONS)) dataset.sql("DELETE FROM $RELATIONS WHERE mapping_table_name = ${quote(map)}")
+        dataset.sql("DELETE FROM gpkg_extensions WHERE table_name = ${quote(map)}")
+    }
+
+    private fun relations(dataset: VectorDataset) {
+        if (!exists(dataset, RELATIONS)) {
+            dataset.sql(
+                "CREATE TABLE $RELATIONS (id INTEGER PRIMARY KEY AUTOINCREMENT, base_table_name TEXT NOT NULL, " +
+                    "base_primary_column TEXT NOT NULL DEFAULT 'id', related_table_name TEXT NOT NULL, related_primary_column TEXT NOT NULL DEFAULT 'id', " +
+                    "relation_name TEXT NOT NULL, mapping_table_name TEXT NOT NULL UNIQUE)",
+            )
+            register(dataset, RELATIONS)
         }
     }
 

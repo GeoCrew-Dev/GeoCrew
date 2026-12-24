@@ -299,6 +299,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val more = listOf(
             R.plurals.import_rows to count(ImportActions.ROWS),
+            R.plurals.import_unnamed to count(ImportActions.UNNAMED),
             R.plurals.import_off_map to count(ImportActions.OFF_MAP),
             R.plurals.import_rough to count(ImportActions.ROUGH),
             R.plurals.import_beijing_torn to count(ImportActions.BEIJING_TORN),
