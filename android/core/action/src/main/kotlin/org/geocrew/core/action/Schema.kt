@@ -15,7 +15,7 @@ import kotlinx.serialization.json.longOrNull
  * integer, number, boolean, null), properties, required,
  * additionalProperties: false, items and enum. Anything else in a schema is
  * documentation and not checked: default, minimum and maximum, and the keys a
- * tool's form reads (x-layer, x-field-of, x-field-type, x-field-names, x-unit, x-crs, x-filter-of, x-hidden, x-when,
+ * tool's form reads (x-layer, x-layers, x-field-of, x-field-type, x-field-names, x-unit, x-crs, x-filter-of, x-hidden, x-when,
  * x-optional; see ToolForm).
  */
 object Schema {
