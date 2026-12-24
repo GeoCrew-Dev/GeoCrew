@@ -199,6 +199,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 	if srv.V1 != nil {
 		go srv.CleanUploads(ctx, time.Hour)
 		go srv.PruneAILogs(ctx, time.Hour)
+		go srv.WatchCalls(ctx, 10*time.Second)
 	}
 	if cfg.BackupDir != "" {
 		if db.Dialect() != "sqlite" {

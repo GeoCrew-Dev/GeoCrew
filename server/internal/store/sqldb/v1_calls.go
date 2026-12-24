@@ -259,7 +259,8 @@ func (v *V1) MoveCall(ctx context.Context, workspaceID, actor, id string, p v1.P
 		return v1.Message{}, false, err
 	}
 	if place.At == nil {
-		place.At = &now
+		at := now.UTC()
+		place.At = &at
 	}
 	if c.EndedAt != nil || c.Place != nil && c.Place.At != nil && place.At.Before(*c.Place.At) {
 		return m, false, nil

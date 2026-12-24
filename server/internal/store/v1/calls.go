@@ -69,6 +69,7 @@ type PhoneTime struct{ At, Now time.Time }
 
 // Server is that moment by the server's clock, which reads now (protocol 6.3).
 func (p PhoneTime) Server(now time.Time) time.Time {
+	now = now.UTC()
 	if p.At.IsZero() {
 		return now
 	}
