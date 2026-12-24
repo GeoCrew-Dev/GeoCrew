@@ -880,6 +880,7 @@ class SyncActions(
         val account = accounts.of(project.id) ?: return ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
         unsaved()?.let { return it }
         if (to == null) project.checkFieldDelete(layer, field) else project.checkFieldRename(layer, field, to)
+        if (to == null) Children.held(project, layer, field)?.let { return it }
         val ended = ArrayList<String>()
         val done = remote {
             val sync = ProjectSync(project, SyncClient(transport(account.server, account.pin)), account, changing(ended))

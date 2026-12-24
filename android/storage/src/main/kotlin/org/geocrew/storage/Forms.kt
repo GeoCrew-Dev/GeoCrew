@@ -139,7 +139,7 @@ internal object Forms {
         return found
     }
 
-    // What another feature of [layer] with [value] in [field] is called; null when there is none.
+    // What another feature of [layer] with [value] in [field] is called, blank when that is the value itself or it has no name yet; null when there is none.
     private fun sameAs(project: Project, layer: String, field: Field, value: JsonPrimitive, fid: Long, unsaved: Unsaved?): String? {
         val number = field.type == FieldType.INTEGER || field.type == FieldType.INTEGER64 || field.type == FieldType.REAL
         val text = value.content.trim().lowercase()
@@ -158,8 +158,11 @@ internal object Forms {
             val at = project.data { ds -> rows(ds, "SELECT (fid + 0) AS f FROM ${identifier(layer)} WHERE $wanted AND fid NOT IN ($skip) LIMIT 1") }.firstOrNull()?.get("f")?.toDoubleOrNull()?.toLong()
             at?.let { project.target(layer).store.feature(it) }
         } ?: return null
-        val name = Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, other.properties.keys) }?.takeIf { it != field.name }?.let { (other.properties[it] as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull }
-        return name?.takeIf { it.isNotBlank() } ?: "#${other.fid}"
+        val named = Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, other.properties.keys) }
+        if (named == field.name) return ""
+        val name = named?.let { (other.properties[it] as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull }
+        // The number one not saved yet goes by here is nothing anybody sees.
+        return name?.takeIf { it.isNotBlank() } ?: if (other.fid >= 0) "#${other.fid}" else ""
     }
 
     /** What [expression] comes to for [f], a feature of [layer] as it stands in hand: null, a Long, a Double or a String. */

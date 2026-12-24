@@ -294,6 +294,7 @@
     <string name="rule_team">The whole team gets this.</string>
     <string name="rule_missing">Not filled in</string>
     <string name="rule_repeated">Same as “%1$s”</string>
+    <string name="rule_repeated_other">Another feature has this already</string>
     <string name="rule_not_met">Doesn\'t meet the condition set for this field</string>
     <string name="rule_label_required">%1$s *</string>
     <plurals name="rule_warn_title">

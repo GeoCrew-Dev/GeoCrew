@@ -287,6 +287,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     val no = stringResource(R.string.no)
     val tooBig = stringResource(R.string.layer_too_big)
     val ownerGone = stringResource(R.string.records_gone)
+    val tooMuch = stringResource(R.string.table_copy_too_much)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
         failed = failures(),
@@ -469,7 +470,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
             Triple(out.toString(), taken.first.size, taken.second.size)
         }
         if (text == null) {
-            problem = context.getString(R.string.table_copy_too_much)
+            problem = tooMuch
             return@launch
         }
         if (count > 0) clipboard.setText(AnnotatedString(text))

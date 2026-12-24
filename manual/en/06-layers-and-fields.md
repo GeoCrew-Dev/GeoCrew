@@ -306,7 +306,7 @@ Let the form fill things in for you, and watch for what is missing or wrong.
 What is filled in can be changed or cleared like anything you type. When a value isn't right, there are red words under the field, and saving lists them once more: **Go back**, or **Save anyway**. There is always an exception in the field, so nothing stops you. A value range or a dropdown list is different: a wrong value there can't be saved.
 
 - This is only for features added in the form. Imported ones, ones made by tools and ones from teammates are neither filled in nor checked.
-- On a team's layer, one person sets it and everyone has it.
+- On a team's layer, one person sets it and everyone has it. If two people change these settings of one layer while offline (even for different fields), only the later one's are kept once both are online; the other sets theirs again.
 - If a field used in a condition is deleted, the condition is ignored and the field's row says **its expression uses a field that is gone**.
 
 ### Calculating a field

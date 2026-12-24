@@ -430,6 +430,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             (unsaved() ?: left(project, layer))?.let { return@WorkspaceAction it }
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldDelete(layer, field)
+            Children.held(project, layer, field)?.let { return@WorkspaceAction it }
             var cleared = false
             val ended = restyling(project, layer) { changeFields(project, layer) { cleared = project.deleteField(layer, field) } }
             ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field); filters(emptyList(), if (cleared) listOf(layer) else emptyList()) }, endsUndo = ended)

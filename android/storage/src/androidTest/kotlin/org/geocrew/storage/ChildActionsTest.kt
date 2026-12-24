@@ -255,4 +255,39 @@ class ChildActionsTest : AnalysisBench("children") {
         val csv = export("""{"format": "csv", "layer": "产状", "view": [114.15, 30.4, 114.25, 30.6]}""").readLines()
         assertEquals(2, csv.size, csv.toString())
     }
+
+    /** The fields that tell whose the records are stay while there are any; and a table that cannot be made leaves no field behind. */
+    @Test
+    fun theRecordNumbersAreNotLostByMistake() {
+        project()
+        ok(run(Editing.DISCARD_ALL))
+        assertEquals(ChildActions.HELD, why(run(Workspace.FIELD_DELETE, """{"layer": "点", "field": "记录号"}""")))
+        assertEquals(ChildActions.HELD, why(run(Workspace.FIELD_DELETE, """{"layer": "产状", "field": "所属记录号"}""")))
+        for (table in listOf("产状", "样品")) done(run(Workspace.LAYER_DELETE, """{"layer": "$table"}"""))
+        // With none under it any more it is a field like any other; left there, with nothing in it, the next table takes it.
+        ok(run(ChildActions.CREATE, """{"layer": "点", "name": "记事", "kind": "note", "language": "zh"}"""))
+        fun numbers() = workspace.current!!.target("点").store.fields.count { it.name.startsWith("记录号") }
+        assertEquals(1, numbers())
+        done(run(Workspace.LAYER_DELETE, """{"layer": "记事"}"""))
+        done(run(Workspace.FIELD_DELETE, """{"layer": "点", "field": "记录号"}"""))
+        assertIs<Outcome.Failed>(run(ChildActions.CREATE, """{"layer": "点", "name": "点", "kind": "note", "language": "zh"}"""))
+        assertEquals(0, numbers())
+    }
+
+    /** Ten thousand points, being edited: one's records are added and many deleted without the layer being read for each. */
+    @Test
+    fun manyPointsDoNotMakeItSlow() {
+        project()
+        ok(run(Editing.DISCARD_ALL))
+        workspace.current!!.data { ds ->
+            ds.sql("INSERT INTO \"点\" (\"点名\", \"记录号\") WITH RECURSIVE n(i) AS (SELECT 3 UNION ALL SELECT i + 1 FROM n WHERE i < 10000) SELECT 'D' || i, 'k' || i FROM n")
+            ds.sql("INSERT INTO \"产状\" (\"倾向\", \"所属记录号\") SELECT 1, \"记录号\" FROM \"点\" WHERE \"记录号\" IS NOT NULL")
+        }
+        val from = System.nanoTime()
+        ok(add(5, "产状", """{"倾向": 135}"""))
+        val some = (3..402).joinToString()
+        assertEquals(JsonPrimitive(401), ok(run(ChildActions.DELETE, """{"layer": "点", "fids": [$some]}"""))["records"])
+        val seconds = (System.nanoTime() - from) / 1e9
+        assertTrue(seconds < 20, "$seconds s; reading the layer for each point took over a minute")
+    }
 }

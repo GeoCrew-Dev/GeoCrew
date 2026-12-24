@@ -125,12 +125,12 @@ class FormActionsTest : AnalysisBench("form-rules") {
         ok(run(Editing.SAVE, """{"layer": "样"}"""))
         assertEquals("95", value(features("样").single(), "倾角"))
         // The same name in other letters and with a space, and 5 for 5.0; not with itself.
-        assertEquals(listOf("点名 unique #1", "品位 unique Abc"), broken(""""values": {"点名": " aBC ", "岩性": "页岩", "品位": 5}"""))
+        assertEquals(listOf("点名 unique ", "品位 unique Abc"), broken(""""values": {"点名": " aBC ", "岩性": "页岩", "品位": 5}"""))
         assertEquals(emptyList(), broken(""""fid": 1, "values": {"倾角": 45}"""))
         // One renamed and not saved yet is as it is now.
         ok(run(Editing.VALUES, """{"layer": "样", "fid": 1, "values": {"点名": "D9", "品位": null}}"""))
         assertEquals(emptyList(), broken(""""values": {"点名": "abc", "岩性": "页岩", "品位": 5}"""))
-        assertEquals(listOf("点名 unique #1"), broken(""""values": {"点名": "d9", "岩性": "页岩"}"""))
+        assertEquals(listOf("点名 unique "), broken(""""values": {"点名": "d9", "岩性": "页岩"}"""))
     }
 
     @Test

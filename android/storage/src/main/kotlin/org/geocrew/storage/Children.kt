@@ -74,6 +74,15 @@ internal object Children {
         return project.data(::all).filter { it.parent == layer && project.shows(it) }.sortedBy { order.indexOf(it.child) }
     }
 
+    /**
+     * Why field [field] of [layer] is not to be deleted: it is what tells whose records are whose, and without it none of them
+     * would be found again. Null for any other field.
+     */
+    fun held(project: Project, layer: String, field: String): ActionResult.Failed? {
+        val r = project.data(::all).firstOrNull { project.shows(it) && (it.parent == layer && it.key == field || it.child == layer && it.link == field) } ?: return null
+        return ActionResult.Failed(ChildActions.HELD, "$field tells which records of ${r.child} are of which feature of ${r.parent}: delete ${r.child} first")
+    }
+
     private fun Project.shows(r: Relation) = layers.any { it.name == r.child } && layers.any { it.name == r.parent }
 
     /** The rows of [relation]'s child that have the record number [key], as edited: the saved ones by fid, then the new ones in their order. */
@@ -339,7 +348,7 @@ class ChildActions(private val workspace: Workspace) {
     )
 
     private fun found(project: Project, layer: String, fid: Long): Feature? =
-        if (workspace.editing.features(layer) != null) workspace.editing.feature(layer, fid) else project.target(layer).store.feature(fid)
+        if (layer in workspace.editing.layersBeingEdited) workspace.editing.feature(layer, fid) else project.target(layer).store.feature(fid)
 
     // The records, by fid, that each table under [layer] has of features [fids], as edited. All of a table's numbers are read at once: features may be many.
     private fun under(project: Project, layer: String, fids: Set<Long>): List<Pair<Children.Relation, List<Long>>> = Children.of(project, layer).map { r ->
@@ -356,16 +365,27 @@ class ChildActions(private val workspace: Workspace) {
         if (Children.parentOf(project, layer) != null) return ActionResult.Failed(NESTED, "$layer holds records itself")
         val chinese = p.text("language") == "zh"
         val kind = ChildKind.valueOf(p.text("kind")!!.uppercase())
+        // One the team deleted is hidden here and still has its name, which nobody sees is taken: the new one takes a number.
+        val wanted = p.text("name")!!.trim()
+        val name = if (project.layers.none { it.name.equals(wanted, ignoreCase = true) }) project.freeLayerName(wanted) else wanted
         return workspace.changingLayers(project, layer) {
-            val name = p.text("name")!!.trim()
             val parent = project.layers.single { it.name == layer }
-            val key = Children.of(project, layer).firstOrNull()?.key ?: free(if (chinese) "记录号" else "Record ID", project.target(layer).store.fields.map { it.name }).also { project.addField(layer, it, FieldType.STRING) }
             val fields = kind.fields.map { it.field(chinese) }
             val link = free(if (chinese) "所属记录号" else "Belongs to", fields.map { it.name })
+            // The table first: when it cannot be made, the layer is left as it was, with no field nobody asked for.
             val made = project.createTable(name, fields + Field(link, FieldType.STRING))
+            val key = Children.of(project, layer).firstOrNull()?.key ?: keyField(project, layer, if (chinese) "记录号" else "Record ID")
             val of = ChildOf(parent.id, project.fieldIds(name).getValue(link), project.fieldIds(layer).getValue(key))
             project.setForm(made.id, LayerForm.withParent(null, of))
         }
+    }
+
+    // The field for the record numbers of [layer]'s features: a new one, or one an attempt cut short left there with nothing in it.
+    private fun keyField(project: Project, layer: String, wanted: String): String {
+        val there = project.target(layer).store.fields
+        val left = there.firstOrNull { it.name == wanted && it.type == FieldType.STRING }
+        if (left != null && project.data { ds -> rows(ds, "SELECT 1 AS n FROM ${identifier(layer)} WHERE ${identifier(wanted)} IS NOT NULL LIMIT 1") }.isEmpty()) return wanted
+        return free(wanted, there.map { it.name }).also { project.addField(layer, it, FieldType.STRING) }
     }
 
     private fun free(wanted: String, taken: List<String>) = generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
@@ -389,6 +409,9 @@ class ChildActions(private val workspace: Workspace) {
         /** Records of records are not kept. */
         const val NESTED = "nested"
         const val NO_TABLE = "no_table"
+
+        /** The field tells whose the records are, and stays while there are any. */
+        const val HELD = "record_number"
         const val NOT_FOUND = "not_found"
 
         /** The feature has no record number yet, and is one this member may not change. */

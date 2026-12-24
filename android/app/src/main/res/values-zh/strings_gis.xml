@@ -280,6 +280,7 @@
     <string name="rule_team">全队都会用上。</string>
     <string name="rule_missing">还没填</string>
     <string name="rule_repeated">和「%1$s」重复了</string>
+    <string name="rule_repeated_other">已经有一个要素填了这个</string>
     <string name="rule_not_met">不满足这个字段设的条件</string>
     <string name="rule_label_required">%1$s *</string>
     <plurals name="rule_warn_title">

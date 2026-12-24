@@ -51,7 +51,7 @@ internal fun ruleBreaks(output: JsonObject): List<RuleBreak> = (output["broken"]
 @Composable
 internal fun RuleBreak.text(): String = when (what) {
     FormActions.REQUIRED -> stringResource(R.string.rule_missing)
-    FormActions.UNIQUE -> stringResource(R.string.rule_repeated, like.orEmpty())
+    FormActions.UNIQUE -> if (like.isNullOrBlank()) stringResource(R.string.rule_repeated_other) else stringResource(R.string.rule_repeated, like)
     else -> message ?: stringResource(R.string.rule_not_met)
 }
 
