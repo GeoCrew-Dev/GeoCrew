@@ -51,7 +51,7 @@ test('the leader makes a role, gives it, changes it, and removes someone', async
 
   await button('actionLog').click()
   const log = admin.locator('.log li')
-  await expect(log.first()).toContainText(words('logRemoved', { by: leader.nickname, name: words('leftTeam') }))
+  await expect(log.first()).toContainText(words('logRemoved', { by: leader.nickname, name: guest.nickname }))
   await expect(admin.locator('.log')).toContainText(words('logRolesGiven', { by: leader.nickname, name: li.nickname, roles: '副队长' }))
   await expect(admin.locator('.log')).toContainText(words('logRoleMade', { by: leader.nickname, role: '副队长' }))
   await shot('a4-log')

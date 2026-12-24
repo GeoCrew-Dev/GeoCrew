@@ -253,6 +253,10 @@ func (v *V1) DeleteRole(ctx context.Context, workspaceID, actor, id string) erro
 	if !acc.CanManageRole(actor, id, perm.ManageRoles) {
 		return store.ErrForbidden
 	}
+	gone, err := v.role(ctx, tx, ws.ID, id)
+	if err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`DELETE FROM v1_member_roles WHERE workspace_id = ? AND role_id = ?`,
 		`DELETE FROM v1_layer_overrides WHERE workspace_id = ? AND role_id = ?`,
@@ -276,7 +280,7 @@ func (v *V1) DeleteRole(ctx context.Context, workspaceID, actor, id string) erro
 	if err := v.bumpChanged(ctx, tx, ws.ID, acc, after); err != nil {
 		return err
 	}
-	if err := v.audit(ctx, tx, ws.ID, actor, v1.AuditDeleteRole, id, nil, v.clock()); err != nil {
+	if err := v.audit(ctx, tx, ws.ID, actor, v1.AuditDeleteRole, id, map[string]any{"name": gone.Name}, v.clock()); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -12,12 +12,12 @@ const KNOWN = {
 // are here: a role deleted since is named by the entry that made it.
 export function said(e, { names, roles, layers, entries = [] }) {
   const person = (id) => names[id] ?? t('leftTeam')
-  const role = (id) => (id === BASE ? t('baseRole') : roles.find((r) => r.id === id)?.name ?? entries.find((x) => x.action === 'create_role' && x.target === id)?.detail?.name ?? t('goneRole'))
+  const role = (id) => (id === BASE ? t('baseRole') : roles.find((r) => r.id === id)?.name ?? (e.target === id ? d.name : undefined) ?? entries.find((x) => x.action === 'create_role' && x.target === id)?.detail?.name ?? t('goneRole'))
   const d = e.detail ?? {}
   const args = {
     // Done on the server's command line, nobody of the team did it.
-    by: e.by ? person(e.by) : t('serverAdmin'),
-    name: person(e.action === 'revoke_device' ? d.member : e.target),
+    by: e.by ? (e.by === e.target && d.nickname) || person(e.by) : t('serverAdmin'),
+    name: d.nickname ?? person(e.action === 'revoke_device' ? d.member : e.target),
     device: d.device ?? '',
     role: role(e.action === 'set_override' ? d.role : e.target),
     layer: layers.find((l) => l.id === e.target)?.name || t('goneLayer'),

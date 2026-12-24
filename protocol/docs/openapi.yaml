@@ -2535,7 +2535,7 @@ paths:
                     by: { type: string }
                     action: { type: string, examples: [remove_member, leave, transfer_leader, revoke_device, transfer_code, transfer_code_used, create_role, update_role, delete_role, set_roles, set_override] }
                     target: { type: string }
-                    detail: {}
+                    detail: { description: "By action; remove_member and leave have the nickname, delete_role the name of what is gone" }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
