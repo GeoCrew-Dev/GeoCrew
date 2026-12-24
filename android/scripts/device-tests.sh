@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The tests that need a device, on the emulator that is running (CI: .github/workflows/android.yml): storage's, then the
+# walks through the app (ADR 0016), whose pictures it takes off the emulator into build/walks, whether they passed or not.
+#   scripts/device-tests.sh          both
+#   scripts/device-tests.sh walks    the walks only; more arguments go to Gradle, as
+#       -Pandroid.testInstrumentationRunnerArguments.class=org.geocrew.android.walk.pages.ProjectsWalk
+# It changes the emulator's settings and deletes the projects on it.
+set -u
+cd "$(dirname "$0")/.."
+only=${1:-all}
+[ $# -gt 0 ] && shift
+failed=0
+
+if [ "$only" != walks ]; then
+  ./gradlew :storage:connectedDebugAndroidTest || failed=1
+fi
+
+# A phone's screen (360 by 780 dp), at two pixels a dp: enough to read, and quick to draw without a graphics card.
+adb shell wm size 720x1560
+adb shell wm density 320
+adb shell rm -rf /data/local/tmp/walks
+
+# A team's server on this computer, for the walks that need a team; the emulator reaches it at 10.0.2.2.
+port=18600
+server=$(mktemp -d)
+(cd ../server && go build -o "$server/geocrew-server" ./cmd/geocrew-server)
+"$server/geocrew-server" -addr "127.0.0.1:$port" -data "$server/data" -push=false -tls=off -join-per-minute 1000 > "$server/log" 2>&1 &
+pid=$!
+
+# Stopped in time for the pictures to be saved before CI gives up on the job.
+timeout --kill-after=30 25m ./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.geocrewServer="http://10.0.2.2:$port" "$@" || failed=1
+
+kill "$pid" 2>/dev/null
+rm -rf build/walks
+mkdir -p build
+adb pull /data/local/tmp/walks build/walks || true
+[ -f "$server/log" ] && [ "$failed" = 1 ] && tail -30 "$server/log"
+exit "$failed"
