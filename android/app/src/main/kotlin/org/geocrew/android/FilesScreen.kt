@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -499,7 +500,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 unreadable -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_unreadable))
                 listing != null && sorted.isEmpty() -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_empty))
                 listing != null && shown.isEmpty() -> Empty(Icons.Rounded.SearchOff, stringResource(R.string.files_not_found))
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                // Room for the button at the bottom right, so that the last file's menu can be scrolled clear of it.
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(shown, key = { it.path }) { entry ->
                         val isPicked = entry.path in picked
                         ListItem(
