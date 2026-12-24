@@ -38,6 +38,7 @@ class ColumnWalk : Walk() {
         see(R.string.geo_col_not_deeper)
         shot("not-deeper")
         type(field(Templates.TO), "3.2")
+        hideKeyboard()
         type(field(Templates.ROCK), if (look.chinese) "粉质黏土" else "Silty clay")
         hideKeyboard()
         tap(R.string.geo_section_add)

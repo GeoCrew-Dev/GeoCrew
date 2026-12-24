@@ -143,4 +143,16 @@ class StereonetTest {
         assertEquals(listOf(1.0, 2.0, 3.0), Isolines.levels(3.9, 1.0))
         assertEquals(listOf(0.1, 0.2, 0.3), Rounds.multiples(0.05, 0.35, 0.1))
     }
+
+    @Test
+    fun aMeanBetweenTwoLimbsStandsForNeither() {
+        fun none(vararg planes: Pair<Int, Int>) = NetData(Readings(planes.mapIndexed { i, (d, a) -> Reading(i.toLong(), Planes.Plane(d.toDouble(), a.toDouble()), null, null) }, 0, 0), false).groups.single().meanIsNone
+        // k is over 5 here: each limb's beds lie close together, and 30° off the upright mean.
+        assertTrue(none(90 to 60, 92 to 58, 270 to 60, 268 to 62))
+        assertTrue(none(90 to 30, 90 to 32, 270 to 30, 270 to 31))
+        assertEquals(false, none(120 to 35, 132 to 41, 118 to 28, 141 to 52))
+        // Upright beds that dip a little either way are of one set.
+        assertEquals(false, none(90 to 85, 270 to 86, 91 to 88, 269 to 83))
+        assertEquals(60.0, Planes.between(Planes.Plane(90.0, 60.0), Planes.Plane(270.0, 60.0)), 1e-9)
+    }
 }

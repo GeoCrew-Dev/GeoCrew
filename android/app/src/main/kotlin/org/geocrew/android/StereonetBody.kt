@@ -72,7 +72,7 @@ internal class NetTexts(
                     g.meanPlane?.takeIf { g.planes.size > 1 }?.let {
                         add(named(g, grouped, meanPlane.format(of(it.plane)) + spread(it)))
                         // Of two limbs or more together the mean is a plane none of them has.
-                        if (g.planes.size > 2 && (it.k ?: Double.MAX_VALUE) < 5) add(named(g, grouped, scattered))
+                        if (g.meanIsNone) add(named(g, grouped, scattered))
                     }
                     val m = g.meanLine
                     val l = g.line

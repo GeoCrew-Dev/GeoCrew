@@ -28,6 +28,13 @@ class NetGroup(val name: String?, val series: Int, val readings: List<Reading>) 
     val lines: List<Planes.Line> = readings.mapNotNull { it.line }
     val meanPlane: Planes.Mean? = Planes.mean(planes)
 
+    /**
+     * Whether [meanPlane] stands for none of the planes: they are scattered
+     * all ways, or are of two sets such as a fold's limbs, which may lie
+     * close together each (k is then not small) with the mean between them.
+     */
+    val meanIsNone: Boolean = meanPlane != null && planes.size > 2 && ((meanPlane.k ?: Double.MAX_VALUE) < 5 || planes.none { Planes.between(it, meanPlane.plane) <= 20 })
+
     // A line is the pole of the plane at right angles to it, so their means are worked out alike.
     val meanLine: Planes.Mean? = Planes.mean(lines.map { Planes.Plane((it.trend + 180) % 360, 90 - it.plunge) })
 

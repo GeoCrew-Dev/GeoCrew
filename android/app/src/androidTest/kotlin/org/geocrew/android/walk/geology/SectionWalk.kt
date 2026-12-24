@@ -49,6 +49,8 @@ class SectionWalk : Walk() {
         shot("bed")
         type(bed(Templates.END_AT), "12.5")
         type(bed(Templates.ROCK), if (look.chinese) "灰色页岩" else "Grey shale")
+        // On its side the phone shows one field over the keyboard: down with it, as a user would.
+        hideKeyboard()
         type(bed(Templates.DIP_DIRECTION), "65")
         type(bed(Templates.DIP), "32")
         hideKeyboard()
