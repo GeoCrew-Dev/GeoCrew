@@ -31,6 +31,7 @@ class StatsWalk : Walk() {
         tap(R.string.stats_own)
         shot("own-days")
         tap(R.string.back)
-        see(R.string.stats_title)
+        // The team's page, from its top: in big text the row is below the fold.
+        scrollTo(R.string.stats_title)
     }
 }
