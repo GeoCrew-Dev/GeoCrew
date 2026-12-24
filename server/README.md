@@ -18,7 +18,7 @@ docker compose logs geocrew | grep fingerprint   # 证书的公钥指纹，组�
 
 数据保存在 Docker 卷 `geocrew-data`（容器内 `/data`）。
 
-安卓客户端只通过 HTTPS 连接服务器（系统默认禁止明文 HTTP）。服务端默认自己说 HTTPS，用的是自签证书（[ADR 0014](../docs/adr/0014-certificates.md)）：第一次启动时生成，存在数据目录的 `tls/` 里，启动日志打印它的公钥指纹（`fingerprint=…`）。手机只认这个公钥，不需要域名和证书机构；IP 变了只要在手机上改地址。`tls/` 丢了会生成新的证书，手机就连不上了，要重新核对指纹，所以备份数据目录时连它一起备份。
+安卓客户端只通过 HTTPS 连接服务器（系统默认禁止明文 HTTP）。服务端默认自己说 HTTPS，用的是自签证书（[ADR 0014](../docs/adr/0014-certificates.md)）：第一次启动时生成，存在数据目录的 `tls/` 里，启动日志打印它的公钥指纹（`fingerprint=…`）。手机只认这个公钥，不需要域名和证书机构；IP 变了只要在手机上改地址。`tls/` 丢了会生成新的证书，手机就连不上了，要重新核对指纹；`admin backup 目录` 会把它一起备份，见「备份」。
 
 有域名的，也可以在前面放一层 HTTPS 反向代理，例如 Caddy，这时服务端改用明文（`GEOCREW_TLS=off`）：
 
@@ -191,12 +191,40 @@ geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打�
 ## 备份
 
 ```bash
-geocrew-server -data /var/lib/geocrew admin backup /backups/geocrew-$(date +%F).db
+geocrew-server -data /var/lib/geocrew admin backup /backups/        # 一个目录：数据库、附件、服务器密钥都在里面
 ```
 
-服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份（`rsync` 可以加 `--exclude=.uploads/`；下面的定时备份也跳过它）。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
+服务运行时也能备份，数据库是一致的副本。目录里有三样东西：
 
-也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次。每次在该目录写一份 `geocrew-年月日-时分秒.db`（UTC 时间，先写临时文件，写完才改名，不会留下半份），只保留最近 `GEOCREW_BACKUP_KEEP` 份；附件增量复制到该目录的 `files/`，服务器上清理掉的附件在这里保留，因为较早的快照可能还引用它们。恢复时挑一份快照改名为 `geocrew.db`，和备份目录的 `files/` 一起放回数据目录。失败只记日志，下一次照常重试。用 PostgreSQL 时这项设置会被忽略，请用 `pg_dump`。
+- `geocrew-年月日-时分秒.db`（UTC 时间）：数据库，每备份一次多一份；
+- `files/`：照片、录音等附件，只复制新的；
+- `tls/`：**服务器的密钥**。手机靠它认这台服务器，丢了以后每个人都要重新核对「服务器身份码」。别人拿到它就能冒充这台服务器，备份目录不要给别人看，也不要放进公开的网盘。
+
+也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次，内容和上面一样，数据库只保留最近 `GEOCREW_BACKUP_KEEP` 份。服务器上清理掉的附件在备份里保留，因为较早的数据库可能还引用它们。失败只记日志，下一次照常重试。
+
+目标写成一个文件名（`admin backup /backups/x.db`）时只备份数据库，附件和密钥要另外复制。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份。
+
+用 PostgreSQL 时数据库用 `pg_dump`，`files/` 和 `tls/` 自己复制，定时备份的设置会被忽略。
+
+### 换一台机器，或者从备份恢复
+
+组员的手机不用重新加入：令牌、身份、数据都在备份里。
+
+1. **旧机器还在**：先停掉服务端（`docker compose stop` 或 `systemctl stop geocrew-server`），再备份一次，这样最后传上来的也在里面。
+2. 把备份目录拷到新机器，装好同一个版本（或更新）的程序，数据目录要是空的：
+
+   ```bash
+   geocrew-server -data /var/lib/geocrew admin restore /backups/
+   ```
+
+   用的是目录里最新的一份；要用较早的，写那个 `.db` 文件的路径。旧机器只剩一块硬盘的，直接写它的整个数据目录也行。
+3. 看它打印的团队数、人数、附件数对不对，「服务器密钥」是不是「和原来的一样」，再启动服务端。
+4. **地址变了的**：每个组员在手机的团队页点「服务器」，填新地址，点「换过去」。有域名的，把域名指到新机器就行，手机上什么都不用改。
+5. 确认大家都连得上以后，再处理旧机器。**旧的那台不要再启动**，不然有人传到旧的、有人传到新的，两边合不到一起。
+
+备份以后、坏掉以前才传上来的修改，新服务器上没有。它们还在传过、拉过它们的手机上，但是手机以为已经传过了，不会自己再传一遍（[待办](../docs/backlog.md)里有）；所以定时备份隔得越短越好，恢复以后先别删手机上的工程。
+
+**要用 `admin restore`，不要自己把 `.db` 改名放进去**：手机记着服务器给过的编号，恢复出来的旧数据库会把同样的编号再发一遍，手机就以为新的修改自己都看过了，漏掉不拉，还会不提醒就盖掉别人的。`restore` 会让编号跳过去。已经手工放好的、或者用 `pg_restore` 恢复的，启动之前运行一次 `geocrew-server -data /var/lib/geocrew admin restored`（PostgreSQL 加上 `-database`）。
 
 ### 清理附件
 

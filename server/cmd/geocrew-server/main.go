@@ -118,6 +118,9 @@ type trialRun struct {
 }
 
 func adminCommand(cfg config.Config) error {
+	if len(cfg.Args) > 1 && cfg.Args[1] == "restore" {
+		return restoreCommand(context.Background(), cfg, cfg.Args[2:], os.Stdout) // before a new, empty database is made there
+	}
 	db, err := openStore(cfg)
 	if err != nil {
 		return err
@@ -127,7 +130,7 @@ func adminCommand(cfg config.Config) error {
 		return updateCommand(context.Background(), cfg, db, cfg.Args[2:], os.Stdout)
 	}
 	files := &blob.Disk{Root: filepath.Join(cfg.DataDir, "files"), MaxSize: cfg.MaxUploadMB << 20}
-	return admin.RunWith(context.Background(), db, admin.Options{Files: files, OpenDatabase: openTarget}, cfg.Args[1:], os.Stdout)
+	return admin.RunWith(context.Background(), db, admin.Options{Files: files, OpenDatabase: openTarget, DataDir: cfg.DataDir}, cfg.Args[1:], os.Stdout)
 }
 
 func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
@@ -217,7 +220,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 			log.Warn("scheduled backups only cover SQLite; use pg_dump for PostgreSQL", "engine", db.Dialect())
 		} else {
 			log.Info("scheduled backups", "dir", cfg.BackupDir, "every", cfg.BackupEvery, "keep", cfg.BackupKeep)
-			go backup.Run(ctx, db, backup.Options{Dir: cfg.BackupDir, Every: cfg.BackupEvery, Keep: cfg.BackupKeep, Files: files.Root, Log: log})
+			go backup.Run(ctx, db, backup.Options{Dir: cfg.BackupDir, Every: cfg.BackupEvery, Keep: cfg.BackupKeep, Files: files.Root, Keys: filepath.Join(cfg.DataDir, "tls"), Log: log})
 		}
 	}
 	errc := make(chan error, 4)

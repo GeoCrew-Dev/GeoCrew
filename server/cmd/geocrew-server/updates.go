@@ -20,6 +20,7 @@ import (
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/config"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store/sqldb"
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store/sqlite"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/update"
 )
 
@@ -160,6 +161,12 @@ func rollback(cfg config.Config, st update.State, reason error, log *slog.Logger
 	st, err := update.Rollback(cfg.DataDir, st, reason.Error())
 	if err != nil {
 		return fmt.Errorf("新版本失败（%v），退回也失败：%w", reason, err)
+	}
+	// The minute of the trial is gone from the database, not from the phones that synced in it.
+	if st.Snapshot != "" && st.Database != "" {
+		if err := sqlite.SkipAhead(context.Background(), st.Database); err != nil {
+			log.Error("numbers not moved on after going back: phones that synced in the last minute may miss changes; stop the server and run: admin restored", "err", err)
+		}
 	}
 	if !update.CanRestart {
 		return fmt.Errorf("新版本失败（%v），已退回 %s，请重启服务", reason, st.From)

@@ -71,6 +71,7 @@ func Run(t *testing.T, open Opener) {
 		{"StatsManyValues", statsManyValues},
 		{"OGCTokens", ogcTokens},
 		{"OGCRows", ogcRows},
+		{"SkipAhead", skipAhead},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
