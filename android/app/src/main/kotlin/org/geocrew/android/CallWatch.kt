@@ -55,6 +55,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.Shapes
+import org.geocrew.storage.TaskActions
 import org.geocrew.storage.Workspace
 
 /**
@@ -69,6 +70,13 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     // What waited when the app went off goes now, of whatever project.
     LaunchedEffect(Unit) { desk.keepTrying() }
+    // The reports on tasks too, with their project closed as well, as long as the app is in front.
+    LaunchedEffect(inFront) {
+        while (inFront) {
+            graph.invoke(TaskActions.FLUSH)
+            delay(REPORTS_MS)
+        }
+    }
     var team by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(project) {
         desk.clear()
@@ -231,6 +239,7 @@ private fun Ringing(id: String) {
 // How long to wait before looking again whether the project shown is open, and whether it has become a team's.
 private const val OPENED_MS = 300L
 private const val LINKED_MS = 10_000L
+private const val REPORTS_MS = 60_000L
 
 // How often the place of one calling for help is looked at.
 private const val MOVED_MS = 15_000L

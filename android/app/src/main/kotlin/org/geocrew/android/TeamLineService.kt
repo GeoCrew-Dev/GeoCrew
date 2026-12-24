@@ -28,6 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.storage.NewsStep
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.TaskActions
 
 /**
  * Keeps the team projects the user chose connected while the app is not in
@@ -141,6 +142,8 @@ class TeamLineService : Service() {
                                 }
                             }
                             if (up) line(id, TeamNotices.Line.ON)
+                            // The server answers: what the user reported without signal goes, with the app out of sight too.
+                            scope.launch { graph.invoke(TaskActions.FLUSH) }
                         }
                     }
                 }

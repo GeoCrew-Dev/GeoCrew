@@ -432,7 +432,7 @@ On the card:
 | **Done** | Add a word and photos if you like (up to 9), then tap **Done** |
 | **Not done yet** | If you said done by mistake, this puts it back to being under way |
 
-**You can tap Done without signal.** The card says **Not sent yet. It goes by itself once there is signal**; it goes when there is signal and GeoCrew is open. Photos are slower than words, so your words arrive first. If you no longer want to send it, or the server refused it, tap **Do not send**.
+**You can tap Done without signal.** The card says **Not sent yet. It goes by itself once there is signal**; it goes when there is signal and GeoCrew is open, in whatever project. Photos are slower than words, so your words arrive first. If you no longer want to send it, tap **Do not send**. When the server refused it, the card says why: tap **Send again** or **Do not send**.
 
 ### Seeing how it goes
 

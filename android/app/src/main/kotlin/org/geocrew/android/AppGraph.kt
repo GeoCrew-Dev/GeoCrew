@@ -287,6 +287,7 @@ class AppGraph(private val app: Application) {
         // Which features passed the team's review (protocol v1 15).
         val reviews = ReviewActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
         reviews.actions.forEach(registry::register)
+        projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)

@@ -138,6 +138,8 @@ internal fun TaskCardContent(t: JsonObject, desk: TaskDesk, ways: TaskWays, away
                 if (!cancelled && step != "done") OutlinedButton(onClick = { ways.onGo(t) }) { Text(stringResource(R.string.task_go)) }
                 ways.onShow?.let { show -> TextButton(onClick = { show(t) }) { Text(stringResource(R.string.task_show)) } }
             }
+            // Not for a task that is gone: nobody would take it.
+            if (mine?.text("failed") != null && !gone) OutlinedButton(onClick = { desk.retry(t) }, enabled = !desk.busy) { Text(stringResource(R.string.rejected_retry)) }
             if (mine?.text("failed") != null) TextButton(onClick = { desk.discard(t) }, enabled = !desk.busy) { Text(stringResource(R.string.task_drop_report)) }
             if (t.text("can_edit") == "true") {
                 if (cancelled) {
