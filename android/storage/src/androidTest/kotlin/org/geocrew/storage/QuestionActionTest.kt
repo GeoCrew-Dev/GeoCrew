@@ -121,6 +121,9 @@ class QuestionActionTest {
         assertTrue(field.code == QuestionAction.NO_FIELD && "流量" in field.message, field.message)
         assertEquals(QuestionAction.BAD, assertIs<Outcome.Failed>(run(QuestionAction.ID, """{"layer": "泉点", "where": [{"field": "流量", "is": ">"}]}""")).code)
         assertEquals(QuestionAction.BAD, assertIs<Outcome.Failed>(run(QuestionAction.ID, """{"made": "2026-12-24..2026-12-01"}""")).code)
+        // "steep" is no number: not a count of none.
+        assertEquals(QuestionAction.BAD, assertIs<Outcome.Failed>(run(QuestionAction.ID, """{"layer": "泉点", "where": [{"field": "流量", "is": ">", "value": "很大"}]}""")).code)
+        ask("""{"layer": "泉点", "where": [{"field": "流量", "is": "!=", "value": "2.5"}]}""").run { assertEquals(2 to 1, n("count") to n("blank")) }
         // Of all layers, those that have the field.
         ask("""{"where": [{"field": "流量", "is": "<=", "value": "2.5"}], "what": "sum", "of": "流量"}""").run {
             assertEquals(listOf("泉点"), getValue("layers").jsonArray.map { it.jsonPrimitive.content })
@@ -130,6 +133,14 @@ class QuestionActionTest {
             assertEquals(3, getValue("groups").jsonArray.size)
             assertEquals(JsonNull, getValue("groups").jsonArray.single { it.jsonObject.getValue("value").jsonPrimitive.content == "传说中的泉" }.jsonObject["figure"])
         }
+    }
+
+    @Test
+    fun directionsHaveAMeanOnly() {
+        done(run(Workspace.FIELD_ADD, """{"layer": "泉点", "name": "倾向", "type": "integer"}"""))
+        for (d in listOf(350, 20)) add("泉点", 108.7, 34.0, """{"倾向": $d}""")
+        ask("""{"layer": "泉点", "what": "mean", "of": "倾向"}""").run { assertEquals(5.0 to 2, getValue("figure").jsonPrimitive.double to n("numbers")) }
+        assertEquals(QuestionAction.BAD, assertIs<Outcome.Failed>(run(QuestionAction.ID, """{"layer": "泉点", "what": "max", "of": "倾向"}""")).code)
     }
 
     // A page at a time: a layer of ten thousand, in metres, none of it kept.
