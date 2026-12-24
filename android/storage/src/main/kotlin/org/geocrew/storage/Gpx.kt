@@ -1,6 +1,8 @@
 package org.geocrew.storage
 
+import java.io.IOException
 import java.io.Writer
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -8,14 +10,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.project.Templates
+import org.geocrew.core.project.tracks.RecordedTrack
+import org.geocrew.core.project.tracks.TrackGpx
+import org.geocrew.core.project.tracks.TrackLines
 
 /**
  * Layers of a project as GPX 1.1, for GPS units and navigation apps (ADR
  * 0004: exports): points become waypoints and lines tracks, in WGS84, each
  * named by its layer's name field and described by its description field.
  * GPX has no areas: a polygon layer adds nothing. Waypoints come before
- * tracks, as the schema has them.
+ * tracks, as the schema has them. A track recorded in the app goes out with
+ * the time and height of each of its points, from the file kept with its line.
  */
 internal class Gpx(private val project: Project) {
     /** Whether [layer] has anything GPX holds: points or lines. */
@@ -44,21 +51,44 @@ internal class Gpx(private val project: Project) {
                 }
             }
         }
-        for ((_, fields, features) in read) {
+        for ((layer, fields, features) in read) {
+            val store = project.target(layer.name).store
             for ((feature, geometry) in features) {
-                val lines = lines(geometry).mapNotNull { line -> line.mapNotNull { p -> latLon(p)?.let { it to elevation(p) } }.takeIf { it.isNotEmpty() } }
+                val lines = lines(geometry).map { line -> line.filter { latLon(it) != null } }.filter { it.isNotEmpty() }
                 if (lines.isEmpty()) continue
                 out.write("<trk>")
                 texts(out, fields, feature.properties)
+                val recorded = recorded(store, feature.fid)
                 for (line in lines) {
+                    val spots = recorded?.let { TrackLines.spots(it, line.map { p -> numbers(p).let { n -> n[0] to n[1] } }) }
                     out.write("<trkseg>")
-                    for ((at, ele) in line) out.write(if (ele == null) "<trkpt $at/>" else "<trkpt $at><ele>$ele</ele></trkpt>")
+                    line.forEachIndexed { i, p ->
+                        val spot = spots?.get(i)
+                        if (spot?.afterPause == true && i > 0) out.write("</trkseg><trkseg>")
+                        val ele = elevation(p) ?: spot?.spot?.height?.let { round(it, 3) }
+                        val time = spot?.spot?.time?.let { Instant.ofEpochMilli(it) }
+                        if (ele == null && time == null) {
+                            out.write("<trkpt ${latLon(p)}/>")
+                        } else {
+                            out.write("<trkpt ${latLon(p)}>" + (ele?.let { "<ele>$it</ele>" } ?: "") + (time?.let { "<time>$it</time>" } ?: "") + "</trkpt>")
+                        }
+                    }
                     out.write("</trkseg>")
                 }
                 out.write("</trk>\n")
             }
         }
         out.write("</gpx>\n")
+    }
+
+    // What was recorded of the track feature [fid] of [store] is, from the file kept with it; null for none, or when it is not on this phone.
+    private fun recorded(store: LayerStore, fid: Long): RecordedTrack? = store.attachments(fid).filter { it.type == TrackGpx.TYPE }.firstNotNullOfOrNull { a ->
+        val file = AttachmentFiles.fileOf(project.attachments, a.file, a.type).takeIf { it.isFile } ?: return@firstNotNullOfOrNull null
+        try {
+            file.inputStream().use { input -> TrackGpx.read(input) }.firstOrNull()
+        } catch (_: IOException) {
+            null
+        }
     }
 
     // A feature's name and description, from the fields that hold them.
