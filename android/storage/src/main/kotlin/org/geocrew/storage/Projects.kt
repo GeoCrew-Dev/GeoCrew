@@ -711,9 +711,14 @@ internal data class Size(val features: Long, val vertices: Long) {
     val memory: Long get() = features * 1536 + vertices * 16
 }
 
-/** The [Size] of [layer] of [ds]: counted by the query, with no feature read. */
-internal fun sizeOf(ds: VectorDataset, layer: String): Size {
+/** The [Size] of [layer] of [ds], or of its features that meet [where], an SQLite expression: counted by the query, with no feature read. */
+internal fun sizeOf(ds: VectorDataset, layer: String, where: String? = null): Size {
     val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}").firstNotNullOfOrNull { it["column_name"] }
+    if (where != null) {
+        val sum = if (geometry == null) "0" else "SUM(LENGTH(${ProjectFormat.identifier(geometry)}))"
+        val row = rows(ds, "SELECT COUNT(*) AS n, $sum AS bytes FROM ${ProjectFormat.identifier(layer)} WHERE ($where)").firstOrNull().orEmpty()
+        return Size(row["n"]?.toDoubleOrNull()?.toLong() ?: 0L, (row["bytes"]?.toDoubleOrNull()?.toLong() ?: 0L) / 16)
+    }
     val bytes = if (geometry == null) {
         0L
     } else {
@@ -1732,7 +1737,7 @@ class Project internal constructor(
 
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
-        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures, null)
 
     /** Takes layers [names] away again, just imported by an import that is not to be after all. */
     internal fun takeBack(names: List<String>) = changes.known {
@@ -1948,7 +1953,7 @@ class Project internal constructor(
     }
 
     /** How big layer [layer] is in its file. */
-    internal fun size(layer: String): Size = sizeOf(dataset, layer)
+    internal fun size(layer: String, where: String? = null): Size = sizeOf(dataset, layer, where)
 
     /**
      * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back

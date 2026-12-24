@@ -958,7 +958,7 @@
     <string name="team_fingerprint">Server ID code</string>
     <string name="unsent">Not on the server yet</string>
     <string name="layer_unsaved">Has unsaved edits</string>
-    <string name="layer_too_big">Too big, not shown</string>
+    <string name="layer_too_big">Too big, not shown. Set a filter to see part of it</string>
     <string name="rejected_title">Changes the server refused</string>
     <string name="rejected_none">No refused changes</string>
     <string name="rejected_retry">Send again</string>

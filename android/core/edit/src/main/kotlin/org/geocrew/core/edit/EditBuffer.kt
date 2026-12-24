@@ -135,6 +135,9 @@ class MemoryJournal : Journal {
     }
 }
 
+/** What unsaved edits make of a layer ([EditBuffer.unsaved]). */
+data class Unsaved(val touched: Set<Long>, val features: List<Feature>)
+
 /** What [EditBuffer.recover] found. */
 enum class Recovery {
     /** Nothing was left unsaved. */
@@ -196,6 +199,24 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             }
         }
         return stored + newOnes().mapNotNull { slots[it]?.added }
+    }
+
+    /**
+     * What the unsaved edits make of the layer, with the rest of it not read:
+     * the fids of the stored features they change or delete ([Unsaved.touched]),
+     * and the features they leave: the changed ones by fid, then the new ones.
+     */
+    fun unsaved(): Unsaved {
+        val touched = LinkedHashSet<Long>()
+        val features = ArrayList<Feature>()
+        for (fid in slots.keys.filter { it >= 0 }.sorted()) {
+            // One gone from the store since has nothing left to change.
+            val stored = store.feature(fid) ?: continue
+            touched += fid
+            val slot = slots.getValue(fid)
+            if (!slot.deleted) features += slot.over(stored).packed()
+        }
+        return Unsaved(touched, features + newOnes().mapNotNull { slots[it]?.added?.packed() })
     }
 
     /** Adds a new feature, with [attachments] if any; fields left out of [properties] are null. */

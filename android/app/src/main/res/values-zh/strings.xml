@@ -903,7 +903,7 @@
     <string name="team_fingerprint">服务器身份码</string>
     <string name="unsent">还没传到服务器</string>
     <string name="layer_unsaved">有没保存的修改</string>
-    <string name="layer_too_big">太大，没有显示</string>
+    <string name="layer_too_big">太大，没有显示。设个筛选，只看一部分</string>
     <string name="rejected_title">服务器没收下的修改</string>
     <string name="rejected_none">没有被拒收的修改</string>
     <string name="rejected_retry">再发一次</string>

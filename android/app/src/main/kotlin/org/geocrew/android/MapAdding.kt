@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.Workspace
 import org.maplibre.android.geometry.LatLng
@@ -173,9 +172,7 @@ internal class MapAdding(
         adding.placing = false
         val collection = data.collections[layer]
         val field = nameField(collection)
-        // Also those the layer's filter leaves out, or the new point would take a number one of them has.
-        val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
+        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 }

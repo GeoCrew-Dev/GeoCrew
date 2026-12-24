@@ -193,7 +193,7 @@ fun MapScreen(
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
-    val drawables = drawLayers(readable) { name -> allFeatures(data.collections[name]).size }
+    val drawables = drawLayers(readable) { name -> countIn(data.collections[name]) }
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
@@ -245,7 +245,7 @@ fun MapScreen(
                             (listOf(zoom.layer) + zoom.layers).flatMap { (data.collections[it]?.get("features") as? JsonArray).orEmpty() }
                         } else {
                             // Also one its layer's filter leaves off the map: it was asked for by name.
-                            listOfNotNull(featureOf(data.collections[zoom.layer], zoom.fid))
+                            listOfNotNull(edits.find(zoom.layer, zoom.fid))
                         }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) form.selected = zoom.layer to zoom.fid

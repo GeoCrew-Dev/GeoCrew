@@ -24,6 +24,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.PointNumbers
 import org.geocrew.storage.Crs
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -117,6 +118,31 @@ internal class MapEdits(
         return found
     }
 
+    /** Feature [fid] of [layer], also one the layer's filter leaves off the map; null when it has gone. */
+    suspend fun find(layer: String, fid: Long): JsonObject? {
+        val collection = data.collections[layer]
+        featureOf(collection, fid)?.let { return it }
+        if (hiddenIn(collection) == 0) return null
+        val params = buildJsonObject {
+            put("layer", layer)
+            put("srs", Crs.LONGITUDE_LATITUDE)
+            putJsonArray("fids") { add(fid) }
+        }
+        val read = invoke(Workspace.FEATURES, params) as? Outcome.Done ?: return null
+        return featureOf(read.output as? JsonObject, fid)?.also { data.apart = layer to fid to it }
+    }
+
+    /** The name after the last of [layer]'s in [field], D001 and on: also after those its filter leaves out, or the new point would take one of theirs. */
+    suspend fun nextName(layer: String, field: String): String {
+        val collection = data.collections[layer]
+        if (hiddenIn(collection) > 0) {
+            val named = invoke(Workspace.NEXT_NAME, buildJsonObject { put("layer", layer); put("field", field) })
+            ((named as? Outcome.Done)?.output as? JsonObject)?.text("name")?.let { return it }
+        }
+        val features = (collection?.get("features") as? JsonArray).orEmpty()
+        return PointNumbers.next(features.map { f -> (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull })
+    }
+
     /**
      * The layers read again after a step: one that did not change since it was read (its revision) only says so, and what
      * is held of it stays.
@@ -146,6 +172,9 @@ internal class MapEdits(
         team.conflicts = if (team.linked) loadConflicts() else emptyMap()
         data.collections = heldNow(data.collections, loaded)
         data.tooBig = big
+        // The one whose form is open may be one the filter leaves out now, or changed since it was read.
+        data.apart = null
+        form.selected?.let { (layer, fid) -> find(layer, fid) }
         data.history = history()
     }
 
@@ -253,7 +282,7 @@ internal class MapEdits(
     fun reshape(d: Drawing) = once {
         val fid = d.fid ?: return@once
         // The feature may have gone while it was reshaped (an undone addition, say): then there is nothing to change.
-        if (featureOf(data.collections[d.layer], fid) == null) return@once
+        if (find(d.layer, fid) == null) return@once
         if (!startEditing(d.layer)) return@once
         val geometry = shapeInLayer(d) ?: return@once
         act(Editing.GEOMETRY, buildJsonObject { put("layer", d.layer); put("fid", fid); put("geometry", geometry) })
@@ -285,8 +314,8 @@ internal class MapEdits(
     }
 
     /** A move that would drop values asks first; one that keeps them all goes ahead. */
-    fun requestMove(layer: String, fid: Long, to: String) {
-        val feature = featureOf(data.collections[layer], fid) ?: return
+    fun requestMove(layer: String, fid: Long, to: String) = scope.launch {
+        val feature = find(layer, fid) ?: return@launch
         // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
         val takes = formFields(data.collections[to]).associate { it.name to it.field() }
         val lost = (feature["properties"] as? JsonObject).orEmpty()
@@ -299,7 +328,7 @@ internal class MapEdits(
     fun moveToNewLayer(name: String, like: String, fid: Long) = once {
         if (make(Workspace.LAYER_CREATE, buildJsonObject { put("name", name); put("like", like) }) == null) return@once
         // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
-        val feature = featureOf(data.collections[like], fid)
+        val feature = find(like, fid)
         val takes = formFields(data.collections[like]).associate { it.name to it.field() }
         val lost = (feature?.get("properties") as? JsonObject).orEmpty()
             .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()

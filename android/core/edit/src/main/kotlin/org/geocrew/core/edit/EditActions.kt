@@ -66,6 +66,12 @@ class Editing(
     /** [layer]'s features as edited, or null when it is not being edited. Inside an action only. */
     fun features(layer: String): List<Feature>? = buffers[layer]?.features()
 
+    /** What [layer]'s unsaved edits make of it ([EditBuffer.unsaved]), or null when there are none. Inside an action only. */
+    fun unsaved(layer: String): Unsaved? = buffers[layer]?.takeIf { it.isModified }?.unsaved()
+
+    /** Feature [fid] of [layer] as edited; null when [layer] is not being edited, or has no such feature now. Inside an action only. */
+    fun feature(layer: String, fid: Long): Feature? = buffers[layer]?.feature(fid)
+
     /** Whether [layer] has edits to save. Inside an action only. */
     fun isModified(layer: String): Boolean = buffers[layer]?.isModified == true
 

@@ -183,10 +183,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             FEATURES, "Layer features",
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
-                "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
+                "lets through, with filter, how many it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
                 "for a layer drawn by rules (layer.style) each feature has rule, the place (from 0) of the first it meets, and rules_broken lists those the layer cannot use; " +
-                "a layer too big for this phone's memory is not read (too_big). revision stands for the features given: given back as revision with the " +
-                "same srs and filtered, the answer is unchanged and has no features nor hidden while they would be the same",
+                "a layer too big for this phone's memory is not read (too_big), unless filtered gives few enough of it; with fids only those features, whatever the filter. revision stands for the features given: given back as revision with the " +
+                "same srs and filtered, the answer is unchanged and has no features while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -211,16 +211,19 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     },
                 )
             }
+            // Some by their fids: each read by itself, whatever the filter and however big the layer.
+            val asked = (p["fids"] as? JsonArray)?.map { it.jsonPrimitive.content.toDouble().toLong() }?.distinct()
             // An import has no limit: a layer the phone cannot hold would end the app each time its project opens.
-            if (project.size(layer).memory > room) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
+            if (asked == null && tooBig(project, layer, filtered)) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
             // With nothing unsaved, an edited layer is as it is saved.
-            val edited = if (editing.isModified(layer)) editing.features(layer) else null
-            // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
-            val all = edited ?: store.packed()
-            val shown = if (filtered) LayerFilters.shown(project, layer, all, saved = edited == null) else null
-            val features = shown?.features ?: all
+            val edited = editing.isModified(layer)
+            // What the map and the attribute table show: the filter picks from the saved table, and from the edits as they stand.
+            val shown = if (filtered && asked == null) LayerFilters.shown(project, layer, editing.unsaved(layer)) else null
+            val features = shown?.features
+                ?: asked?.mapNotNull { fid -> if (edited) editing.feature(layer, fid) else store.feature(fid) }
+                ?: (if (edited) editing.features(layer) else null) ?: store.packed()
             val wheres = rulesOf(project.styles[project.layers.first { it.name == layer }.id])
-            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, all, saved = edited == null)
+            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, editing.unsaved(layer), filtered && asked == null)
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
                 val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -244,7 +247,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (shown?.broken == true) put("filter_broken", true)
                     if (ruled != null && ruled.broken.isNotEmpty()) putJsonArray("rules_broken") { ruled.broken.forEach { add(it) } }
                     put("features", listed(features))
-                    if (shown != null && shown.hidden.isNotEmpty()) put("hidden", listed(shown.hidden))
+                    if (shown != null && shown.hidden > 0) put("hidden", shown.hidden)
                     state()
                 },
             )
@@ -415,6 +418,16 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             )
         },
         WorkspaceAction(
+            NEXT_NAME, "Next name",
+            "The name a new feature of a layer of the open project takes after the last in a text field: D and the number after the highest " +
+                "there (D001 when there is none), as edited, whatever the layer's filter",
+            Risk.VIEW, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "点名"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            ActionResult.Done(buildJsonObject { put("name", nextNameOf(project, layer, p.getValue("field").jsonPrimitive.content, editing.unsaved(layer))) })
+        },
+        WorkspaceAction(
             FIELD_RANGE, "Set field range",
             "Lets a number field of a layer of the open project take only the numbers from min to max, both included; " +
                 "with neither, any number. Kept as a GeoPackage range constraint; values already there stay",
@@ -474,17 +487,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     putJsonArray("fields") {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
-                    // The rows are counted by the query; only edits not saved take reading the layer.
-                    val big = project.size(layer).memory > room
-                    if (big) put("too_big", true)
-                    val edited = if (editing.isModified(layer) && !big) editing.features(layer) else null
-                    put("count", edited?.size?.toLong() ?: project.count(layer))
+                    // Counted by the query: no feature is read but those with edits not saved yet.
+                    val big = tooBig(project, layer, filtered = false)
+                    if (big && tooBig(project, layer, filtered = true)) put("too_big", true)
+                    val unsaved = editing.unsaved(layer)
+                    put("count", project.count(layer) + if (unsaved == null) 0 else unsaved.features.size - unsaved.touched.size)
                     try {
-                        val shown = if (edited == null) LayerFilters.count(project, layer) else LayerFilters.shown(project, layer, edited, saved = false).let { s ->
-                            if (s.broken) throw BadFilter(layer)
-                            s.features.size.toLong().takeIf { LayerFilters.of(project, layer) != null }
-                        }
-                        shown?.let { put("filtered", it) }
+                        LayerFilters.count(project, layer, unsaved)?.let { put("filtered", it) }
                     } catch (e: BadFilter) {
                         put("filter_broken", true)
                     }
@@ -932,6 +941,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         return current!! to (ended + gone.map(editing::scopeOf)).distinct()
     }
 
+    // Whether layer [layer] of [project], or with [filtered] what its filter lets through of it, takes more memory to read than there is room for.
+    private fun tooBig(project: Project, layer: String, filtered: Boolean): Boolean =
+        project.size(layer).memory > room && (!filtered || (LayerFilters.usable(project, layer) ?: return true).let { project.size(layer, it).memory > room })
+
     // What stands for the features layer.features gives of [layer] of [project] in [srs], [filtered] or not: the same text
     // only while they are the same. Its saved features, its unsaved edits, and all that goes into how they are given.
     private fun revision(project: Project, layer: String, srs: String?, filtered: Boolean): String {
@@ -1144,6 +1157,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
         const val FIELD_OPTIONS = "layer.field.options"
+        const val NEXT_NAME = "layer.next_name"
         const val FIELD_VALUES = "layer.field.values"
         const val LAYER_INFO = "layer.info"
         const val LAYER_CREATE = "layer.create"
@@ -1229,7 +1243,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val FEATURES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"},
-                "revision": {"type": "string"}}}""",
+                "fids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1000}, "revision": {"type": "string"}}}""",
         )
         private val FILTER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "filter"],

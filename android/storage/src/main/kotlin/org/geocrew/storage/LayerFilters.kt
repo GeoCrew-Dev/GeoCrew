@@ -11,6 +11,8 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.LayerStore
+import org.geocrew.core.edit.Unsaved
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.identifier
@@ -30,8 +32,12 @@ class BadCondition(val layer: String, message: String) : Exception(message)
  * a sync sends every feature.
  */
 object LayerFilters {
-    /** What a filter let through and what it [hidden], and whether it could not be used (a field it names has gone, say): then everything shows. */
-    data class Shown(val features: List<Feature>, val hidden: List<Feature> = emptyList(), val broken: Boolean = false)
+    /**
+     * What a filter let through and how many it left out ([hidden]), and
+     * whether it could not be used (a field it names has gone, say): then
+     * everything shows.
+     */
+    data class Shown(val features: List<Feature>, val hidden: Int = 0, val broken: Boolean = false)
 
     /** The filters of [project]'s layers, by layer id. */
     fun of(project: Project): Map<String, String> = project.data { ds ->
@@ -94,18 +100,25 @@ object LayerFilters {
      */
     data class Ruled(val rules: Map<Long, Int>, val broken: List<Int> = emptyList())
 
-    /** Which of [wheres], the conditions of layer [layer]'s style, [features] meet first; [saved] as in [shown]. */
-    fun ruled(project: Project, layer: String, wheres: List<String>, features: List<Feature>, saved: Boolean): Ruled = project.data { ds ->
+    /**
+     * Which of [wheres], the conditions of layer [layer]'s style, its features
+     * meet first: the saved ones, with [filtered] only those its filter lets
+     * through, and in place of those they change what the edits not saved yet
+     * make of the layer ([unsaved]).
+     */
+    fun ruled(project: Project, layer: String, wheres: List<String>, unsaved: Unsaved?, filtered: Boolean = false): Ruled = project.data { ds ->
         val fields = project.target(layer).store.fields
+        val only = if (filtered) usable(project, layer) else null
         fun run(places: Collection<Int>): Map<Long, Int> {
             val found = HashMap<Long, Int>()
             if (places.isEmpty()) return found
             val which = "CASE " + places.joinToString(" ") { "WHEN (${wheres[it]}) THEN $it" } + " END"
-            fun take(from: String) = rows(ds, "SELECT (fid + 0) AS $FID, $which AS $RULE FROM $from").forEach { row ->
+            fun take(from: String, skip: Set<Long>) = rows(ds, "SELECT (fid + 0) AS $FID, $which AS $RULE FROM $from").forEach { row ->
                 val rule = row[RULE]?.toDoubleOrNull()?.toInt() ?: return@forEach
-                row[FID]?.toDoubleOrNull()?.toLong()?.let { found[it] = rule }
+                row[FID]?.toDoubleOrNull()?.toLong()?.takeIf { it !in skip }?.let { found[it] = rule }
             }
-            if (saved) take(identifier(layer)) else batches(fields, features) { take("($it)") }
+            take(identifier(layer) + if (only == null) "" else " WHERE ($only)", unsaved?.touched.orEmpty())
+            if (unsaved != null) batches(fields, unsaved.features) { take("($it)", emptySet()) }
             return found
         }
         val (whole, wrong) = wheres.indices.partition { ';' !in wheres[it] && missing(project, layer, wheres[it]) == null }
@@ -127,13 +140,22 @@ object LayerFilters {
     /**
      * The saved features of layer [layer] that its filter lets through, all of
      * them when it has none: what an analysis works on and an export holds, as
-     * the map shows it. Refused ([BadFilter]) when the filter cannot be used,
-     * where the map shows everything and says so.
+     * the map shows it. Those it leaves out are not read. Refused ([BadFilter])
+     * when the filter cannot be used, where the map shows everything and says so.
      */
     fun saved(project: Project, layer: String): List<Feature> {
-        val shown = shown(project, layer, project.target(layer).store.features(), saved = true)
+        val shown = shown(project, layer, null, packed = false)
         if (shown.broken) throw BadFilter(layer)
         return shown.features
+    }
+
+    /**
+     * The filter of layer [layer] when the layer can use it; null when it
+     * cannot, or has none, and all its features show.
+     */
+    fun usable(project: Project, layer: String): String? = of(project, layer)?.takeIf { expression ->
+        missing(project, layer, expression) == null &&
+            runCatching { project.data { ds -> rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression) LIMIT 1") } }.isSuccess
     }
 
     /**
@@ -174,41 +196,58 @@ object LayerFilters {
             .mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
 
     /**
-     * How many saved features of layer [layer] its filter lets through; null
-     * when it has none. Counted by the query, with no feature read. Refused
-     * ([BadFilter]) when the filter cannot be used.
+     * How many features of layer [layer] its filter lets through, with the
+     * edits not saved yet ([unsaved]) when there are any; null when it has
+     * none. Counted by the query, with no feature read. Refused ([BadFilter])
+     * when the filter cannot be used.
      */
-    fun count(project: Project, layer: String): Long? {
+    fun count(project: Project, layer: String, unsaved: Unsaved? = null): Long? {
         val expression = of(project, layer) ?: return null
         if (missing(project, layer, expression) != null) throw BadFilter(layer)
-        val counted = try {
-            project.data { ds -> rows(ds, "SELECT COUNT(*) AS n FROM ${identifier(layer)} WHERE ($expression)") }
+        return try {
+            project.data { ds ->
+                if (unsaved != null) {
+                    (fids(ds, layer, expression) - unsaved.touched).size.toLong() + picked(ds, project.target(layer).store.fields, unsaved.features, expression).size
+                } else {
+                    rows(ds, "SELECT COUNT(*) AS n FROM ${identifier(layer)} WHERE ($expression)").firstOrNull()?.get("n")?.toDoubleOrNull()?.toLong() ?: 0L
+                }
+            }
         } catch (e: Exception) {
             throw BadFilter(layer)
         }
-        return counted.firstOrNull()?.get("n")?.toDoubleOrNull()?.toLong() ?: 0L
     }
 
     /**
-     * The features of [features] that layer [layer]'s filter lets through.
-     * [saved] says they are the layer's saved features, read from its table
-     * by the filter itself; otherwise (unsaved edits) they are put in a table
-     * made of their values, and the same expression picks from that, so both
-     * show alike.
+     * The features of layer [layer] that its filter lets through, with the
+     * edits not saved yet ([unsaved]) when there are any: the saved ones by
+     * the filter itself, which reads no others, so that a few of a layer too
+     * big to read can be shown; the edited ones are put in a table made of
+     * their values, and the same expression picks from that, so both show
+     * alike. [packed] as [LayerStore.packed] gives them.
      */
-    fun shown(project: Project, layer: String, features: List<Feature>, saved: Boolean): Shown {
-        val expression = of(project, layer) ?: return Shown(features)
+    fun shown(project: Project, layer: String, unsaved: Unsaved?, packed: Boolean = true): Shown {
+        val store = project.target(layer).store
+        fun whole() = with(if (packed) store.packed() else store.features()) { if (unsaved == null) this else edited(this, unsaved) }
+        val expression = of(project, layer) ?: return Shown(whole())
         // A field renamed since would be read as a piece of text, and the filter quietly hide everything, or nothing.
-        if (missing(project, layer, expression) != null) return Shown(features, broken = true)
-        val kept = try {
-            project.data { ds ->
-                if (saved) fids(ds, layer, expression) else picked(ds, project.target(layer).store.fields, features, expression)
-            }
+        if (missing(project, layer, expression) != null) return Shown(whole(), broken = true)
+        return try {
+            val read = (store as? VectorLayerStore)?.meeting(expression, packed)
+            val saved = read ?: project.data { ds -> fids(ds, layer, expression) }.let { kept -> (if (packed) store.packed() else store.features()).filter { it.fid in kept } }
+            if (unsaved == null) return Shown(saved, (project.count(layer) - saved.size).toInt().coerceAtLeast(0))
+            val kept = project.data { ds -> picked(ds, store.fields, unsaved.features, expression) }
+            val features = edited(saved, unsaved.copy(features = unsaved.features.filter { it.fid in kept }))
+            Shown(features, (project.count(layer) - unsaved.touched.size + unsaved.features.size - features.size).toInt().coerceAtLeast(0))
         } catch (e: Exception) {
-            return Shown(features, broken = true)
+            Shown(whole(), broken = true)
         }
-        val (shown, hidden) = features.partition { it.fid in kept }
-        return Shown(shown, hidden)
+    }
+
+    // [saved], in the order of their fids, with [unsaved] in place of those it changes: the changed ones where they were, the new ones last.
+    private fun edited(saved: List<Feature>, unsaved: Unsaved): List<Feature> {
+        val (new, changed) = unsaved.features.partition { it.fid < 0 }
+        val rest = saved.filter { it.fid !in unsaved.touched }
+        return (if (changed.isEmpty()) rest else (rest + changed).sortedBy { it.fid }) + new
     }
 
     // The fids of [features] that [expression] picks.

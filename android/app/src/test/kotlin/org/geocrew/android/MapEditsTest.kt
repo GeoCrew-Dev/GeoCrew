@@ -54,7 +54,7 @@ class MapEditsTest {
         MapEditTexts(me = "我", outside = "换算不了", added = "加到%s", addedHidden = "加到%s，看不到", changedHidden = "%s看不到了", moved = "移到%s", changeLayer = "换图层", saved = "已保存"),
     )
 
-    private fun layer(fields: String, features: String, hidden: String = "[]", editing: Boolean = true) =
+    private fun layer(fields: String, features: String, hidden: Int = 0, editing: Boolean = true) =
         Json.parseToJsonElement("""{"fields": $fields, "features": $features, "hidden": $hidden, "editing": $editing}""").jsonObject
 
     private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
@@ -109,7 +109,7 @@ class MapEditsTest {
     fun aFeatureTheFilterHidesIsSaid() {
         show()
         answers[Editing.ADD] = {
-            layers["野外点"] = layer("[]", "[]", hidden = """[{"id": -1, "properties": {}}]""")
+            layers["野外点"] = layer("[]", "[]", hidden = 1)
             Outcome.Done(buildJsonObject { put("fid", JsonPrimitive(-1)) })
         }
         edits.add("野外点", values(), here)
@@ -117,13 +117,40 @@ class MapEditsTest {
         // One changed so that it no longer shows is said too; one hidden before is not.
         layers["野外点"] = layer("[]", """[{"id": 1, "properties": {}}]""")
         show()
-        answers[Editing.VALUES] = { layers["野外点"] = layer("[]", "[]", hidden = """[{"id": 1, "properties": {}}]"""); Outcome.Done(JsonObject(emptyMap())) }
+        answers[Editing.VALUES] = { layers["野外点"] = layer("[]", "[]", hidden = 1); Outcome.Done(JsonObject(emptyMap())) }
         edits.change("野外点", 1, values("岩性" to "砂岩"), at = null, attachments = null)
         assertEquals("野外点看不到了", said())
         snackbar.currentSnackbarData?.dismiss()
         edits.change("野外点", 1, values("岩性" to "页岩"), at = here, attachments = emptyList())
         assertNull(said())
         assertEquals(listOf(Editing.VALUES, Editing.GEOMETRY, Editing.VALUES, Editing.ATTACHMENTS), changes())
+    }
+
+    /** One the filter leaves out is not held by the map: asked for by its fid, for its form, or to move it. */
+    @Test
+    fun aFeatureTheFilterHidesIsReadWhenItIsAskedFor() {
+        layers["野外点"] = layer("[]", """[{"id": 1, "properties": {}}]""", hidden = 3)
+        show()
+        val apart = """{"id": 7, "properties": {"岩性": "灰岩"}}"""
+        answers[Workspace.FEATURES] = { p -> Outcome.Done(if ("fids" in p) layer("[]", if (p["fids"].toString() == "[7]") "[$apart]" else "[]") else layers.getValue(p.text("layer"))) }
+        runBlocking {
+            assertEquals(Json.parseToJsonElement(apart).jsonObject, edits.find("野外点", 7))
+            assertEquals("野外点" to 7L, data.apart?.first)
+            assertNull(edits.find("野外点", 8), "it has gone")
+            asked.clear()
+            assertEquals(1L, fidOf(edits.find("野外点", 1)!!))
+            assertNull(edits.find("采样点", 5))
+        }
+        assertEquals(emptyList(), asked.map { it.first }, "held already, or nothing left out: nothing to ask")
+        edits.requestMove("野外点", 7, "采样点")
+        assertEquals(Move("野外点", 7, "采样点", listOf("岩性")), form.dropping)
+        // Its form stays open over what is read again, and goes when it has gone.
+        form.selected = "野外点" to 7L
+        runBlocking { edits.reload() }
+        assertEquals("野外点" to 7L, data.apart?.first)
+        form.selected = "野外点" to 8L
+        runBlocking { edits.reload() }
+        assertNull(data.apart)
     }
 
     @Test

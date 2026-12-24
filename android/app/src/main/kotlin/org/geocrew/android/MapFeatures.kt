@@ -258,14 +258,17 @@ internal fun namedOnMap(id: String, layers: List<JsonObject>): Pair<JsonObject, 
 // A feature's fid, as layer.features gives it (before it is tagged for the map).
 internal fun fidOf(feature: JsonObject): Long? = (feature["id"] as? JsonPrimitive)?.longOrNull
 
-/** Every feature of [collection]: those the map shows, then those the layer's filter leaves out. */
-internal fun allFeatures(collection: JsonObject?): List<JsonObject> = featuresIn(collection, "features") + featuresIn(collection, "hidden")
+/** How many features the layer of [collection] has: those the map shows, and those its filter leaves out, which are not read. */
+internal fun countIn(collection: JsonObject?): Int = featuresIn(collection, "features").size + hiddenIn(collection)
 
-/** Feature [fid] of [collection], also one the layer's filter leaves out; null when it has gone. */
-internal fun featureOf(collection: JsonObject?, fid: Long): JsonObject? = allFeatures(collection).firstOrNull { fidOf(it) == fid }
+/** Feature [fid] of [collection]; null when it has gone, and when the layer's filter leaves it out ([MapEdits.find] reads that one too). */
+internal fun featureOf(collection: JsonObject?, fid: Long): JsonObject? = featuresIn(collection, "features").firstOrNull { fidOf(it) == fid }
 
-/** Whether the layer's filter leaves feature [fid] of [collection] off the map. */
-internal fun isFilteredOut(collection: JsonObject?, fid: Long): Boolean = featuresIn(collection, "hidden").any { fidOf(it) == fid }
+/** Whether the layer's filter leaves feature [fid] of [collection], one the layer has, off the map. */
+internal fun isFilteredOut(collection: JsonObject?, fid: Long): Boolean = hiddenIn(collection) > 0 && featureOf(collection, fid) == null
+
+/** How many features the filter of the layer of [collection] leaves out. */
+internal fun hiddenIn(collection: JsonObject?): Int = (collection?.get("hidden") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
 
 private fun featuresIn(collection: JsonObject?, key: String) = (collection?.get(key) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 

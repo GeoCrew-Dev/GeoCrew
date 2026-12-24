@@ -22,6 +22,9 @@ class MapProject {
     /** Each layer as layer.features gives it, by name. */
     var collections by mutableStateOf<Map<String, JsonObject>>(emptyMap())
 
+    /** A feature its layer's filter leaves out, asked for by name all the same: its layer and fid, and the feature. */
+    var apart by mutableStateOf<Pair<Pair<String, Long>, JsonObject>?>(null)
+
     /** The layers too big for this phone's memory: not drawn, and so nothing is added to them either. */
     var tooBig by mutableStateOf<Set<String>>(emptySet())
 
