@@ -82,6 +82,18 @@ class Editing(
     fun attachments(layer: String, fid: Long): List<Attachment>? = buffers[layer]?.attachments(fid)
 
     /**
+     * Sets fields of several features of [layer], which is being edited, by
+     * their fids, and gives the step that takes all of it back: for an action
+     * outside this module, inside which alone it is called. A value a field
+     * does not take is refused, with nothing changed.
+     */
+    fun setValues(layer: String, values: Map<Long, JsonObject>): Undo {
+        val buffer = buffers[layer] ?: throw IllegalStateException("layer $layer is not being edited")
+        val edits = buffer.changeValues(values)
+        return Undo(scopeOf(layer), redo = { live(layer, buffer).reapply(edits) }) { live(layer, buffer).revert(edits) }
+    }
+
+    /**
      * Stops editing [layer] when it has nothing to save, as when its file must be
      * opened again; says whether it is no longer being edited. Inside an action
      * only; the action ends the layer's undo scope.

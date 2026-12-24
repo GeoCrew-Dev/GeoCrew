@@ -76,6 +76,11 @@ sealed interface JournalEntry {
     @SerialName("set")
     data class Set(val fid: Long, val slot: Slot) : JournalEntry
 
+    /** The slots of several features changed in one step: one line, so that a crash leaves all of it or none. */
+    @Serializable
+    @SerialName("several")
+    data class Several(val sets: List<Set>) : JournalEntry
+
     /** A save began while the store's highest fid was [lastFid]. */
     @Serializable
     @SerialName("saving")
@@ -112,6 +117,7 @@ interface Journal {
         for (entry in entries()) {
             when (entry) {
                 is JournalEntry.Set -> if (entry.slot.isEmpty) changed.remove(entry.fid) else changed.add(entry.fid)
+                is JournalEntry.Several -> for (set in entry.sets) if (set.slot.isEmpty) changed.remove(set.fid) else changed.add(set.fid)
                 is JournalEntry.Saving -> saving = true
                 JournalEntry.Failed -> saving = false
             }
@@ -277,6 +283,34 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return change(fid, after)
     }
 
+    /** Sets the fields named in [values] on several features, by fid, as one change: every one of them or, when one cannot, none. */
+    fun changeValues(values: Map<Long, JsonObject>): List<Edit> {
+        val now = clock()
+        // One question for all: which fields there are is the same for each.
+        val fields = store.fields.associateBy { it.name }
+        val edits = values.map { (fid, v) ->
+            checkValues(v, fields)
+            val before = existing(fid)
+            val added = before.added
+            val times = before.times + v.keys.associateWith { now }
+            Edit(fid, before, if (added != null) before.copy(added = added.copy(properties = JsonObject(added.properties + v)), times = times) else before.copy(values = JsonObject(before.values + v), times = times))
+        }
+        set(edits.map { it.fid to it.after })
+        return edits
+    }
+
+    /** Takes [edits], made as one change, back as one ([revert]). */
+    fun revert(edits: List<Edit>) {
+        for (e in edits) check(slot(e.fid) == e.after) { "feature ${e.fid} changed after this edit" }
+        set(edits.map { it.fid to it.before })
+    }
+
+    /** Makes [edits] again after [revert], as one change. */
+    fun reapply(edits: List<Edit>) {
+        for (e in edits) check(slot(e.fid) == e.before) { "feature ${e.fid} changed since this edit was undone" }
+        set(edits.map { it.fid to it.after })
+    }
+
     /** Deletes feature [fid]; a new one simply goes away. */
     fun delete(fid: Long): Edit {
         existing(fid, allowed = store.capabilities.delete, what = "deleting")
@@ -382,12 +416,14 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     fun recover(): Recovery {
         check(slots.isEmpty()) { "recover before editing" }
         var saving: JournalEntry.Saving? = null
+        fun take(entry: JournalEntry.Set) {
+            if (entry.slot.isEmpty) slots.remove(entry.fid) else slots[entry.fid] = entry.slot
+            if (entry.fid <= nextNew) nextNew = entry.fid - 1
+        }
         for (entry in journal.entries()) {
             when (entry) {
-                is JournalEntry.Set -> {
-                    if (entry.slot.isEmpty) slots.remove(entry.fid) else slots[entry.fid] = entry.slot
-                    if (entry.fid <= nextNew) nextNew = entry.fid - 1
-                }
+                is JournalEntry.Set -> take(entry)
+                is JournalEntry.Several -> entry.sets.forEach(::take)
                 is JournalEntry.Saving -> saving = entry
                 JournalEntry.Failed -> saving = null
             }
@@ -433,8 +469,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     }
 
     // The fields as the store has them now: a field's range or options can change while its layer is being edited.
-    private fun checkValues(values: JsonObject) {
-        val fields = store.fields.associateBy { it.name }
+    private fun checkValues(values: JsonObject, fields: Map<String, Field> = store.fields.associateBy { it.name }) {
         for ((name, value) in values) {
             val field = requireNotNull(fields[name]) { "there is no field $name" }
             require(field.type.accepts(value)) { "field $name (${field.type.name.lowercase()}) does not take $value" }
@@ -450,17 +485,22 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
 
     private fun change(fid: Long, after: Slot): Edit = Edit(fid, slot(fid), after).also { set(fid, after) }
 
+    private fun set(fid: Long, slot: Slot) = set(listOf(fid to slot))
+
     // The journal first: a crash after it loses nothing.
-    private fun set(fid: Long, slot: Slot) {
+    private fun set(changed: List<Pair<Long, Slot>>) {
+        if (changed.isEmpty()) return
         if (stale) {
             journal.clear()
             stale = false
             lines = 0
         }
-        journal.append(JournalEntry.Set(fid, slot))
+        val sets = changed.map { (fid, slot) -> JournalEntry.Set(fid, slot) }
+        journal.append(sets.singleOrNull() ?: JournalEntry.Several(sets))
         revision = REVISIONS.incrementAndGet()
-        if (slot.isEmpty) slots.remove(fid) else slots[fid] = slot
-        lines++
+        for ((fid, slot) in changed) if (slot.isEmpty) slots.remove(fid) else slots[fid] = slot
+        // As many as one by one: what counts is how much more the journal holds than there is to hold.
+        lines += changed.size
         compact()
     }
 
