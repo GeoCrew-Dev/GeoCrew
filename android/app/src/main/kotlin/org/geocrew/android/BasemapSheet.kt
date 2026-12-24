@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Satellite
@@ -31,22 +32,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.maps.MapSource
 
 /**
- * Which map shows under the layers: Tianditu's imagery, vector map or terrain, or one of the user's [own], which are
+ * Which map shows under the layers: Tianditu's imagery, vector map or terrain, or one the user added, which are
  * added and taken off here too (ADR 0015).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Unit, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val own = graph.ownMaps
+    val scope = rememberCoroutineScope()
+    val failures = failures()
     var adding by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<OwnMap?>(null) }
+    var addingMapTiler by remember { mutableStateOf(false) }
+    var changingKey by remember { mutableStateOf<MapSource?>(null) }
+    var removing by remember { mutableStateOf<MapSource?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.tool_basemap), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -63,12 +76,13 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
                     modifier = Modifier.fillMaxWidth().clickable { onPick(kind) },
                 )
             }
-            for (map in own) {
+            for (map in own.list) {
                 ListItem(
                     headlineContent = { Text(map.name) },
                     leadingContent = { Icon(Icons.Rounded.Public, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (map.keyed) IconButton(onClick = { changingKey = map }) { Icon(Icons.Rounded.Key, stringResource(R.string.map_key_change)) }
                             IconButton(onClick = { removing = map }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
                             RadioButton(selected = map.kind == chosen, onClick = null)
                         }
@@ -77,6 +91,13 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
                     modifier = Modifier.fillMaxWidth().clickable { onPick(map.kind) },
                 )
             }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.maptiler_add)) },
+                supportingContent = { Text(stringResource(R.string.maptiler_needs_key)) },
+                leadingContent = { Icon(Icons.Rounded.Add, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth().clickable { addingMapTiler = true },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.own_map_add)) },
                 leadingContent = { Icon(Icons.Rounded.Add, null) },
@@ -87,12 +108,24 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
         }
     }
     if (adding) {
-        OwnMapDialog(onDismiss = { adding = false }) { map ->
+        OwnMapDialog(onDismiss = { adding = false }) { map, keys ->
             adding = false
-            onOwn(own + map)
-            onPick(map.kind)
+            scope.launch {
+                when (val added = graph.addMap(map, keys)) {
+                    is Outcome.Done -> onPick(map.kind)
+                    else -> failure = failures.of(added)
+                }
+            }
         }
     }
+    if (addingMapTiler) {
+        MapTilerDialog(graph, onDismiss = { addingMapTiler = false }) { kind ->
+            addingMapTiler = false
+            onPick(kind)
+        }
+    }
+    changingKey?.let { map -> MapKeyDialog(graph, map) { changingKey = null } }
+    failure?.let { MessageDialog(it) { failure = null } }
     removing?.let { map ->
         AppDialog(
             onDismissRequest = { removing = null },
@@ -101,7 +134,10 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
             confirmButton = {
                 TextButton(onClick = {
                     removing = null
-                    onOwn(own - map)
+                    scope.launch {
+                        val removed = graph.invoke(MapSourceActions.REMOVE, buildJsonObject { put("id", map.id) })
+                        if (removed !is Outcome.Done) failure = failures.of(removed)
+                    }
                 }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },

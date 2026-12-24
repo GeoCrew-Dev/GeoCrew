@@ -270,7 +270,7 @@
     <string name="own_map_url_hint">像 https://…/{z}/{x}/{y}.png 这样，{z} 是级别，{x}、{y} 是列和行</string>
     <string name="own_map_not_https">要以 https:// 开头</string>
     <string name="own_map_no_places">地址里要有 {z}、{x}、{y}</string>
-    <string name="own_map_other_places">大括号里只能是 z、x、y、-y、s（WMS 用 bbox-epsg-3857）。要填 Key 的地方直接填上你的 Key</string>
+    <string name="own_map_other_places">大括号里只能是 z、x、y、-y、s、key（WMS 用 bbox-epsg-3857）。要填 Key 的地方也可以直接填上你的 Key</string>
     <string name="own_map_no_server">这不是一个网址，检查一下</string>
     <string name="own_map_zoom">最大到第几级</string>
     <string name="own_map_zoom_range">填 1 到 22</string>

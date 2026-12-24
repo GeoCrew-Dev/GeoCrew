@@ -112,6 +112,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
@@ -333,7 +334,7 @@ fun LayersScreen(
     var speeding by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
-    var ownMap by remember { mutableStateOf<OwnMap?>(null) }
+    var ownMap by remember { mutableStateOf<MapSource?>(null) }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
     var projectId by remember { mutableStateOf<String?>(null) }
     var unsnapped by remember { mutableStateOf(emptySet<String>()) }
@@ -426,7 +427,7 @@ fun LayersScreen(
         projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
         unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
         kind = projectId?.let(graph.settings::basemapKind) ?: "img"
-        ownMap = OwnMaps.read(context).firstOrNull { it.kind == kind }
+        ownMap = graph.ownMaps.list.firstOrNull { it.kind == kind }
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {

@@ -30,6 +30,7 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -59,6 +60,8 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.storage.FileSource
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 
 // Names of our own: the basemap's style has layers of its own (Tianditu's "labels", say).
 internal const val POINT_SOURCE = "geocrew-points"
@@ -241,13 +244,27 @@ internal fun share(context: Context, file: File, title: String) = shareAll(conte
  * The map as it is now, at full size, as a PNG in [dir] named after [project]
  * and the time, like the exports, with [attribution] (the basemap's credit) in
  * its corner; null when MapLibre gives no picture or it cannot be written.
+ * Without the basemap when it is not to be kept ([withBasemap]).
  */
-internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float): File? {
-    val shot = suspendCancellableCoroutine<Bitmap?> { continuation ->
-        map.snapshot { if (continuation.isActive) continuation.resume(it) }
-    } ?: return null
+internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float, withBasemap: Boolean = true): File? {
+    val shot = pictureOf(map, withBasemap) ?: return null
     return withContext(Dispatchers.IO) { runCatching { writeScreenshot(shot, dir, project, attribution, density) }.getOrNull() }
 }
+
+/** The map as it is now; without the user's own basemap when its provider lets no picture of it be kept. */
+private suspend fun pictureOf(map: MapLibreMap, withBasemap: Boolean): Bitmap? {
+    val hidden = if (withBasemap) emptyList() else map.style?.layers.orEmpty().filter { it.id.startsWith(OWN_MAP) && it.visibility.value == Property.VISIBLE }
+    try {
+        for (layer in hidden) layer.setProperties(PropertyFactory.visibility(Property.NONE))
+        if (hidden.isNotEmpty()) delay(HIDE_MS)
+        return suspendCancellableCoroutine { continuation -> map.snapshot { if (continuation.isActive) continuation.resume(it) } }
+    } finally {
+        for (layer in hidden) layer.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+    }
+}
+
+// How long a hidden basemap takes to be off the picture: a few frames.
+private const val HIDE_MS = 200L
 
 private fun writeScreenshot(snapshot: Bitmap, dir: File, project: String, attribution: String?, density: Float): File? {
     val shot = if (attribution == null) snapshot else snapshot.copy(Bitmap.Config.ARGB_8888, true).also { picture ->
@@ -286,10 +303,8 @@ internal fun writeExport(dir: File, name: String, extension: String, write: (jav
 }
 
 /** Keeps a small picture of the map as it is, for the project's card on the home screen. */
-internal suspend fun saveThumbnail(map: MapLibreMap, file: File) {
-    val shot = suspendCancellableCoroutine<Bitmap?> { continuation ->
-        map.snapshot { if (continuation.isActive) continuation.resume(it) }
-    } ?: return
+internal suspend fun saveThumbnail(map: MapLibreMap, file: File, withBasemap: Boolean = true) {
+    val shot = pictureOf(map, withBasemap) ?: return
     withContext(Dispatchers.IO) {
         val width = 640
         val small = shot.scale(width, (width.toFloat() * shot.height / shot.width).toInt())

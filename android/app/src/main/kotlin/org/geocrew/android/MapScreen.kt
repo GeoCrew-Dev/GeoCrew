@@ -69,6 +69,9 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.maps.Credit as MapCredit
+import org.geocrew.core.project.maps.MapSource
+import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
@@ -182,10 +185,12 @@ fun MapScreen(
     var basemapKind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(data.id) { data.id?.let { basemapKind = graph.settings.basemapKind(it) } }
     // The maps the user added; one taken off leaves the project with Tianditu's imagery.
-    var ownMaps by remember { mutableStateOf(OwnMaps.read(context)) }
-    val ownMap = ownMaps.firstOrNull { it.kind == basemapKind }
-    val shownKind = if (ownMap == null && basemapKind?.startsWith(OwnMap.PREFIX) == true) "img" else basemapKind
-    val credit = ownMap?.credit ?: attributionText.takeIf { key != null }
+    val ownMap = graph.ownMaps.list.firstOrNull { it.kind == basemapKind }
+    val shownKind = if (ownMap == null && basemapKind?.startsWith(MapSource.PREFIX) == true) "img" else basemapKind
+    val credit = ownMap?.credit ?: listOf(MapCredit(attributionText)).takeIf { key != null }.orEmpty()
+    // MapTiler lets no picture of its maps be kept (docs/compliance.md, section 4): what is saved goes without the basemap.
+    val basemapKept = ownMap?.provider != MapTiler.ID
+    val withoutBasemapText = stringResource(R.string.screenshot_without_basemap)
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
@@ -295,13 +300,13 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            if (shown.drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            if (shown.drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project), basemapKept) }
             // A team's project in the app keeps its picture sealed, and only if the member keeps rows of every layer once it
             // is closed: putting it away decides (ADR 0018, 2026-11-29).
             if (shown.drawn && team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
                 val plain = File(context.noBackupFilesDir, "card-${UUID.randomUUID()}.jpg")
                 try {
-                    saveThumbnail(mapView.awaitMap(), plain)
+                    saveThumbnail(mapView.awaitMap(), plain, basemapKept)
                     if (plain.isFile) withContext(Dispatchers.IO) { graph.keepCardPicture(project, plain) }
                 } finally {
                     plain.delete()
@@ -499,7 +504,8 @@ fun MapScreen(
             MapTool.BASEMAP -> open.choosingBasemap = true
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
-                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit, density)
+                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit.joinToString(" ") { it.text }.takeIf { it.isNotEmpty() && basemapKept }, density, withBasemap = basemapKept)
+                if (file != null && !basemapKept) scope.launch { snackbar.tell(withoutBasemapText) }
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
@@ -634,7 +640,7 @@ fun MapScreen(
                 onAi = { open.ai = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-            if (credit != null) Credit(credit, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
+            MapCredits(credit, ownMap?.provider, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
         }
     }
 
@@ -646,11 +652,6 @@ fun MapScreen(
         onBasemap = { kind ->
             basemapKind = kind
             data.id?.let { graph.settings.setBasemapKind(it, kind) }
-        },
-        ownMaps = ownMaps,
-        onOwnMaps = { maps ->
-            ownMaps = maps
-            OwnMaps.write(context, maps)
         },
         onGoTo = { longitude, latitude -> goTo(longitude, latitude) },
         onBookmark = ::goToBookmark,

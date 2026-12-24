@@ -54,6 +54,19 @@ Each basemap comes with labels (place names). The basemap you pick is remembered
 
 Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
 
+### MapTiler basemaps
+
+MapTiler has satellite, outdoor, topographic and street maps (experimental). You need a key of your own, from cloud.maptiler.com.
+
+1. In **Basemap**, tap **Add a MapTiler basemap**.
+2. Choose a map, type the key and tap **Save**. GeoCrew asks MapTiler whether the key is good, and adds the map only if it is; the map then changes to it.
+
+- The key is typed once: more MapTiler basemaps use the same one. To change it, tap the key to the right of the basemap. It is kept on this phone only: not synced, and not in the project file. While you type it shows as dots, so nobody sees it.
+- MapTiler's terms: a free account is for non-commercial use only; you may not trace its maps to make data for commercial use; and you may not keep pictures of them, so screenshots and the small pictures on the home page leave this basemap out.
+- Its credit and logo are at the bottom right of the map; tap one to open its web page.
+
+There are no Mapbox, Azure or Google maps, as their terms don't allow an app like GeoCrew to use them.
+
 ### Adding a basemap of your own
 
 If you have the tile address of another map service, you can add it (experimental). It works without a Tianditu key too:
@@ -61,7 +74,7 @@ If you have the tile address of another map service, you can add it (experimenta
 1. In **Basemap**, tap **Add a basemap of your own**.
 2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
 
-- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself.
+- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself: GeoCrew keeps it apart from the address. Or write `{key}` there and type the key under **Key** below.
 - A WMS server works too: put the whole address of its GetMap request, with `EPSG:3857` as the CRS, 256 as both `WIDTH` and `HEIGHT`, and `{bbox-epsg-3857}` after `BBOX=`.
 - Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.

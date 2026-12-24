@@ -94,8 +94,6 @@ internal fun MapToolSheets(
     near: Pair<Double, Double>?,
     basemap: String,
     onBasemap: (String) -> Unit,
-    ownMaps: List<OwnMap>,
-    onOwnMaps: (List<OwnMap>) -> Unit,
     onGoTo: (longitude: Double, latitude: Double) -> Unit,
     onBookmark: (MapBookmark) -> Unit,
     onAddBookmark: (String) -> Unit,
@@ -153,9 +151,8 @@ internal fun MapToolSheets(
     }
     if (open.choosingBasemap) {
         BasemapSheet(
+            graph,
             chosen = basemap,
-            own = ownMaps,
-            onOwn = onOwnMaps,
             onPick = { kind ->
                 open.choosingBasemap = false
                 onBasemap(kind)

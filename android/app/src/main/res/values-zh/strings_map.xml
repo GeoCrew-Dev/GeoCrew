@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 地图和定位（duet 2026-12e 第三路）。 -->
+<resources>
+    <string name="maptiler_add">加一个 MapTiler 底图</string>
+    <string name="maptiler_needs_key">有卫星图、地形图、街道图，要用你自己的 Key</string>
+    <string name="maptiler_satellite">卫星图</string>
+    <string name="maptiler_hybrid">卫星图加地名</string>
+    <string name="maptiler_outdoor">户外图</string>
+    <string name="maptiler_topo">地形图</string>
+    <string name="maptiler_streets">街道图</string>
+    <string name="maptiler_key">MapTiler 的 Key</string>
+    <string name="maptiler_key_wrong">Key 只有字母、数字、- 和 _</string>
+    <string name="maptiler_about">Key 在 cloud.maptiler.com 申请。MapTiler 的规定：免费账号只能非商业使用；不能照着它的图描出数据拿去商用；不能把它的图存成图片，所以截图里没有这种底图。</string>
+    <string name="maptiler_checking">正在核对 Key…</string>
+    <string name="maptiler_no_key">先填你的 MapTiler Key</string>
+    <string name="maptiler_key_refused">MapTiler 不认这个 Key。看看有没有填错，账号里有没有限制它在哪里能用</string>
+    <string name="maptiler_no_connection">连不上 MapTiler。看看手机有没有网，再试一次</string>
+    <string name="maptiler_no_answer">MapTiler 现在给不出这张图。过一会儿再试，或者换一张</string>
+    <string name="map_source_not_kept">没存成，看一下手机的存储空间</string>
+    <string name="map_key">Key</string>
+    <string name="map_key_change">改 Key</string>
+    <string name="map_key_kept">已经填过了，不改就空着</string>
+    <string name="screenshot_without_basemap">MapTiler 不许把它的图存成图片，所以这张截图里没有底图。想要带底图的，先换一个底图再截。</string>
+</resources>

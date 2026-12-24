@@ -28,6 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.maps.MapSource
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
@@ -182,7 +183,7 @@ internal fun MapContents(
     pictures: StylePictures,
     snapFeatures: () -> Map<String, JsonObject>,
     basemap: String?,
-    ownMap: OwnMap?,
+    ownMap: MapSource?,
     track: Track?,
     phone: Location?,
     heading: Float?,
@@ -268,11 +269,12 @@ internal fun MapContents(
     // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
     // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
-    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, ownMap, basemapOff) {
+    val keys = ownMap?.let { graph.ownMaps.keysOf(it.keyName) }.orEmpty()
+    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, ownMap, keys, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val display = data.basemaps.associateBy { it.id }
         // The user's own map stands in the base's place, and has no labels of its own.
-        showOwnMap(style, ownMap, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
+        showOwnMap(style, ownMap, keys, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
         for (t in MapStyles.Tianditu.entries) {
             for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
                 val layer = style.getLayer(layerId) ?: continue

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The map and positioning (duet 2026-12e, lane 3). -->
+<resources>
+    <string name="maptiler_add">Add a MapTiler basemap</string>
+    <string name="maptiler_needs_key">Satellite, terrain, streets; needs your own key</string>
+    <string name="maptiler_satellite">Satellite</string>
+    <string name="maptiler_hybrid">Satellite with names</string>
+    <string name="maptiler_outdoor">Outdoor</string>
+    <string name="maptiler_topo">Topographic</string>
+    <string name="maptiler_streets">Streets</string>
+    <string name="maptiler_key">MapTiler key</string>
+    <string name="maptiler_key_wrong">A key has only letters, digits, - and _</string>
+    <string name="maptiler_about">Get a key at cloud.maptiler.com. MapTiler\'s terms: a free account is for non-commercial use only; do not trace its maps to make data for commercial use; do not keep pictures of them, so screenshots leave this basemap out.</string>
+    <string name="maptiler_checking">Checking the key…</string>
+    <string name="maptiler_no_key">Type your MapTiler key first</string>
+    <string name="maptiler_key_refused">MapTiler didn\'t accept this key. Check it, and whether your account limits where it may be used</string>
+    <string name="maptiler_no_connection">Can\'t reach MapTiler. Check the connection and try again</string>
+    <string name="maptiler_no_answer">MapTiler can\'t give this map right now. Try later, or choose another</string>
+    <string name="map_source_not_kept">Not saved. Check the phone\'s storage</string>
+    <string name="map_key">Key</string>
+    <string name="map_key_change">Change key</string>
+    <string name="map_key_kept">Already filled in; leave empty to keep it</string>
+    <string name="screenshot_without_basemap">MapTiler doesn\'t allow pictures of its maps, so the basemap isn\'t in this screenshot. For one with a basemap, change to another basemap first.</string>
+</resources>
