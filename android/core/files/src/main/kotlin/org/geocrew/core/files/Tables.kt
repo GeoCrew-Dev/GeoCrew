@@ -88,7 +88,7 @@ object Tables {
     }
 
     /** More of a file, or of a workbook unpacked, is not read: it would not fit in a phone's memory. */
-    const val MOST_BYTES = 40_000_000L
+    const val MOST_BYTES = 20_000_000L
 
     private const val LOOKED_AT = 20
     private const val MOST_NAME = 60
@@ -196,8 +196,8 @@ internal object Dbf {
             return when (c.type) {
                 'D' -> DATE.matchEntire(text)?.destructured?.let { (y, m, d) -> "$y-$m-$d" }
                 'L' -> when (text) { "T", "t", "Y", "y" -> "1"; "F", "f", "N", "n" -> "0"; else -> null }
-                // Stars are a number too long for its column.
-                'N', 'F' -> text.takeIf { it.isNotEmpty() && '*' !in it }
+                // Zeros fill a number up to its column's decimals; stars are one too long for it.
+                'N', 'F' -> text.toBigDecimalOrNull()?.let { n -> if (n.signum() == 0) "0" else n.stripTrailingZeros().toPlainString() }
                 else -> text.ifEmpty { null }
             }
         }

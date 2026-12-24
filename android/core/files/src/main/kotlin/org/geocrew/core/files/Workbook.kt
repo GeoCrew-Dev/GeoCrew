@@ -135,7 +135,7 @@ internal object Workbook {
             // 1900 was no leap year, but Excel counts its 29 February: before March days are one off.
             val first = if (from1904) LocalDate.of(1904, 1, 1) else if (n < 61) LocalDate.of(1899, 12, 31) else LocalDate.of(1899, 12, 30)
             val at = first.plusDays(floor(n).toLong()).atStartOfDay().plusSeconds(seconds)
-            return if (kind == Kind.TIME && n < 1) clock(at) else if (seconds == 0L && kind == Kind.DATE) at.toLocalDate().toString() else "${at.toLocalDate()} ${clock(at)}"
+            return if (kind == Kind.TIME && n < 1) clock(at) else if (seconds == 0L && kind != Kind.DATETIME) at.toLocalDate().toString() else "${at.toLocalDate()} ${clock(at)}"
         }
 
         private fun clock(t: LocalDateTime) = "%02d:%02d:%02d".format(java.util.Locale.ROOT, t.hour, t.minute, t.second)
@@ -166,13 +166,15 @@ internal object Workbook {
         }
     }
 
-    private enum class Kind { PLAIN, DATE, TIME }
+    private enum class Kind { PLAIN, DATE, DATETIME, TIME }
 
     // What a number of format [id] ([code], when the workbook says it itself) is.
     private fun kindOf(id: Int, code: String?): Kind {
-        if (code == null) return if (id in 14..17 || id in 27..31 || id == 36 || id in 50..54 || id in 57..58 || id == 22) Kind.DATE else if (id in 18..21 || id in 32..35 || id in 45..47 || id in 55..56) Kind.TIME else Kind.PLAIN
+        if (code == null) return if (id in 14..17 || id in 27..31 || id == 36 || id in 50..54 || id in 57..58) Kind.DATE else if (id == 22) Kind.DATETIME else if (id in 18..21 || id in 32..35 || id in 45..47 || id in 55..56) Kind.TIME else Kind.PLAIN
         val letters = code.substringBefore(';').replace(ASIDE, "").lowercase()
-        return if (letters.any { it == 'y' || it == 'd' }) Kind.DATE else if (letters.any { it == 'h' || it == 's' }) Kind.TIME else Kind.PLAIN
+        val days = letters.any { it == 'y' || it == 'd' }
+        val hours = letters.any { it == 'h' || it == 's' }
+        return if (days && hours) Kind.DATETIME else if (days) Kind.DATE else if (hours) Kind.TIME else Kind.PLAIN
     }
 
     // 1.1 is kept in the file as 1.1000000000000001.

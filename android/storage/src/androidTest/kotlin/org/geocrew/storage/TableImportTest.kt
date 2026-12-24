@@ -77,7 +77,7 @@ class TableImportTest {
     fun aCsvFromExcelBecomesATable() {
         val file = csv("化验.csv", assays, Charset.forName("GBK"))
         val looked = done(run(ImportActions.TABLES, """{"path": ${JsonPrimitive(file.path)}}""")).getValue("tables").jsonArray.single().jsonObject
-        assertEquals(listOf("化验", "3", "5"), listOf("name", "features", "columns").map(looked::text))
+        assertEquals(listOf("化验", "3", "5"), listOf("name", "features", "columns").map { looked.text(it) })
         assertEquals("3", done(import(file)).text(ImportActions.ROWS))
         val project = workspace.current!!
         val layer = project.layers.single { it.name == "化验" }

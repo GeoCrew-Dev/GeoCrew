@@ -65,6 +65,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     if (isTable(file)) return importTables(file, params, project)
                 } catch (e: Tables.Unreadable) {
                     return tableProblem(file, e)
+                } catch (e: IOException) {
+                    return ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
+                } catch (e: OutOfMemoryError) {
+                    return ActionResult.Failed(TABLE_TOO_BIG, "${file.name} does not fit in this phone's memory")
                 }
                 val read = try {
                     if (KmzPhotos.isKmz(file) && !KmzPhotos.holdsKml(file)) return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no KML")

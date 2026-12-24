@@ -414,7 +414,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         // A table's rows are added here: there is no place on the map to add one at.
-                        if (geometry == NO_SHAPES && rows != null && query == null) IconButton(onClick = ::addRow) { Icon(Icons.Rounded.Add, stringResource(R.string.table_add_row)) }
+                        if (geometry == NO_SHAPES && rows != null && query == null) IconButton(onClick = { addRow() }) { Icon(Icons.Rounded.Add, stringResource(R.string.table_add_row)) }
                         if (changing || acted) {
                             IconButton(onClick = { step(ActionRegistry.UNDO) }, enabled = history.first) {
                                 Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))

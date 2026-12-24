@@ -73,7 +73,7 @@ class TablesTest {
                 <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>品位</t></is></c><c r="AA1" t="str"><f>A1</f><v>时间 &lt;1</v></c></row>
                 <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>46380</v></c><c r="C2" s="3"><v>1.1000000000000001</v></c><c r="AA2" s="4"><v>46380.5</v></c></row>
                 <row r="3"><c r="B3" s="2"><v>46380</v></c><c r="C3"><v>1.2E-4</v></c><c r="AA3" s="5"><v>0.25</v></c></row>
-                <row r="4"><c r="A4"><v>12</v></c><c r="B4" t="e"><v>#N/A</v></c><c r="C4" t="b"><v>1</v></c></row>
+                <row r="4"><c r="A4"><v>12</v></c><c r="B4" t="e"><v>#N/A</v></c><c r="C4" t="b"><v>1</v></c><c r="AA4" s="4"><v>46380</v></c></row>
                 </sheetData></worksheet>""",
             "xl/worksheets/sheet2.xml" to "<worksheet><sheetData/></worksheet>",
         )
@@ -81,7 +81,7 @@ class TablesTest {
         assertEquals("样品", table.name)
         assertEquals(listOf("编号", "采样", "品位", "时间 <1"), table.columns)
         assertEquals(
-            listOf(listOf("007", "2026-12-24", "1.1", "2026-12-24 12:00:00"), listOf(null, "2026-12-24", "0.00012", "06:00:00"), listOf("12", null, "TRUE", null)),
+            listOf(listOf("007", "2026-12-24", "1.1", "2026-12-24 12:00:00"), listOf(null, "2026-12-24", "0.00012", "06:00:00"), listOf("12", null, "TRUE", "2026-12-24 00:00:00")),
             table.rows,
         )
         assertEquals(Tables.Problem.NOT_TABLE, problem("坏.xlsx", "abc".toByteArray()))
@@ -112,7 +112,7 @@ class TablesTest {
         for (charset in listOf(Charset.forName("GBK"), Charsets.UTF_8)) {
             val table = Tables.of(file("钻孔.dbf", dbf(charset, columns, rows.map { r -> r.map { if (it == "删掉的") "删" else it } }, gone = 1))).single()
             assertEquals(listOf("编号", "深度", "日期", "见水"), table.columns)
-            assertEquals(listOf(listOf("12", "10.50", "2026-12-24", "1"), listOf("灰岩", null, null, null)), table.rows)
+            assertEquals(listOf(listOf("12", "10.5", "2026-12-24", "1"), listOf("灰岩", null, null, null)), table.rows)
             assertEquals(setOf(0), table.words)
         }
         file("钻孔.cpg", "UTF-8".toByteArray())

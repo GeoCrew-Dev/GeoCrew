@@ -186,7 +186,7 @@ Some things to know:
 - A column that holds only numbers becomes a number field. Names like `007`, phone numbers and `12.10` stay text, with every digit. A column of dates becomes a date field; dates with a time of day stay text.
 - CSVs saved by Excel in Chinese are in GBK; they are recognised and read properly.
 - Older `.xls` files and Excel files with a password can't be read, and you are told what to do. Of a formula, its result comes in; of merged cells, only the first has the value.
-- 100,000 rows at most, and files up to 40 MB.
+- 100,000 rows at most, and files up to 20 MB.
 
 A table isn't on the map, so on the layers page it has no switch, **Style** or **Zoom to layer**. It can be exported as CSV, Excel and GeoPackage.
 

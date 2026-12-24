@@ -526,7 +526,7 @@ fun LayersScreen(
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
                     ).joinToString(" · "),
                     visible = layer.visible,
-                    onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) }.takeIf { !table },
+                    onToggle = if (table) null else ({ display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) }),
                     swatch = { if (table) Icon(Icons.Rounded.TableChart, null) else LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
                     onClick = { if (table) onTable(layer.name) else open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
