@@ -252,4 +252,27 @@
     <string name="files_delete_track">The track is %1$s long. Once the project is deleted there is nowhere to save it: save it first, or delete it too.</string>
     <string name="files_track_first">Save the track first</string>
     <string name="files_track_too">Delete the track too</string>
+    <string name="track_details">Track details and replay</string>
+    <string name="track_unreadable">This track file cannot be read</string>
+    <string name="track_replay">Replay on the map</string>
+    <string name="track_length">Length</string>
+    <string name="track_when">Time</string>
+    <string name="track_recorded_for">Recorded for</string>
+    <string name="track_moving">Moving</string>
+    <string name="track_speed">Speed while moving</string>
+    <string name="track_speed_value">%1$s km/h, %2$s per km</string>
+    <string name="track_climb">Up and down</string>
+    <string name="track_heights">Lowest, highest</string>
+    <string name="track_heights_note">Heights are above the ellipsoid, not above sea level. Ups and downs under 5 m are not counted</string>
+    <string name="track_no_times">This file has no times: there is no telling how long it took, and it cannot be replayed</string>
+    <plurals name="track_stops">
+        <item quantity="one">%1$d stop, %2$s in all</item>
+        <item quantity="other">%1$d stops, %2$s in all</item>
+    </plurals>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h %2$d min</string>
+    <string name="replay_play">Play</string>
+    <string name="replay_pause">Pause</string>
+    <string name="replay_slider">Where in the track</string>
+    <string name="replay_rate">%1$d times as fast, tap to change</string>
 </resources>

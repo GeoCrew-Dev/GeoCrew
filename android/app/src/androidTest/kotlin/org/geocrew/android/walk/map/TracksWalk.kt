@@ -56,6 +56,18 @@ class TracksWalk : Walk() {
         shot("form")
         tap(R.string.save)
         until("the track to be in the project") { graph.tracks.track.value == null }
+        // What the track comes to, from its line's form, and again on the map.
+        tapMap(Sample.LONGITUDE, Sample.LATITUDE + 3 * 1.8e-4)
+        tap(R.string.track_details)
+        see(R.string.track_climb)
+        shot("details")
+        tap(R.string.track_replay)
+        see(R.string.replay_slider)
+        shot("replay")
+        until("the replay to end", 40) { shows(words(R.string.replay_play)) }
+        shot("replay-end")
+        tap(R.string.close)
+        gone(R.string.replay_slider)
         tap(R.string.save)
         tap(R.string.map_menu)
         tap(R.string.menu_data)

@@ -238,4 +238,26 @@
     <string name="files_delete_track">这条轨迹 %1$s。工程删了就没有地方存它了，先去存好，或者连它一起删除。</string>
     <string name="files_track_first">去存轨迹</string>
     <string name="files_track_too">连轨迹一起删除</string>
+    <string name="track_details">轨迹详情和回放</string>
+    <string name="track_unreadable">这个轨迹文件打不开</string>
+    <string name="track_replay">在地图上回放</string>
+    <string name="track_length">长度</string>
+    <string name="track_when">时间</string>
+    <string name="track_recorded_for">记录了</string>
+    <string name="track_moving">在走</string>
+    <string name="track_speed">走的速度</string>
+    <string name="track_speed_value">%1$s 公里/时，每公里 %2$s</string>
+    <string name="track_climb">上坡、下坡</string>
+    <string name="track_heights">最低、最高</string>
+    <string name="track_heights_note">高程是椭球高，不是海拔。起伏不到 5 米的不算进上坡、下坡</string>
+    <string name="track_no_times">这个文件里没有时间，看不出走了多久，也不能回放</string>
+    <plurals name="track_stops">
+        <item quantity="other">停留 %1$d 次，共 %2$s</item>
+    </plurals>
+    <string name="duration_minutes">%1$d 分钟</string>
+    <string name="duration_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="replay_play">播放</string>
+    <string name="replay_pause">暂停</string>
+    <string name="replay_slider">放到哪里</string>
+    <string name="replay_rate">%1$d 倍速，点一下换</string>
 </resources>

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ButtonDefaults
@@ -170,6 +171,8 @@ fun FeatureForm(
     onReshape: (() -> Unit)? = null,
     // The way to it, for a point already there.
     onWay: (() -> Unit)? = null,
+    // A recorded track's times and heights, looked at.
+    onTrack: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
@@ -507,6 +510,14 @@ fun FeatureForm(
                             },
                             onRemove = { files.remove(it) },
                         )
+                    }
+                    if (onTrack != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onTrack, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Route, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.track_details))
+                        }
                     }
                     if (onWay != null) {
                         Spacer(Modifier.height(8.dp))

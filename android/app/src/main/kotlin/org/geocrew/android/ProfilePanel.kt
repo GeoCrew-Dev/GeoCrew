@@ -413,7 +413,7 @@ internal fun ProfilePanel(mapView: MapView, layer: String, collection: JsonObjec
 }
 
 /** The mark on the map at [place] (longitude and latitude), as GeoJSON; none for null. */
-private fun profileMark(place: Pair<Double, Double>?): String = buildJsonObject {
+internal fun profileMark(place: Pair<Double, Double>?): String = buildJsonObject {
     put("type", "FeatureCollection")
     putJsonArray("features") {
         if (place != null) {

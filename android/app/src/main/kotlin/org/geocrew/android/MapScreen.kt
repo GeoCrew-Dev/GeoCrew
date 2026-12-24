@@ -618,6 +618,9 @@ fun MapScreen(
                     onFinishTrack = tracks::finish,
                     onDiscardTrack = { saving.discarding = true },
                 )
+                form.replay?.takeIf { !adding.placing && draw.drawing == null && measuring.mode == null }?.let { again ->
+                    ReplayPanel(mapView, shown.styleLoads, again, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size)) { form.replay = null }
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,
