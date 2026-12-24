@@ -57,6 +57,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.ReportActions
@@ -179,6 +180,7 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 title = { Text(stringResource(R.string.geo_book)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    HelpButton(Help.NOTEBOOK)
                     // At the top, where the keyboard never lies over it.
                     Button(onClick = { make() }, enabled = picked.isNotEmpty() && rightDays && (unsure.isEmpty() || dateField.isNotEmpty()) && exportable && work == null, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.geo_book_make)) }
                 },

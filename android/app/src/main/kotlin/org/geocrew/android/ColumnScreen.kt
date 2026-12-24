@@ -60,6 +60,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.geology.ColumnBed
 import org.geocrew.core.geology.ColumnFigure
 import org.geocrew.core.geology.Figure
@@ -203,6 +204,7 @@ fun ColumnScreen(graph: AppGraph, project: String, layer: String, onBack: () -> 
                 title = { Text(stringResource(R.string.geo_column)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    HelpButton(Help.COLUMN)
                     // An online project's data does not leave the app (ADR 0018).
                     IconButton(onClick = { saving = true }, enabled = beds.isNotEmpty() && work == null && graph.exportable(project)) { Icon(Icons.Rounded.SaveAlt, stringResource(R.string.geo_section_save)) }
                 },

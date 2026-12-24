@@ -42,6 +42,16 @@ enum class Help(val chapter: Int, val heading: String) {
     CONVERSATION(10, "发消息"),
     LAN(11, "组长：开启"),
     ASSISTANT(12, "用助手"),
+    STEREONET(14, "赤平投影图"),
+    ROSE(14, "玫瑰花图"),
+    STATISTICS(14, "统计图"),
+    NOTEBOOK(14, "野外记录簿"),
+    SAMPLES(14, "样品：编号、标签、送样单"),
+    SECTION(14, "实测剖面"),
+    COLUMN(14, "柱状图"),
+    CUT(14, "图切剖面"),
+    WORDS(14, "词表"),
+    DELIVERY(14, "交付前检查和打包"),
     ;
 
     /** Which section of its chapter, from the headings of the Chinese manual's [chapters]. */

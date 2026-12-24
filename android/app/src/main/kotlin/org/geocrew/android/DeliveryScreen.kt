@@ -65,6 +65,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.MapDrawing
 import org.geocrew.core.project.Templates
@@ -236,6 +237,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
                 title = { Text(stringResource(R.string.geo_hand)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    HelpButton(Help.DELIVERY)
                     Button(onClick = { pack() }, enabled = params != null && !busy && !unsaved && work == null && exportable && (!book || !unsure || dateField in dates), modifier = Modifier.padding(end = 8.dp)) { Text(stringResource(R.string.geo_hand_pack)) }
                 },
             )

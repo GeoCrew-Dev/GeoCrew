@@ -68,6 +68,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.geology.Ages
 import org.geocrew.core.geology.WordList
 import org.geocrew.core.geology.WordLists
@@ -232,6 +233,7 @@ fun WordsScreen(graph: AppGraph, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.geo_words)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = { HelpButton(Help.WORDS) },
             )
         },
     ) { padding ->

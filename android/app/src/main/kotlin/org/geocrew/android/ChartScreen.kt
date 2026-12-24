@@ -60,6 +60,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.geology.Figure
 import org.geocrew.core.geology.Values
 import org.geocrew.storage.Crs
@@ -67,16 +68,16 @@ import org.geocrew.storage.Projects
 import org.geocrew.storage.Workspace
 
 /** The figures drawn from a layer's values (ADR 0027), each on a page of its own; [id] is what a page is kept by. */
-enum class ChartKind(val id: String, val title: Int, val icon: ImageVector) {
-    STEREONET("stereonet", R.string.geo_stereonet, Icons.Rounded.TrackChanges),
-    ROSE("rose", R.string.geo_rose, Icons.Rounded.DataUsage),
-    STATS("stats", R.string.geo_stats, Icons.Rounded.BarChart),
+enum class ChartKind(val id: String, val title: Int, val icon: ImageVector, val help: Help) {
+    STEREONET("stereonet", R.string.geo_stereonet, Icons.Rounded.TrackChanges, Help.STEREONET),
+    ROSE("rose", R.string.geo_rose, Icons.Rounded.DataUsage, Help.ROSE),
+    STATS("stats", R.string.geo_stats, Icons.Rounded.BarChart, Help.STATISTICS),
 
     /** Has a page of its own ([ColumnScreen]): it is of one hole at a time, whatever the filter. */
-    COLUMN("column", R.string.geo_column, Icons.Rounded.ViewAgenda),
+    COLUMN("column", R.string.geo_column, Icons.Rounded.ViewAgenda, Help.COLUMN),
 
     /** Has a page of its own ([CutScreen]): it is of several layers and a DEM. */
-    CUT("cut", R.string.geo_cut, Icons.Rounded.Landscape),
+    CUT("cut", R.string.geo_cut, Icons.Rounded.Landscape, Help.CUT),
     ;
 
     companion object {
@@ -168,6 +169,7 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
                 title = { Text(stringResource(kind.title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
+                    HelpButton(kind.help)
                     if (busy) CircularProgressIndicator(Modifier.padding(12.dp))
                     // An online project's data does not leave the app (ADR 0018).
                     IconButton(onClick = { saving = true }, enabled = output.pages != null && !busy && graph.exportable(project)) {

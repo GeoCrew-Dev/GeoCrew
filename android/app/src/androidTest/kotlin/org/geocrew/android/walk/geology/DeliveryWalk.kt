@@ -23,6 +23,11 @@ class DeliveryWalk : Walk() {
         // One outcrop has no place, six say nothing, none has a photo; the first unit has a hole in it.
         see(DeliveryTexts.title(Wrong.NO_SHAPE, look.chinese), seconds = 30)
         shot("found")
+        // What the page says of itself, over it.
+        tap(R.string.manual_help)
+        see(if (look.chinese) "交付前检查和打包" else "Check before handing over, and the package")
+        shot("help")
+        tap(R.string.close)
         tap(DeliveryTexts.title(Wrong.GAP, look.chinese))
         tap(DeliveryTexts.title(Wrong.NO_DESCRIPTION, look.chinese))
         see(sample.firstPoint)
