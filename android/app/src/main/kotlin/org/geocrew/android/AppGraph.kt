@@ -244,7 +244,7 @@ class AppGraph(private val app: Application) {
             tasks.forget(id)
             callActions.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
-        }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }).also {
+        }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }, network = networkOf(app)).also {
             it.actions.forEach(registry::register)
             // A copy of a team's project opened becomes a project of its own (ADR 0008).
             ws.afterOpen = it::adopt

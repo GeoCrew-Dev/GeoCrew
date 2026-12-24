@@ -468,7 +468,7 @@ Once it is out:
 - A red strip stays at the top of everyone's screen; tap it for more.
 - Tap **I am fine now** when it is over. The leader can end it too.
 
-**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried every 10 seconds, and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal. **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
+**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried again every ten seconds or so (with signal coming and going, one try may take half a minute to tell), and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal. **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
 
 **For now**, a teammate whose GeoCrew is not in front is not alarmed, and sees the call when opening the team project.
 

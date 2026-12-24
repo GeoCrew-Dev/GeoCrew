@@ -11,10 +11,13 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -72,6 +75,8 @@ class SyncActions(
     private val lock: Aside = Aside.DIRECT,
     // Whether photos and other files may go to [server] now, not their thumbnails alone: the user may keep them for Wi-Fi.
     private val originals: (server: String) -> Boolean = { true },
+    // The network the phone is on, each connection to one by a number of its own; null for none, or not known.
+    private val network: StateFlow<Long?> = MutableStateFlow(null),
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -893,7 +898,9 @@ class SyncActions(
      * Follows the realtime channel (protocol v1 section 10) of team project
      * [project] until cancelled, handing each message to [onMessage]: after a
      * connection drops it tries again in 1, 2, 4... seconds, a minute at most,
-     * with some jitter, from 1 again once a hello came. It ends when the
+     * with some jitter, from 1 again once a hello came. On another network,
+     * or on one again after none, it connects anew at once: the connection of
+     * the network before is dead, though nothing says so. It ends when the
      * project syncs with no workspace, or the server says this phone is no
      * longer in (401, 4401). Data itself is pulled: the channel only reminds.
      * A connection that had said hello and dropped is told as a message of
@@ -907,6 +914,7 @@ class SyncActions(
         var wait = 1_000L
         while (isActive) {
             val account = accounts.of(project) ?: return@withContext
+            val on = network.value
             val socket = try {
                 runInterruptible { LiveSocket.open(account.server, account.workspace, account.token, account.pin) }
             } catch (e: LiveRefused) {
@@ -927,6 +935,13 @@ class SyncActions(
                             socket.close()
                         }
                     }
+                    val moving = launch {
+                        var last = on
+                        network.collect {
+                            if (it != null && last != null && it != last) socket.close()
+                            last = it ?: last
+                        }
+                    }
                     val sending = outgoing?.let { out -> launch { for (m in out) runCatching { socket.send(m) } } }
                     var greeted = false
                     try {
@@ -943,6 +958,7 @@ class SyncActions(
                         // Dropped: tried again below.
                     } finally {
                         sending?.cancel()
+                        moving.cancel()
                         watch.cancel()
                         socket.close()
                     }
@@ -950,8 +966,8 @@ class SyncActions(
                 }
                 if (socket.closeCode == LiveSocket.GONE) return@withContext
             }
-            delay(wait + Random.nextLong(wait / 4 + 1))
-            wait = (wait * 2).coerceAtMost(60_000L)
+            val moved = withTimeoutOrNull(wait + Random.nextLong(wait / 4 + 1)) { network.first { it != null && it != on } }
+            wait = if (moved != null) 1_000L else (wait * 2).coerceAtMost(60_000L)
         }
     }
 
