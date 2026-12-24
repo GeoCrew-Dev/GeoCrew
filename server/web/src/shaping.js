@@ -42,8 +42,12 @@ export class Shaping {
     // One held down stays the same element until it is let go: made anew under the pointer, it would not come along.
     this.late = Boolean(this.gripped && this.shape)
     if (this.late) return
-    // The one in hand is made anew with the others, and stays in hand.
-    const held = this.next ?? this.handles.find((h) => h.getElement() === document.activeElement)?.name
+    // The one in hand is made anew with the others, and stays in hand; after a change it is the corner changed, unless the
+    // keyboard has gone on to another meanwhile.
+    const now = document.activeElement
+    const on = this.handles.find((h) => h.getElement() === now)
+    if (now !== document.body && now !== this.next?.from) this.next = null
+    const held = this.next?.name ?? on?.name
     for (const h of this.handles) h.remove()
     this.handles = []
     if (!this.shape) return
@@ -96,7 +100,8 @@ export class Shaping {
       for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, letGo, true)
     })
     const done = (step) => {
-      this.next = nameOf('corner', path, k)
+      el.focus({ preventScroll: true })
+      this.next = { name: nameOf('corner', path, k), from: el }
       this.heard().onShape(change(here()), step)
       this.heard().onCorner(corner)
     }
@@ -119,7 +124,7 @@ export class Shaping {
         const left = without(this.shape, path, k)
         if (!left) return this.heard().onCorner(corner, true)
         const next = Math.max(0, k - 1)
-        this.next = nameOf('corner', path, next)
+        this.next = { name: nameOf('corner', path, next), from: el }
         this.heard().onShape(left)
         return this.heard().onCorner({ path, k: next })
       }
