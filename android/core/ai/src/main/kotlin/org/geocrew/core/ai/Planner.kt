@@ -41,7 +41,7 @@ sealed interface Plan {
  * definition back and offers it as a tool in the next request; after
  * [MAX_ROUNDS] requests with no plan, the planner gives up as not understood.
  *
- * Sums, units and dates ([ToolActions]) are worked out at once by [look], which
+ * Sums, units, dates and coordinates ([ToolActions], `tool.…`) are worked out at once by [look], which
  * gives what the action came to: they change nothing and show nothing of the
  * user's, and the model needs the answer to go on. At most [MAX_LOOKS] requests
  * more for them.
@@ -103,7 +103,7 @@ class Planner(private val client: ModelClient, private val common: List<String> 
                     continue
                 }
                 val params = c.arguments ?: return Plan.Unclear(spec.id)
-                if (look != null && spec.id in TOOLS) {
+                if (look != null && spec.risk == Risk.VIEW && spec.id.startsWith(TOOL)) {
                     looked = true
                     answers += look.invoke(spec.id, params)
                     continue
@@ -137,11 +137,11 @@ class Planner(private val client: ModelClient, private val common: List<String> 
         val COMMON = listOf(
             "feature.add", "feature.values", "feature.delete", "layer.create", "layer.display", "layer.style",
             "map.show_all", "map.go_to", "map.measure", "track.start", "track.finish", "project.export", "sync.now", "app.undo",
-            ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE,
+            ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE, "tool.coordinates",
         )
 
-        // Worked out at once, with nothing for the user to agree to.
-        private val TOOLS = setOf(ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE)
+        // Actions called so look at nothing but their own parameters: worked out at once, with nothing for the user to agree to.
+        private const val TOOL = "tool."
 
         /** How many requests of sums, units and dates alone one plan may have beside [MAX_ROUNDS]. */
         const val MAX_LOOKS = 4
@@ -161,7 +161,7 @@ class Planner(private val client: ModelClient, private val common: List<String> 
             Call tools to do what the user asks; the app shows your calls to the user, who confirms before anything runs.
             Use only the tools given, with parameters that match their schemas; never invent ids, names or values the user did not give or the context does not show.
             When the request is unclear, or no action fits, do not call tools: ask one short question, in the user's language.
-            Do not do arithmetic, convert units or count days yourself: call tool__calculate, tool__convert or tool__date, and use what they give as it is.
+            Do not do arithmetic, convert units or coordinates, or count days yourself: call tool__calculate, tool__convert, tool__coordinates or tool__date, and use what they give as it is.
             Keep any words to one or two short sentences, in the user's language.
         """.trimIndent()
     }
