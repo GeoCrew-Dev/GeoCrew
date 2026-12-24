@@ -224,7 +224,7 @@ func TestV1OGC(t *testing.T) {
 		t.Errorf("%s then %s, next %q", first.names(), rest.names(), rest.next())
 	}
 	if f := first.Features[0]; f.Properties["collected_by"] != "field's own" || f.Properties["collected_by_2"] != "组长" || f.Properties["倾角"] != 30.0 ||
-		f.Properties["collected_at"] != day.Format(time.RFC3339) || string(f.Geometry.Coordinates) != "[114.500000005,30.600000004,812.5]" {
+		!closeTo(f.Properties["collected_at"], day) || string(f.Geometry.Coordinates) != "[114.500000005,30.600000004,812.5]" {
 		t.Errorf("%+v %s", f, f.Geometry.Coordinates)
 	}
 	if first.Features[2].Geometry != nil || first.Features[2].Properties["倾角"] != nil {
@@ -345,4 +345,13 @@ func TestV1OGCWithoutExport(t *testing.T) {
 	if st := e.call("GET", ws+"/ogc-tokens", member.Token, nil, nil); st != 200 {
 		t.Errorf("listing, to end them: %d", st)
 	}
+}
+
+// closeTo reports whether v is the time at. The server corrects a phone's
+// times by how far its clock is off, which includes the request's own
+// milliseconds on the way.
+func closeTo(v any, at time.Time) bool {
+	s, _ := v.(string)
+	got, err := time.Parse(time.RFC3339, s)
+	return err == nil && got.Sub(at).Abs() < 5*time.Second
 }
