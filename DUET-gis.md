@@ -20,7 +20,7 @@
 | 14 没说坐标系的文件 | 写好：`CrsGuess`（按数的大小猜）、`layer.look`（看坐标像什么）、`layer.import` 收 `srs` 和 `places`、小地图上看落在哪、走查 `UnplacedWalk`、手册。等 CI，还没审。没说坐标系的栅格没做（待办里写了为什么） |
 | 15 北京 54 换到 CGCS2000 | 写好：`Beijing54`，`Datums.byWgs84`。期望值照 EPSG 的参数手算。等 CI，还没审 |
 | 18 填了一半的不能丢 | 写好：关掉前问、草稿（`FormDraft`、`DraftActions`、`HalfDone.kt`）、走查 `HalfDoneWalk`、手册。等 CI，还没审 |
-| 5 没有图形的表 | 写好：`core:files` 的 `Tables`（Excel、CSV、DBF 自己读，不经 GDAL）、`layer.tables`、`layer.import` 收表格、图层页和属性表（加一行）、走查 `TablesWalk`、手册、ADR 0004 补充。同步早就支持 `None`，没有另加测试。等 CI，还没审 |
+| 5 没有图形的表 | 写好（70491195 在真机库上建不了表，说不认几何 NONE；7da8acfe 起改成用 SQL 建、重新打开文件）：`core:files` 的 `Tables`（Excel、CSV、DBF 自己读，不经 GDAL）、`layer.tables`、`layer.import` 收表格、图层页和属性表（加一行）、走查 `TablesWalk`、手册、ADR 0004 补充。同步早就支持 `None`，没有另加测试。等 CI，还没审 |
 | 6 默认值和约束 | 写好：`LayerForm`（core:project）、`layer.field.rule`、`form.defaults`、`form.check`（`Forms.kt`）、字段菜单里的「默认值和检查」（`FieldRuleDialog.kt`）、表单当场说和存之前再问、团队同步（图层的 `form`）、走查 `FieldRulesWalk`、手册。等 CI，还没审 |
 | 7 一对多 | 主要的写好：ADR 0026（草案）、`Children.kt`（`child.create`、`child.list`、`child.add`、`feature.delete.whole`）、表单里的「下面的记录」（`Records.kt`）、走查 `RecordsWalk`、手册。没做的在 `docs/backlog.md`「一对多还没做的」。等 CI，还没审 |
 | 第三路审第 3、4、16、17 项的 6 条 | 都改了：队友的新图层不再落到底图下面；队友换顺序不会让栅格盖住我露着的图层；栅格挡住的要素点不中（底图挡住的还点得中，瓦片没加载时会看得见，不好判断）；复制样式时一个值都对不上会说 |

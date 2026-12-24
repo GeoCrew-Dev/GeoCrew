@@ -140,6 +140,7 @@ class TableImportTest {
     @Test
     fun editsGoOnWhileATableComesIn() {
         val layer = "野外点"
+        done(run(Workspace.LAYER_CREATE, """{"name": "$layer", "language": "zh"}"""))
         done(run(Editing.START, """{"layer": "$layer"}"""))
         fun add(name: String) = done(run(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [108.7, 34.0]}, "properties": {"点名": "$name"}}"""))
         add("D001")
