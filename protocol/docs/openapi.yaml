@@ -2214,6 +2214,46 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/stats:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1Stats
+      summary: Rows and metres of line by day, member and layer, of what the caller sees (v1 15)
+      parameters:
+        - { name: tz, in: query, required: false, schema: { type: string, default: "+00:00" }, description: "The time zone days are in: an IANA name or an offset such as +08:00" }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: The first day }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: The last day }
+        - { name: layer, in: query, required: false, schema: { type: string }, description: Only this layer }
+        - { name: field, in: query, required: false, schema: { type: string }, description: "With layer: divided by the values of this field too" }
+      responses:
+        "200":
+          description: "One cell per day, member and layer (and value) with any rows, in that order"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tz, cells, unmeasured]
+                properties:
+                  tz: { type: string }
+                  cells:
+                    type: array
+                    items:
+                      type: object
+                      required: [day, member, layer, rows]
+                      properties:
+                        day: { type: string, format: date }
+                        member: { type: string }
+                        layer: { type: string }
+                        value: { type: [string, number, boolean, "null"], description: "With field: the value, null for none" }
+                        other: { type: boolean, description: "With field: all values past the 50 most frequent" }
+                        rows: { type: integer }
+                        metres: { type: number, description: "Layers of lines only: their length together" }
+                  unmeasured: { type: integer, description: Lines whose length is left out because the server does not know their coordinate system }
+                  values: { type: integer, description: "With field: how many different values there are" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/workspaces/{ws}/tasks:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -3025,6 +3065,7 @@ components:
         layer: { type: string }
         id: { type: string }
         owner: { type: string, description: The member who created the row (v1 4.4) }
+        made_at: { type: string, format: date-time, description: "When the row was collected: the earliest edit time of the change that created it, on the server's clock (v1 8.2). Only from servers with the capability stats" }
         conflicted: { type: boolean }
         fields:
           type: object
