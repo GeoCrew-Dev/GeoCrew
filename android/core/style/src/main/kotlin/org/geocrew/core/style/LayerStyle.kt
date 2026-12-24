@@ -93,6 +93,11 @@ data class LayerStyle(
     val labelHalo: StyleColor? = null,
     /** How far its labels are moved from their place, in dp to the right and down. */
     val labelOffset: Pair<Float, Float> = NO_OFFSET,
+    /** The id of the pattern its areas are filled with, over their colour: a rock's; null for none. */
+    val pattern: String? = null,
+    /** What stands along its lines, on their left with [markLeft]; null for nothing. */
+    val mark: LineMark? = null,
+    val markLeft: Boolean = false,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -116,9 +121,10 @@ data class LayerStyle(
     }
 
     private fun drawn(part: Triple<StyleColor, Float?, Look>?): Drawn {
-        val (own, scale, look) = part ?: return Drawn(color, size, width, shape, line, stroke)
+        val (own, scale, look) = part ?: return Drawn(color, size, width, shape, line, stroke, pattern, mark, markLeft)
         val times = scale ?: 1f
-        return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke)
+        return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke,
+            if (look.pattern == Look.NONE) null else look.pattern ?: pattern, if (look.mark == Look.NONE) null else LineMark.of(look.mark) ?: mark, look.markLeft ?: markLeft)
     }
 
     /** What a class, a range or a rule in [color], [scale] times its layer's size, with [look] of its own, is drawn in. */
@@ -197,6 +203,9 @@ data class LayerStyle(
         if (shape != PointShape.CIRCLE) put("shape", shape.key)
         if (line != LineKind.SOLID) put("line", line.key)
         stroke?.let { put("stroke", colorHex(it)) }
+        pattern?.let { put("pattern", it) }
+        mark?.let { put("mark", it.key) }
+        if (markLeft) put("mark_left", true)
         labelExpr?.let { put("label_expr", it) }
         labelHalo?.let { put("label_halo", colorHex(it)) }
         if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.toDouble()); add(labelOffset.second.toDouble()) }
@@ -267,5 +276,8 @@ fun styleOf(layer: JsonObject, fallback: StyleColor): LayerStyle {
         (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
         (style?.get("label_halo") as? JsonPrimitive)?.contentOrNull?.let(::colorOf),
         offset ?: LayerStyle.NO_OFFSET,
+        (style?.get("pattern") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && it != Look.NONE },
+        LineMark.of((style?.get("mark") as? JsonPrimitive)?.contentOrNull),
+        (style?.get("mark_left") as? JsonPrimitive)?.booleanOrNull == true,
     )
 }

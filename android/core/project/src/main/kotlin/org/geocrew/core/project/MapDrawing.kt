@@ -37,6 +37,10 @@ class PrintLook(
     val outline: List<Xy> = emptyList(),
     val stroke: Int? = null,
     val dashes: List<Double> = emptyList(),
+    /** Draws what goes over an area's colour, a rock's pattern, inside the rings given; null for nothing. */
+    val over: ((Paper, List<List<Xy>>) -> Unit)? = null,
+    /** Draws what stands along a line given, a fault's teeth; null for nothing. */
+    val beside: ((Paper, List<Xy>) -> Unit)? = null,
 )
 
 /**
@@ -105,9 +109,13 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
             val placed = rings.map(::place)
             val inside = placed.map { cut(it, near) }.filter { it.size >= 3 }
             if (inside.isNotEmpty() && look.fill > 0) paper.area(inside, faded(look.color, look.fill))
+            if (inside.isNotEmpty()) look.over?.invoke(paper, inside)
             for (ring in placed) for (run in runs(closed(ring))) paper.line(run, look.width, look.stroke ?: look.color, look.dashes)
         }
-        for (line in Shapes.lines(f.geometry)) for (run in runs(place(line))) paper.line(run, look.width, look.color, look.dashes)
+        for (line in Shapes.lines(f.geometry)) for (run in runs(place(line))) {
+            paper.line(run, look.width, look.color, look.dashes)
+            look.beside?.invoke(paper, run)
+        }
         for (p in Shapes.points(f.geometry)) {
             val at = sheet.place(p)
             if (!near.contains(at)) continue
@@ -238,10 +246,15 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
     private fun swatch(at: Xy, look: PrintLook) {
         when (look.kind) {
             Shapes.POINT -> point(at, if (look.size <= SWATCH) look else PrintLook(look.kind, look.color, SWATCH, look.width, look.fill, look.outline, look.stroke))
-            Shapes.LINE -> paper.line(listOf(Xy(at.x - 3, at.y), Xy(at.x + 3, at.y)), minOf(look.width, SWATCH), look.color, short(look, minOf(look.width, SWATCH)))
+            Shapes.LINE -> {
+                val line = listOf(Xy(at.x - 3, at.y), Xy(at.x + 3, at.y))
+                paper.line(line, minOf(look.width, SWATCH), look.color, short(look, minOf(look.width, SWATCH)))
+                look.beside?.invoke(paper, line)
+            }
             else -> {
                 val ring = listOf(Xy(at.x - 3, at.y - SWATCH), Xy(at.x + 3, at.y - SWATCH), Xy(at.x + 3, at.y + SWATCH), Xy(at.x - 3, at.y + SWATCH))
                 if (look.fill > 0) paper.area(listOf(ring), faded(look.color, look.fill))
+                look.over?.invoke(paper, listOf(ring))
                 paper.line(closed(ring), minOf(look.width, 0.6), look.stroke ?: look.color, short(look, minOf(look.width, 0.6)))
             }
         }

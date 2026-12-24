@@ -37,6 +37,7 @@ import org.geocrew.core.edit.transaction
 import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
+import org.geocrew.core.geology.RockPatterns
 import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.LayerTemplate
@@ -606,7 +607,7 @@ private val CLASS_SCALES = 0.25..4.0
 
 // What a class, a range or a rule may have of its own besides its colour, in place of its layer's: a point's size (dp) and
 // shape, a line's width (dp) and kind, the colour round a point or an area.
-private val LOOK_KEYS = setOf("size", "width", "shape", "line", "stroke")
+private val LOOK_KEYS = setOf("size", "width", "shape", "line", "stroke", "pattern", "mark", "mark_left")
 
 private val SIZES = 1.0..30.0
 private val WIDTHS = 0.5..20.0
@@ -627,6 +628,9 @@ private fun lookOf(o: JsonObject, what: String): JsonObject = buildJsonObject {
     if (o["shape"] != null) put("shape", text("shape").also { require(it in POINT_SHAPES) { "$what's shape is one of ${POINT_SHAPES.joinToString()}" } })
     if (o["line"] != null) put("line", text("line").also { require(it in LINE_KINDS) { "$what's line is one of ${LINE_KINDS.joinToString()}" } })
     if (o["stroke"] != null) put("stroke", text("stroke")?.lowercase().also { require(it != null && STYLE_COLOR.matches(it)) { "$what's stroke is #rrggbb or #rrggbbaa" } })
+    if (o["pattern"] != null) put("pattern", text("pattern").also { require(it == NONE || RockPatterns.byId(it) != null) { "$what's pattern is $NONE or one of ${RockPatterns.ALL.joinToString { p -> p.id }}" } })
+    if (o["mark"] != null) put("mark", text("mark").also { require(it == NONE || it in LINE_MARKS) { "$what's mark is $NONE or one of ${LINE_MARKS.joinToString()}" } })
+    if (o["mark_left"] != null) put("mark_left", (o["mark_left"] as? JsonPrimitive)?.booleanOrNull.also { require(it != null) { "$what's mark_left is true or false" } })
 }
 
 private fun JsonObjectBuilder.putAll(members: JsonObject) = members.forEach { (key, value) -> put(key, value) }
@@ -635,13 +639,19 @@ private fun JsonObjectBuilder.putAll(members: JsonObject) = members.forEach { (k
 private val RULE_KEYS = setOf("where", "color", "scale", "name") + LOOK_KEYS
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "label_expr", "label_halo", "label_offset", "shape", "line", "stroke", "zoom")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "label_expr", "label_halo", "label_offset", "shape", "line", "stroke", "pattern", "mark", "mark_left", "zoom")
 
 // The shapes a style may draw points in; a circle when it names none.
 private val POINT_SHAPES = setOf("circle", "square", "triangle", "diamond", "cross")
 
 // How a style may run lines and the edges of areas; unbroken when it names none.
 private val LINE_KINDS = setOf("solid", "dash", "dot", "dash_dot")
+
+// What a style may put along lines, to say what fault or boundary they are (core:style's LineMark).
+private val LINE_MARKS = setOf("thrust", "normal", "left_slip", "right_slip", "unconformity")
+
+// A class without the pattern or the marks its layer has.
+private const val NONE = "none"
 
 // How a graduated style's ranges were made, for the style dialog to make them so again.
 private val BREAK_METHODS = setOf("equal", "quantile", "natural", "manual")
@@ -851,6 +861,10 @@ class Project internal constructor(
      * given, dash, dot or dash_dot) how its lines and its areas' edges run;
      * "stroke" the colour round its points and areas. A class, a range or a
      * rule can have its own "size", "width", "shape", "line" and "stroke".
+     * "pattern" is what fills its areas over their colour, a rock's
+     * (RockPatterns), and "mark" what stands along its lines, a fault's
+     * teeth, on their left with "mark_left"; a class can have its own, or
+     * "none".
      * "label_expr", an expression as a filter is one, words the labels in
      * place of a field, "label_halo" is the colour round their letters, and
      * "label_offset" ([right, down] in dp) moves them. "attitude" true draws each feature's attitude as a symbol,
@@ -955,6 +969,12 @@ class Project internal constructor(
             requireNotNull((v as? JsonPrimitive)?.takeIf { it.isString && STYLE_COLOR.matches(it.content) }) { "$key is #rrggbb or #rrggbbaa" }.content.lowercase()
         }
         val stroke = colour("stroke")
+        val pattern = style["pattern"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["pattern"] == null || RockPatterns.byId(pattern) != null) { "pattern is one of ${RockPatterns.ALL.joinToString { it.id }}" }
+        val mark = style["mark"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["mark"] == null || mark in LINE_MARKS) { "mark is one of ${LINE_MARKS.joinToString()}" }
+        val markLeft = style["mark_left"]?.let { (it as? JsonPrimitive)?.booleanOrNull }
+        require(style["mark_left"] == null || markLeft != null) { "mark_left is true or false" }
         val labelHalo = colour("label_halo")
         val labelOffset = style["label_offset"]?.let { v ->
             val xy = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull?.takeIf { n -> n in OFFSETS } }
@@ -1008,6 +1028,9 @@ class Project internal constructor(
             shape?.let { put("shape", it) }
             line?.let { put("line", it) }
             stroke?.let { put("stroke", it) }
+            pattern?.let { put("pattern", it) }
+            mark?.let { put("mark", it) }
+            if (markLeft == true) put("mark_left", true)
             labelExpr?.let { put("label_expr", it) }
             labelHalo?.let { put("label_halo", it) }
             labelOffset?.let { (right, down) -> putJsonArray("label_offset") { add(right); add(down) } }

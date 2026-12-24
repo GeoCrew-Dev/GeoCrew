@@ -34,6 +34,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.geology.RockPatterns
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Functions
 import org.geocrew.core.project.ProjectFormat
@@ -623,7 +624,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
                 "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
                 "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; line (solid, dash, dot or dash_dot) how lines and the edges of areas run; stroke (a colour, #00000000 for none) goes round points and areas; " +
-                "a class, a range or a rule can have its own size, width, shape, line and stroke in place of the layer's; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
+                "a class, a range or a rule can have its own size, width, shape, line, stroke, pattern and mark in place of the layer's, none for no pattern or mark; pattern fills areas as a rock is drawn (${RockPatterns.ALL.joinToString { it.id }}); " +
+                "mark stands along lines: thrust (teeth), normal (ticks), left_slip and right_slip (arrows), unconformity (dots), on their right as drawn or with mark_left on their left; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
                 "label_halo is the colour round their letters (#00000000 for none), label_offset [right, down] moves them, in dp (-60 to 60); zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
@@ -1295,13 +1297,15 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             """{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}}""",
         )
         // What a class, a range or a rule of a style may have of its own besides its colour.
-        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}"""
+        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"},
+            "pattern": {"type": "string"}, "mark": {"enum": ["thrust", "normal", "left_slip", "right_slip", "unconformity", "none"]}, "mark_left": {"type": "boolean"}"""
         private val STYLE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "style"], "properties": {"layer": {"type": "string"},
                 "style": {"type": "object", "additionalProperties": false, "properties": {"color": {"type": "string"}, "size": {"type": "number"},
                 "width": {"type": "number"}, "fill": {"type": "number"}, "field": {"type": "string"}, "label": {"type": "string"},
                 "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"}, "label_zoom": {"type": "number"}, "zoom": {"type": "number"},
                 "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"},
+                "pattern": {"type": "string"}, "mark": {"enum": ["thrust", "normal", "left_slip", "right_slip", "unconformity"]}, "mark_left": {"type": "boolean"},
                 "label_expr": {"type": "string", "maxLength": 2000}, "label_halo": {"type": "string"},
                 "label_offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],

@@ -87,4 +87,5 @@
 2026-12-24 每一类自己的样子、轮廓、线型和标注（duet 第四路，负责人的任务）：样式多几个可以没有的键，没有就和以前画得一样，旧版本不认识也照常画，默认值不写进去。整个图层的有 `line`（`solid`、`dash`、`dot`、`dash_dot`，线和面的边都用）、`stroke`（点和面的轮廓色，透明就是不要）、`label_expr`（一句 SQLite 表达式，写法和筛选条件一样，值就是标注，盖过 `label`）、`label_halo`、`label_offset`（`[右, 下]`，dp）。`classes`、`ranges`、`rules` 的每一项可以有自己的 `size`、`width`、`shape`、`line`、`stroke`，没有的用图层的；原来的 `scale` 照旧有效，和 `size`、`width` 都有时听后者。一个要素最后画成什么由 `core:style` 的 `LayerStyle.drawnFor` 一处算，地图、图例、PDF 都用它。
 
 - 标注的文字由存储层算，`layer.features` 给每个要素带 `label`；表达式用不了时说 `label_broken`，改按字段标。
+- 同一天（duet 第五路）又加三个可以没有的键：`pattern`（岩石花纹的名字，`core:geology` 的 `RockPattern.id`，盖在面的颜色上，用边的颜色画）、`mark`（`thrust`、`normal`、`left_slip`、`right_slip`、`unconformity`，沿线的记号）、`mark_left`（记号画在前进方向的左边；默认右边）。图层和每一类、每一段、每条规则都能有，一类不要图层的那个时写 `none`。地图上花纹是 `fillPattern` 的小图片，记号是盖在线上的一条更宽的 `linePattern`；PDF 和图例用同一份画法直接画。MapLibre 把图片的上边放在线的右边（按它的源码推的，走查 `PatternsWalk` 在地图上量过才算数）。
 - 虚线的一划一空是线宽的几倍（`LineKind.pattern`）。模拟器（安卓 12、16）上 MapLibre 的 `lineDasharray` 不管颜色从哪里来，一根线也不画；`linePattern` 从要素属性里取图片名能画，所以每种样子画一张小图片沿线铺。没有图片的线在这样的图层里不画，所以虚线单独一个图层，在实线上面。

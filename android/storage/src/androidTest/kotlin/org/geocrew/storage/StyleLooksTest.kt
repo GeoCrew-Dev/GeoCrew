@@ -67,8 +67,9 @@ class StyleLooksTest {
 
     @Test
     fun whatAClassARangeOrARuleHasOfItsOwnIsKept() {
-        val look = """"size": 12.0, "width": 5.0, "shape": "square", "line": "dash_dot", "stroke": "#000000""""
-        done(style("""{"color": "#E53935", "line": "dash", "stroke": "#00000000", "field": "岩性", "classes": [{"value": "灰岩", "color": "#1E88E5", "scale": 1.5, $look}, {"value": "砂岩", "color": "#1E88E5"}]}"""))
+        val look = """"size": 12.0, "width": 5.0, "shape": "square", "line": "dash_dot", "stroke": "#000000", "pattern": "limestone", "mark": "thrust", "mark_left": true"""
+        done(style("""{"color": "#E53935", "pattern": "shale", "mark": "normal", "mark_left": true, "line": "dash", "stroke": "#00000000", "field": "岩性", "classes": [{"value": "灰岩", "color": "#1E88E5", "scale": 1.5, $look}, {"value": "砂岩", "color": "#1E88E5"}]}"""))
+        assertEquals(listOf("shale", "normal", "true"), listOf("pattern", "mark", "mark_left").map { kept().getValue(it).jsonPrimitive.content })
         assertEquals("dash" to "#00000000", kept().getValue("line").jsonPrimitive.content to kept().getValue("stroke").jsonPrimitive.content)
         assertEquals(
             Json.parseToJsonElement("""[{"value": "灰岩", "color": "#1e88e5", "scale": 1.5, $look}, {"value": "砂岩", "color": "#1e88e5"}]"""),
@@ -83,10 +84,10 @@ class StyleLooksTest {
     @Test
     fun whatNobodyCanDrawIsRefused() {
         fun rule(look: String) = style("""{"rules": [{"where": "1", "color": "#1e88e5", $look}]}""")
-        for (look in listOf(""""size": 0""", """"size": "8"""", """"width": 21""", """"shape": "star"""", """"line": "wavy"""", """"stroke": "red"""", """"opacity": 1""")) {
+        for (look in listOf(""""size": 0""", """"size": "8"""", """"width": 21""", """"shape": "star"""", """"line": "wavy"""", """"stroke": "red"""", """"opacity": 1""", """"pattern": "marble cake"""", """"mark": "zigzag"""", """"mark_left": 1""")) {
             assertFalse(rule(look) is Outcome.Done, look)
         }
-        for (style in listOf(""""line": "wavy"""", """"stroke": "red"""", """"label_halo": "none"""", """"label_offset": [1]""", """"label_offset": [1, 99]""", """"label_expr": " """")) {
+        for (style in listOf(""""pattern": "none"""", """"mark": "none"""", """"line": "wavy"""", """"stroke": "red"""", """"label_halo": "none"""", """"label_offset": [1]""", """"label_offset": [1, 99]""", """"label_expr": " """")) {
             assertFalse(style("{$style}") is Outcome.Done, style)
         }
     }
