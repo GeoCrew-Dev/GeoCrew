@@ -50,13 +50,14 @@ object SectionFigure {
     /**
      * The way a bed runs into the ground in the drawing, of length 1 with y
      * down: as steep as its apparent dip going [azimuth], away from a ground
-     * that rises [slope] degrees in the drawing to the right.
+     * that rises [slope] degrees in the drawing to the right, where heights
+     * are drawn [high] times theirs.
      */
-    internal fun into(plane: Planes.Plane, azimuth: Double, slope: Double): Xy {
+    internal fun into(plane: Planes.Plane, azimuth: Double, slope: Double, high: Double = 1.0): Xy {
         val d = Math.toRadians(plane.dip)
         // Along the drawing 1, down tan(dip) cos(angle between): kept as two parts, for upright beds.
         var x = cos(d)
-        var y = sin(d) * (plane.dipDirection?.let { cos(Math.toRadians(azimuth - it)) } ?: 0.0)
+        var y = sin(d) * (plane.dipDirection?.let { cos(Math.toRadians(azimuth - it)) } ?: 0.0) * high
         // Upright beds along the drawing show as upright all the same.
         if (abs(x) < 1e-9 && abs(y) < 1e-9) y = 1.0
         val n = hypot(x, y)
@@ -71,7 +72,7 @@ object SectionFigure {
         return Xy(x, y)
     }
 
-    private fun between(a: Xy, b: Xy): Xy {
+    internal fun between(a: Xy, b: Xy): Xy {
         val x = a.x + b.x
         val y = a.y + b.y
         val n = hypot(x, y)
@@ -79,7 +80,7 @@ object SectionFigure {
     }
 
     // Whether the lines from [p] going [v] and from [q] going [w] meet within [reach].
-    private fun crossing(p: Xy, v: Xy, q: Xy, w: Xy, reach: Double): Boolean {
+    internal fun crossing(p: Xy, v: Xy, q: Xy, w: Xy, reach: Double): Boolean {
         val d = v.x * w.y - v.y * w.x
         if (abs(d) < 1e-9) return false
         val s = ((q.x - p.x) * w.y - (q.y - p.y) * w.x) / d
@@ -137,20 +138,9 @@ object SectionFigure {
         val foot = max(at(Xy(0.0, low)).y, strips.flatMap { it.foot }.maxOfOrNull { it.y } ?: 0.0) + 6.0
         val rocks = section.layers.mapNotNull { RockPatterns.of(it.bed.rock) }.distinct()
         val chinese = words.scale.any { it.code > 0x2e80 }
-        // The legend: a box of each pattern and its name.
-        val swatches = ArrayList<Triple<RockPattern, Double, Double>>()
-        var lx = MARGIN
-        var ly = foot + 5.0
-        for (r in rocks) {
-            val w = 9.0 + width(r.name(chinese), TEXT, false) + 4.0
-            if (lx + w > whole - MARGIN && lx > MARGIN) {
-                lx = MARGIN
-                ly += 6.5
-            }
-            swatches += Triple(r, lx, ly)
-            lx += w
-        }
-        val end = if (rocks.isEmpty()) foot + 4.0 else ly + 6.0
+        val legend = RockLegend(rocks, chinese, MARGIN, whole - MARGIN, foot, width)
+        val end = legend.foot
+        val side = HeightSide(MARGIN + SIDE - 1.0, base + low, base + high, unit)
 
         val patches = strips.mapIndexed { i, s -> Patch(s.top + s.foot.reversed(), listOf(s.layer.bed.id), i) }
         return Figure(whole, frame.height(end), patches = patches) { inks ->
@@ -197,32 +187,11 @@ object SectionFigure {
                 line(listOf(p, Xy(p.x, p.y - 1.4)), 0.2, inks.series[0])
                 text(words.dip(s.layer.bed.attitude), Xy(p.x + TEXT * 0.3, p.y - 1.8), TEXT, inks.series[0], turn = -65.0, halo = inks.paper)
             }
-            // The heights at the side.
-            val step = STEPS.first { it * unit >= TEXT * 2 }
-            val sx = MARGIN + SIDE - 1.0
-            val lowest = base + low
-            val highest = base + high
-            val first = Math.floor(lowest / step + 1e-9).toLong()
-            val last = Math.ceil(highest / step - 1e-9).toLong().coerceAtLeast(first + 1)
-            fun side(h: Double) = at(Xy(0.0, h - base)).y
-            line(listOf(Xy(sx, side(first * step)), Xy(sx, side(last * step))), 0.25, inks.ink)
-            for (k in first..last) {
-                val y = side(k * step)
-                line(listOf(Xy(sx - 1.0, y), Xy(sx, y)), 0.25, inks.ink)
-                val t = ColumnFigure.plain(k * step)
-                text(t, Xy(sx - 1.6 - width(t, TEXT, false), y + TEXT * 0.36), TEXT, inks.ink)
-            }
+            side.draw(this, inks, width) { at(Xy(0.0, it - base)).y }
             text(if (section.legs.first().height != null) words.height else words.rise, Xy(MARGIN, frame.top + 3.0), TEXT, inks.ink)
             val way = "${words.scale} 1:$scale" + if (unfolded) "" else "    ${words.direction} ${String.format(Locale.ROOT, "%.0f", section.direction % 360).let { if (it == "360") "0" else it }}°  →"
             text(way, Xy(whole - MARGIN - width(way, TEXT, false), frame.top + 3.0), TEXT, inks.ink)
-            for ((r, x, y) in swatches) {
-                val box = listOf(Xy(x, y), Xy(x + 8.0, y), Xy(x + 8.0, y + 4.6), Xy(x, y + 4.6))
-                fill(listOf(box), r, inks.ink, Xy(x, y), if (size == Size.SCREEN) 0.8 else 1.0)
-                line(box + box.first(), 0.2, inks.ink)
-                text(r.name(chinese), Xy(x + 9.0, y + 3.4), TEXT, inks.ink)
-            }
+            legend.draw(this, inks, if (size == Size.SCREEN) 0.8 else 1.0)
         }
     }
-
-    private val STEPS = generateSequence(0.1) { it * 10 }.take(7).flatMap { sequenceOf(it, it * 2, it * 5) }.toList()
 }
