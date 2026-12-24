@@ -3,6 +3,7 @@ package org.geocrew.core.files.manual
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The manual itself (manual/ in the repository) is held to what the app needs of it, and searched. */
@@ -34,6 +35,24 @@ class ManualTest {
         for (m in listOf(zh to "zh", en to "en")) for (c in m.first.chapters) for (s in c.blocks.flatMap { it.spans }) {
             val to = s.link?.takeUnless { ':' in it } ?: continue
             assertTrue(File(folder, "${m.second}/${to.substringBefore('#')}").exists(), "chapter ${c.number}: $to")
+        }
+    }
+
+    /** Each picture the manual has a place for is one a walk through the app takes, and is there in both languages (manual/pictures.tsv). */
+    @Test
+    fun picturesAreTakenByTheWalks() {
+        val table = File(folder, "pictures.tsv").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        val place = Regex("""<!-- (?:截图|Screenshot) ([a-z-]+)(?:：|: ).+ -->|^!\[.+]\(pic/([a-z-]+)\.webp\)$""", RegexOption.MULTILINE)
+        for (language in listOf("zh", "en")) {
+            val pages = File(folder, language).listFiles { f -> f.name.endsWith(".md") }!!.sorted().joinToString("\n") { it.readText() }
+            assertEquals(table.keys.sorted(), place.findAll(pages).map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }.sorted().toList(), language)
+            for (name in Regex("""\(pic/([^)]+)\)""").findAll(pages).map { it.groupValues[1] }) assertTrue(File(folder, "$language/pic/$name").isFile, "$language/pic/$name")
+        }
+        val walks = File(folder, "../android/app/src/androidTest").walkTopDown().filter { it.extension == "kt" }.associate { it.nameWithoutExtension to it.readText() }
+        for ((name, walk) in table) {
+            val (type, test, picture) = Regex("""(\w+)\.(\w+)/([a-z0-9-]+)""").matchEntire(walk)!!.destructured
+            val text = assertNotNull(walks[type], "$name: no $type")
+            assertTrue("fun $test()" in text && "shot(\"$picture\")" in text, "$name: $walk is not taken")
         }
     }
 

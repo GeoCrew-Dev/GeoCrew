@@ -11,7 +11,7 @@ GeoCrew has its own file manager for finding data files, importing data someone 
 - On the home screen, tap **Files** at the top right.
 - On the map, tap **Menu** → **Data** → **Files**.
 
-<!-- Screenshot: the file manager, with the shortcuts and path at the top and the list of files below -->
+<!-- Screenshot files: the file manager, with the shortcuts and path at the top and the list of files below -->
 
 ### Which places you can see
 

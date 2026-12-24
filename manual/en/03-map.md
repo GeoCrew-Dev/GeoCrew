@@ -6,7 +6,7 @@ Opening a project takes you to the map. Most field work happens on this page: lo
 
 ## What's on the map page
 
-<!-- Screenshot: the whole map page, marking Leave, the title, Save, the toolbar, Menu, Place point and the AI assistant -->
+<!-- Screenshot map: the whole map page, marking Leave, the title, Save, the toolbar, Menu, Place point and the AI assistant -->
 
 - **Top left**: the **Leave project** button, the project's name and the **Save** button. When there are unsaved changes, the project name is followed by **Unsaved**, and only then can **Save** be tapped.
 - **Right-hand column**: the toolbar, see-through round buttons. To start with they are **Layers**, **Undo**, **Redo** and **My position**; you can change them; see "Editing the toolbar" below.
@@ -177,7 +177,7 @@ Notes:
 - Taps while measuring don't snap to existing points or lines; the point is exactly where you tap. To measure between existing points, zoom in and tap carefully.
 - Units: distances under 1 km are written in metres, to 0.1 m, such as "856.2 m"; from 1 km up in kilometres, such as "12.345 km". Areas under 1 hectare (10,000 m²) are in square metres; under 1 km² in hectares (ha), such as "2.35 ha"; larger in square kilometres (km²). One hectare is 15 mu. The length and area in the top bar while drawing lines and areas, and the length while recording a track, are written the same way.
 
-<!-- Screenshot: the result bar while measuring a distance -->
+<!-- Screenshot distance: the result bar while measuring a distance -->
 
 For **Measure attitude** and **Measure lineation**, see chapter 4.
 

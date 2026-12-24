@@ -29,7 +29,7 @@ Exported files go in `导出/` inside the `GeoCrew` folder, not in the project f
 2. Fill in **Project name**.
 3. Tap **Create**. Once it is made, the project's map opens.
 
-<!-- Screenshot: the new project dialog -->
+<!-- Screenshot new-project: the new project dialog -->
 
 The project name has a few rules. When it breaks one, a message shows under the box:
 
@@ -91,7 +91,7 @@ The `.gpkg` inside with the same name as the folder (it holds all the data) is r
 
 Each project is a large card on the home screen.
 
-<!-- Screenshot: the home screen with two project cards -->
+<!-- Screenshot home: the home screen with a project card -->
 
 - **The top half** shows the map as it was when you last left the project. A project never opened shows a map icon.
 - **Under the name** is what the project holds, for example "12 points · 3 lines · 2 layers · 1.2 MB". A project with only points shows only the number of points.
@@ -109,7 +109,7 @@ Along the top of the home screen are **Join a team**, **Files**, **Settings** an
 
 With a project open, tap **Project** → **Project settings** in the **Menu**.
 
-<!-- Screenshot: the project settings page -->
+<!-- Screenshot project-settings: the project settings page -->
 
 The page has four sections:
 

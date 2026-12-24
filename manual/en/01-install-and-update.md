@@ -26,7 +26,7 @@ To make sure the file you downloaded is not broken and has not been changed, com
 
 The first time you open GeoCrew, you see the **A few permissions** page. Each item has an **Allow** button on the right; tapping it opens the system's permission box or settings page. An item you have allowed shows **Allowed**.
 
-<!-- Screenshot: the permissions page, with the six permissions and the buttons at the bottom -->
+<!-- Screenshot permissions: the permissions page, with the six permissions and the buttons at the bottom -->
 
 There are six:
 
