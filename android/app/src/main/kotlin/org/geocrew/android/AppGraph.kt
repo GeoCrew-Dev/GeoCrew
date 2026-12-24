@@ -32,6 +32,7 @@ import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.FigureActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -46,6 +47,7 @@ import org.maplibre.android.camera.CameraPosition
  * A layer to show in full, or one feature of it ([fid]), which the map then
  * opens; or with [bounds] (west, south, east, north) a place to show, as a
  * raster's extent. With [profile] the chart of the profile it holds opens too.
+ * With [fids], those features of the layer.
  */
 data class Zoom(
     val layer: String,
@@ -53,6 +55,7 @@ data class Zoom(
     val bounds: List<Double>? = null,
     val layers: List<String> = emptyList(),
     val profile: Boolean = false,
+    val fids: Set<Long> = emptySet(),
 )
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
@@ -107,6 +110,9 @@ class AppGraph(private val app: Application) {
 
     /** The rows picked in a layer's table to draw a figure of; the figure's page is of these while it is open. */
     var charted: PickedRows? = null
+
+    /** The features marked together on their project's map, as those a figure found, until the user puts the marks away. */
+    var marked by mutableStateOf<PickedRows?>(null)
 
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
@@ -211,6 +217,8 @@ class AppGraph(private val app: Application) {
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).
         AnalysisActions(ws).actions.forEach(registry::register)
+        // What a layer's figures come to, in numbers (ADR 0027).
+        FigureActions(ws).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online

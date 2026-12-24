@@ -242,7 +242,9 @@ fun MapScreen(
                         mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
                     } else {
                         // A layer's features, or those of a group's layers together.
-                        val shown = if (zoom.fid == null) {
+                        val shown = if (zoom.fids.isNotEmpty()) {
+                            allFeatures(data.collections[zoom.layer]).filter { fidOf(it) in zoom.fids }
+                        } else if (zoom.fid == null) {
                             (listOf(zoom.layer) + zoom.layers).flatMap { (data.collections[it]?.get("features") as? JsonArray).orEmpty() }
                         } else {
                             // Also one its layer's filter leaves off the map: it was asked for by name.
@@ -426,6 +428,8 @@ fun MapScreen(
         if (!mayLocate(context)) askForLocation()
     }
     GuideLine(mapView, shown.styleLoads, guide, phone)
+    val marked = graph.marked?.takeIf { it.project == project }
+    MarkedOnMap(mapView, shown.styleLoads, marked, data.collections)
 
     // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
     // the screen; each as this screen has it now.
@@ -530,6 +534,8 @@ fun MapScreen(
             }
             MapTool.CONVERT -> open.converting = true
             MapTool.STEREONET -> onChart(ChartKind.STEREONET)
+            MapTool.ROSE -> onChart(ChartKind.ROSE)
+            MapTool.STATS -> onChart(ChartKind.STATS)
             MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown
@@ -613,6 +619,14 @@ fun MapScreen(
                         guide, phone, heading,
                         modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                         onStop = { graph.guide = null },
+                    )
+                }
+                if (marked != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
+                    MarkedPanel(
+                        marked,
+                        modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
+                        onTable = { openCircled(marked.layer, marked.fids) },
+                        onStop = { graph.marked = null },
                     )
                 }
             }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Card
@@ -65,6 +67,8 @@ import org.geocrew.storage.Workspace
 /** The figures drawn from a layer's values (ADR 0027), each on a page of its own; [id] is what a page is kept by. */
 enum class ChartKind(val id: String, val title: Int, val icon: ImageVector) {
     STEREONET("stereonet", R.string.geo_stereonet, Icons.Rounded.TrackChanges),
+    ROSE("rose", R.string.geo_rose, Icons.Rounded.DataUsage),
+    STATS("stats", R.string.geo_stats, Icons.Rounded.BarChart),
     ;
 
     companion object {
@@ -102,7 +106,7 @@ internal class Tapped(val fid: Long, val name: String, val detail: String)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String, onBack: () -> Unit, onFeature: (String, Long) -> Unit) {
+fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String, onBack: () -> Unit, onFeature: (String, Long) -> Unit, onMarked: (String, Set<Long>) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var chosen by rememberSaveable { mutableStateOf(layer) }
@@ -111,12 +115,13 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
     var failure by remember { mutableStateOf<String?>(null) }
     // Those picked in the layer's table, and whether the figure is of them alone.
     val rows = remember { graph.charted?.takeIf { it.project == project && it.layer == layer && it.fids.isNotEmpty() } }
-    var onlyPicked by rememberSaveable { mutableStateOf(rows != null) }
+    var onlyPicked by remember { mutableStateOf(rows != null) }
     val output = remember { ChartOutput() }
     var saving by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<File?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    val titleText = stringResource(kind.title)
     val tooBig = stringResource(R.string.geo_too_big)
     val texts = FailureTexts(unsaved = stringResource(R.string.failure_unsaved), failed = failures(), start = stringResource(R.string.start_failed))
 
@@ -197,6 +202,8 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
             } else {
                 when (kind) {
                     ChartKind.STEREONET -> StereonetBody(from, output, source, onFeature = { onFeature(from.name, it) })
+                    ChartKind.ROSE -> RoseBody(from, output, source, onMarked = { onMarked(from.name, it) })
+                    ChartKind.STATS -> StatsBody(from, output, source, onFeature = { onFeature(from.name, it) }, onMarked = { onMarked(from.name, it) })
                 }
             }
         }
@@ -209,7 +216,7 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
             busy = true
             scope.launch {
                 val (file, wrong) = withContext(Dispatchers.Default) { runCatching { pages() }.getOrNull() }
-                    ?.let { trySaving(it, format, File(graph.root, Projects.EXPORTS), "$chosen ${context.getString(kind.title)}") } ?: (null to R.string.geo_save_failed)
+                    ?.let { trySaving(it, format, File(graph.root, Projects.EXPORTS), "$chosen $titleText") } ?: (null to R.string.geo_save_failed)
                 saved = file
                 problem = wrong
                 busy = false

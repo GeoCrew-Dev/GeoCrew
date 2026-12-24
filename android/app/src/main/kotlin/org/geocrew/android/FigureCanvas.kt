@@ -145,11 +145,12 @@ internal fun saveFigure(pages: List<Figure>, format: FigureFormat, dir: File, na
  * [figure] as wide as there is room, light or dark as the app is, [says]
  * telling a screen reader what it shows. A tap gives [onTap] the features
  * whose mark is under the finger, none for a tap beside them; the marks of
- * [picked] are ringed. It is drawn off the main thread; the one before stays
- * until it is.
+ * [picked] are ringed. A tap on a patch, a petal or a bar, gives [onPatch]
+ * which, null for none, and [patch] is outlined. It is drawn off the main
+ * thread; the one before stays until it is.
  */
 @Composable
-internal fun FigureView(figure: Figure, says: String, picked: Set<Long>, onTap: (List<Long>) -> Unit, modifier: Modifier = Modifier) {
+internal fun FigureView(figure: Figure, says: String, picked: Set<Long>, onTap: (List<Long>) -> Unit, modifier: Modifier = Modifier, patch: Int? = null, onPatch: (Int?) -> Unit = {}) {
     val inks = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Inks.DARK else Inks.LIGHT
     var size by remember { mutableStateOf(IntSize.Zero) }
     var picture by remember { mutableStateOf<Pair<Figure, ImageBitmap>?>(null) }
@@ -164,15 +165,23 @@ internal fun FigureView(figure: Figure, says: String, picked: Set<Long>, onTap: 
             .pointerInput(figure) {
                 detectTapGestures { at ->
                     val unit = this.size.width / figure.width
-                    onTap(figure.hit(Xy(at.x / unit, at.y / unit), FINGER.toPx() / unit))
+                    val place = Xy(at.x / unit, at.y / unit)
+                    onTap(figure.hit(place, FINGER.toPx() / unit))
+                    onPatch(figure.patchAt(place)?.index)
                 }
             },
     ) {
         val (drawn, image) = picture ?: return@DrawCanvas
         drawImage(image)
-        if (drawn !== figure || picked.isEmpty()) return@DrawCanvas
+        if (drawn !== figure) return@DrawCanvas
         val unit = (this.size.width / figure.width).toFloat()
-        for (m in figure.marks) if (m.ids.any { it in picked }) {
+        if (patch != null) for (p in figure.patches) if (p.index == patch) {
+            val edge = androidx.compose.ui.graphics.Path()
+            p.ring.forEachIndexed { i, c -> if (i == 0) edge.moveTo(c.x.toFloat() * unit, c.y.toFloat() * unit) else edge.lineTo(c.x.toFloat() * unit, c.y.toFloat() * unit) }
+            edge.close()
+            drawPath(edge, ring, style = Stroke(2.dp.toPx()))
+        }
+        if (picked.isNotEmpty()) for (m in figure.marks) if (m.ids.any { it in picked }) {
             drawCircle(ring, m.reach.toFloat() * unit + 5.dp.toPx(), Offset(m.at.x.toFloat() * unit, m.at.y.toFloat() * unit), style = Stroke(2.dp.toPx()))
         }
     }

@@ -37,7 +37,7 @@
     <string name="geo_axis_is">Fold axis %1$s</string>
     <string name="geo_no_axis_few">Fewer than two planes: no fold axis</string>
     <string name="geo_no_axis_limb">These planes dip about alike, one limb: no fold axis</string>
-    <string name="geo_levels_percent">Percent per 1% of the area:</string>
+    <string name="geo_levels_percent" formatted="false">Percent per 1% of the area:</string>
     <string name="geo_levels_kamb">Standard deviations above even:</string>
     <string name="geo_net_no_fields">It is not plain which fields hold the dip direction and the dip. Pick them below, under Fields to use</string>
     <string name="geo_net_nothing">These fields hold no direction to draw: a dip direction is 0 to 360, a dip 0 to 90</string>
@@ -57,7 +57,7 @@
     <string name="geo_grid">Net lines</string>
     <string name="geo_density">Lines of equal density</string>
     <string name="geo_density_none">None</string>
-    <string name="geo_density_percent">Counted in 1% circles</string>
+    <string name="geo_density_percent" formatted="false">Counted in 1% circles</string>
     <string name="geo_density_kamb">Smoothed (Kamb)</string>
     <string name="geo_net">Projection</string>
     <string name="geo_net_area">Equal area (for density)</string>
@@ -69,5 +69,109 @@
     <string name="geo_net_fields">Fields to use</string>
     <string name="geo_field_strike">Strike</string>
     <string name="geo_is_strike">This field holds the strike (the dip is to its right, strike + 90°)</string>
-    <string name="geo_tool_picked_stereonet">Draw a stereonet</string>
+    <string name="geo_draw_stereonet">Draw a stereonet</string>
+    <string name="geo_draw_rose">Draw a rose diagram</string>
+    <string name="geo_draw_stats">Draw statistics</string>
+    <string name="geo_rose">Rose diagram</string>
+    <string name="geo_stats">Statistics figures</string>
+    <plurals name="geo_marked">
+        <item quantity="one">%2$s: %1$d marked</item>
+        <item quantity="other">%2$s: %1$d marked</item>
+    </plurals>
+    <string name="geo_unmark">Put the marks away</string>
+    <plurals name="geo_mark_on_map">
+        <item quantity="one">Mark %1$d on the map</item>
+        <item quantity="other">Mark these %1$d on the map</item>
+    </plurals>
+    <plurals name="geo_left_blank">
+        <item quantity="one">%1$d with nothing filled in is left out</item>
+        <item quantity="other">%1$d with nothing filled in are left out</item>
+    </plurals>
+    <string name="geo_rose_of">Directions of</string>
+    <string name="geo_rose_strike">Strikes of planes</string>
+    <string name="geo_rose_dip">Dip directions</string>
+    <string name="geo_rose_field">A field of directions</string>
+    <string name="geo_rose_lines">Lines as drawn</string>
+    <string name="geo_rose_dip_field">Field of dip directions</string>
+    <string name="geo_rose_direction_field">Field of directions (0 to 360)</string>
+    <string name="geo_rose_ends">One end or two</string>
+    <string name="geo_rose_two">Two (strikes, joints, faults)</string>
+    <string name="geo_rose_one">One (flow, slip)</string>
+    <string name="geo_rose_by">Petals by</string>
+    <string name="geo_rose_by_length">Length</string>
+    <string name="geo_rose_by_count">Number of pieces</string>
+    <string name="geo_rose_classes">Degrees to a petal</string>
+    <string name="geo_rose_pick">Pick one under Directions of</string>
+    <string name="geo_rose_pick_field">Pick the field that holds the directions</string>
+    <string name="geo_rose_no_lines">This layer has no lines</string>
+    <string name="geo_rose_nothing">This field holds no directions: they are numbers from 0 to 360</string>
+    <plurals name="geo_rose_wrong">
+        <item quantity="one">%1$d is no number from 0 to 360 and left out</item>
+        <item quantity="other">%1$d are no numbers from 0 to 360 and left out</item>
+    </plurals>
+    <plurals name="geo_rose_level">
+        <item quantity="one">%1$d is level, with no strike or dip direction, and left out</item>
+        <item quantity="other">%1$d are level, with no strike or dip direction, and left out</item>
+    </plurals>
+    <string name="geo_rose_counted">%1$s: %2$d</string>
+    <string name="geo_rose_metres">, %1$s km in all</string>
+    <string name="geo_rose_each">, %1$d° to a petal</string>
+    <string name="geo_rose_mean_axis">Mean direction %1$s° — %2$s°</string>
+    <string name="geo_rose_mean_way">Mean direction %1$s°</string>
+    <string name="geo_rose_strength">, gathered %1$s (0 is every way alike, 1 all the same way)</string>
+    <string name="geo_rose_even">No direction stands out: directions spread at random would gather as much with a chance of %1$s</string>
+    <string name="geo_rose_petal">%1$d° to %2$d°, %3$s%%</string>
+    <string name="geo_histogram">Histogram</string>
+    <string name="geo_cumulative">Cumulative probability</string>
+    <string name="geo_boxes">Box plot</string>
+    <string name="geo_scatter">Scatter plot</string>
+    <string name="geo_stat_field">Field</string>
+    <string name="geo_stat_across">Field across</string>
+    <string name="geo_stat_up">Field up</string>
+    <string name="geo_stat_box_by">A box for each value of</string>
+    <string name="geo_stat_together">All together</string>
+    <string name="geo_stat_log">Logarithms (for values many times apart, as in geochemistry)</string>
+    <string name="geo_stat_classes">Width of the bars</string>
+    <string name="geo_stat_wide">Wider</string>
+    <string name="geo_stat_plain">Automatic</string>
+    <string name="geo_stat_narrow">Narrower</string>
+    <string name="geo_stat_pick">Pick a field to draw below</string>
+    <string name="geo_stat_pick_two">A scatter plot takes two fields</string>
+    <string name="geo_stat_same">Both axes have the same field: pick another for one</string>
+    <string name="geo_stat_nothing">This field holds no numbers</string>
+    <string name="geo_stat_nothing_log">These numbers are 0 or less and have no logarithm. Switch Logarithms off</string>
+    <string name="geo_stat_count">Count</string>
+    <string name="geo_stat_share" formatted="false">At or below, %</string>
+    <string name="geo_stat_mean_line">Mean</string>
+    <string name="geo_stat_geometric_line">Geometric mean</string>
+    <string name="geo_stat_high_line">Mean + 2 SD</string>
+    <plurals name="geo_stat_counted">
+        <item quantity="one">%1$d number</item>
+        <item quantity="other">%1$d numbers</item>
+    </plurals>
+    <string name="geo_stat_and">", "</string>
+    <string name="geo_stat_named">%1$s: %2$s</string>
+    <string name="geo_stat_mean">mean %1$s</string>
+    <string name="geo_stat_geometric">geometric mean %1$s</string>
+    <string name="geo_stat_sd">standard deviation %1$s</string>
+    <string name="geo_stat_middle">median %1$s</string>
+    <string name="geo_stat_range">%1$s to %2$s</string>
+    <string name="geo_stat_logged">" (of the logarithms)"</string>
+    <string name="geo_stat_high">The mean and 2 standard deviations come to %1$s; those above are red</string>
+    <string name="geo_stat_alike">The numbers are all alike: none stand out</string>
+    <string name="geo_stat_r">Correlation %1$s</string>
+    <string name="geo_stat_no_r">Too few numbers, or one field all alike: no correlation</string>
+    <plurals name="geo_mark_high">
+        <item quantity="one">Mark the %1$d above on the map</item>
+        <item quantity="other">Mark the %1$d above on the map</item>
+    </plurals>
+    <string name="geo_stat_class">%1$s to %2$s</string>
+    <plurals name="geo_stat_wrong">
+        <item quantity="one">%1$d is no number (as &lt;0.05) and left out</item>
+        <item quantity="other">%1$d are no numbers (as &lt;0.05) and left out</item>
+    </plurals>
+    <plurals name="geo_stat_not_positive">
+        <item quantity="one">%1$d is 0 or less, has no logarithm and is left out</item>
+        <item quantity="other">%1$d are 0 or less, have no logarithm and are left out</item>
+    </plurals>
 </resources>

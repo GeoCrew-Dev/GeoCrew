@@ -35,7 +35,7 @@
     <string name="geo_axis_is">褶皱轴 %1$s</string>
     <string name="geo_no_axis_few">不到两条产状，定不出褶皱轴</string>
     <string name="geo_no_axis_limb">这些产状都差不多，只有一翼，定不出褶皱轴</string>
-    <string name="geo_levels_percent">每 1% 面积里占的百分比：</string>
+    <string name="geo_levels_percent" formatted="false">每 1% 面积里占的百分比：</string>
     <string name="geo_levels_kamb">高出平均多少倍标准差：</string>
     <string name="geo_net_no_fields">没认出哪一列是倾向、哪一列是倾角。在下面的「用哪些字段」里选</string>
     <string name="geo_net_nothing">这些字段里没有能画的产状：倾向要在 0 到 360 之间，倾角在 0 到 90 之间</string>
@@ -53,7 +53,7 @@
     <string name="geo_grid">网格</string>
     <string name="geo_density">密度等值线</string>
     <string name="geo_density_none">不画</string>
-    <string name="geo_density_percent">按 1% 面积数</string>
+    <string name="geo_density_percent" formatted="false">按 1% 面积数</string>
     <string name="geo_density_kamb">平滑（Kamb 法）</string>
     <string name="geo_net">投影</string>
     <string name="geo_net_area">等面积（看疏密）</string>
@@ -65,5 +65,100 @@
     <string name="geo_net_fields">用哪些字段</string>
     <string name="geo_field_strike">走向</string>
     <string name="geo_is_strike">这一列记的是走向（倾向在走向的右边，走向加 90°）</string>
-    <string name="geo_tool_picked_stereonet">画赤平投影图</string>
+    <string name="geo_draw_stereonet">画赤平投影图</string>
+    <string name="geo_draw_rose">画玫瑰花图</string>
+    <string name="geo_draw_stats">画统计图</string>
+    <string name="geo_rose">玫瑰花图</string>
+    <string name="geo_stats">统计图</string>
+    <plurals name="geo_marked">
+        <item quantity="other">%2$s：标出了 %1$d 个</item>
+    </plurals>
+    <string name="geo_unmark">去掉标记</string>
+    <plurals name="geo_mark_on_map">
+        <item quantity="other">在地图上标出这 %1$d 个</item>
+    </plurals>
+    <plurals name="geo_left_blank">
+        <item quantity="other">%1$d 个没填，没有算</item>
+    </plurals>
+    <string name="geo_rose_of">画什么的方向</string>
+    <string name="geo_rose_strike">面的走向</string>
+    <string name="geo_rose_dip">面的倾向</string>
+    <string name="geo_rose_field">一个方位字段</string>
+    <string name="geo_rose_lines">线的方位</string>
+    <string name="geo_rose_dip_field">倾向字段</string>
+    <string name="geo_rose_direction_field">方位字段（0 到 360）</string>
+    <string name="geo_rose_ends">分不分头尾</string>
+    <string name="geo_rose_two">不分（走向、裂隙、断层）</string>
+    <string name="geo_rose_one">分（水流、滑动方向）</string>
+    <string name="geo_rose_by">花瓣长短按</string>
+    <string name="geo_rose_by_length">长度</string>
+    <string name="geo_rose_by_count">段数</string>
+    <string name="geo_rose_classes">每格多少度</string>
+    <string name="geo_rose_pick">在「画什么的方向」里选一个</string>
+    <string name="geo_rose_pick_field">选哪一列是方位</string>
+    <string name="geo_rose_no_lines">这个图层里没有线</string>
+    <string name="geo_rose_nothing">这一列里没有能用的方位：要是 0 到 360 之间的数字</string>
+    <plurals name="geo_rose_wrong">
+        <item quantity="other">%1$d 个不是 0 到 360 之间的数字，没有算</item>
+    </plurals>
+    <plurals name="geo_rose_level">
+        <item quantity="other">%1$d 个是水平的，没有走向和倾向，没有算</item>
+    </plurals>
+    <string name="geo_rose_counted">%1$s，%2$d 条</string>
+    <string name="geo_rose_metres">，共 %1$s 公里</string>
+    <string name="geo_rose_each">，每格 %1$d°</string>
+    <string name="geo_rose_mean_axis">平均方向 %1$s° — %2$s°</string>
+    <string name="geo_rose_mean_way">平均方向 %1$s°</string>
+    <string name="geo_rose_strength">，集中程度 %1$s（0 是哪边都有，1 是全朝一个方向）</string>
+    <string name="geo_rose_even">看不出集中的方向：方向随便分布时，也有 %1$s 的可能这么集中</string>
+    <string name="geo_rose_petal">%1$d° 到 %2$d°，占 %3$s%%</string>
+    <string name="geo_histogram">直方图</string>
+    <string name="geo_cumulative">累计概率图</string>
+    <string name="geo_boxes">箱线图</string>
+    <string name="geo_scatter">散点图</string>
+    <string name="geo_stat_field">画哪个字段</string>
+    <string name="geo_stat_across">横轴字段</string>
+    <string name="geo_stat_up">竖轴字段</string>
+    <string name="geo_stat_box_by">按字段分开画</string>
+    <string name="geo_stat_together">合在一起</string>
+    <string name="geo_stat_log">取对数（数值相差很多倍时用，比如化探数据）</string>
+    <string name="geo_stat_classes">每格多宽</string>
+    <string name="geo_stat_wide">宽一点</string>
+    <string name="geo_stat_plain">自动</string>
+    <string name="geo_stat_narrow">窄一点</string>
+    <string name="geo_stat_pick">在下面选要画哪个字段</string>
+    <string name="geo_stat_pick_two">散点图要选两个字段</string>
+    <string name="geo_stat_same">两个轴选了同一个字段，换一个</string>
+    <string name="geo_stat_nothing">这一列里没有数字</string>
+    <string name="geo_stat_nothing_log">这些数都是 0 或负数，取不了对数。把「取对数」关掉</string>
+    <string name="geo_stat_count">个数</string>
+    <string name="geo_stat_share" formatted="false">占百分之几（不大于这个数的）</string>
+    <string name="geo_stat_mean_line">平均值</string>
+    <string name="geo_stat_geometric_line">几何平均值</string>
+    <string name="geo_stat_high_line">平均值 + 2 倍标准差</string>
+    <plurals name="geo_stat_counted">
+        <item quantity="other">%1$d 个数</item>
+    </plurals>
+    <string name="geo_stat_and">，</string>
+    <string name="geo_stat_named">%1$s：%2$s</string>
+    <string name="geo_stat_mean">平均值 %1$s</string>
+    <string name="geo_stat_geometric">几何平均值 %1$s</string>
+    <string name="geo_stat_sd">标准差 %1$s</string>
+    <string name="geo_stat_middle">中位数 %1$s</string>
+    <string name="geo_stat_range">%1$s 到 %2$s</string>
+    <string name="geo_stat_logged">（取对数以后的）</string>
+    <string name="geo_stat_high">平均值加 2 倍标准差是 %1$s，高过它的标成红色</string>
+    <string name="geo_stat_alike">数都一样，没有高出来的</string>
+    <string name="geo_stat_r">相关系数 %1$s</string>
+    <string name="geo_stat_no_r">数太少，或者有一列都一样，算不出相关系数</string>
+    <plurals name="geo_mark_high">
+        <item quantity="other">在地图上标出高出的 %1$d 个</item>
+    </plurals>
+    <string name="geo_stat_class">%1$s 到 %2$s</string>
+    <plurals name="geo_stat_wrong">
+        <item quantity="other">%1$d 个不是数字（比如 &lt;0.05），没有算</item>
+    </plurals>
+    <plurals name="geo_stat_not_positive">
+        <item quantity="other">%1$d 个是 0 或负数，取不了对数，没有算</item>
+    </plurals>
 </resources>

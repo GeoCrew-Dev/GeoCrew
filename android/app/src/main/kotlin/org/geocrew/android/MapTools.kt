@@ -15,6 +15,8 @@ import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
@@ -101,6 +103,8 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
     STEREONET("stereonet", R.string.menu_analysis, R.string.geo_stereonet, Icons.Rounded.TrackChanges),
+    ROSE("rose", R.string.menu_analysis, R.string.geo_rose, Icons.Rounded.DataUsage),
+    STATS("stats", R.string.menu_analysis, R.string.geo_stats, Icons.Rounded.BarChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

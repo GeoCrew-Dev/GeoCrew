@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -302,6 +303,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         onDispose {}
     }
 
+    val charts = rememberSaveableStateHolder()
     AnimatedContent(
         targetState = top,
         transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 10 }) togetherWith fadeOut(tween(150)) },
@@ -384,7 +386,17 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoom = { backToMap(Zoom(it)) },
                 onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
-            is Screen.Chart -> ChartScreen(graph, screen.name, screen.kind, screen.layer, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
+            // What was chosen on it is there again when the user comes back from the map.
+            is Screen.Chart -> charts.SaveableStateProvider(screen.key) {
+                ChartScreen(
+                    graph, screen.name, screen.kind, screen.layer, onBack = ::pop,
+                    onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) },
+                    onMarked = { layer, fids ->
+                        graph.marked = PickedRows(screen.name, layer, fids)
+                        backToMap(Zoom(layer, fids = fids))
+                    },
+                )
+            }
         }
     }
 }
