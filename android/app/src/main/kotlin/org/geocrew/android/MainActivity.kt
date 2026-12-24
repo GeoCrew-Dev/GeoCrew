@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
             finishTrackIfAsked(intent)
             takeWebLogin(intent)
         }
-        setContent { GeoCrewTheme(graph.settings) { App(graph, resumed, received, onReceived = { received = emptyList() }) } }
+        setContent { GeoCrewTheme(graph.settings) { WithWords(graph) { App(graph, resumed, received, onReceived = { received = emptyList() }) } } }
     }
 
     // Running already (one instance: singleTask), the app takes what another app sends now.
@@ -144,8 +145,28 @@ private sealed interface Screen {
     // The layer's name comes last: it may hold any character, the project's no "/".
     data class Table(val name: String, val layer: String) : Screen { override val key = "project-table:$name/$layer" }
 
+    // A figure of a layer's values: its kind has no "/"; the layer is picked on the page when empty.
+    data class Chart(val name: String, val kind: ChartKind, val layer: String) : Screen { override val key = "project-chart:$name/${kind.id}/$layer" }
+
+    data class Section(val name: String) : Screen { override val key = "project-section:$name" }
+    data class Notebook(val name: String) : Screen { override val key = "project-notebook:$name" }
+
+    data class Samples(val name: String) : Screen { override val key = "project-samples:$name" }
+
+    data class Delivery(val name: String) : Screen { override val key = "project-delivery:$name" }
+
+    data class Words(val name: String) : Screen { override val key = "project-words:$name" }
+
+    data class Print(val name: String) : Screen { override val key = "project-print:$name" }
+
     companion object {
         fun of(key: String): Screen = when {
+            key.startsWith("project-delivery:") -> Delivery(key.removePrefix("project-delivery:"))
+            key.startsWith("project-print:") -> Print(key.removePrefix("project-print:"))
+            key.startsWith("project-words:") -> Words(key.removePrefix("project-words:"))
+            key.startsWith("project-samples:") -> Samples(key.removePrefix("project-samples:"))
+            key.startsWith("project-section:") -> Section(key.removePrefix("project-section:"))
+            key.startsWith("project-notebook:") -> Notebook(key.removePrefix("project-notebook:"))
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             key.startsWith("project-settings:") -> ProjectSettings(key.removePrefix("project-settings:"))
             key.startsWith("project-team:") -> Team(key.removePrefix("project-team:"))
@@ -156,6 +177,7 @@ private sealed interface Screen {
             key.startsWith("project-chat:") -> Chat(key.removePrefix("project-chat:"))
             key.startsWith("project-conversation:") -> key.removePrefix("project-conversation:").split("/", limit = 3).let { Conversation(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             key.startsWith("project-table:") -> key.removePrefix("project-table:").split("/", limit = 2).let { Table(it[0], it.getOrElse(1) { "" }) }
+            key.startsWith("project-chart:") -> key.removePrefix("project-chart:").split("/", limit = 3).let { Chart(it[0], ChartKind.of(it.getOrElse(1) { "" }), it.getOrElse(2) { "" }) }
             key == Permissions.key -> Permissions
             key == Settings.key -> Settings
             key == About.key -> About
@@ -284,6 +306,12 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Rejected -> top.name
         is Screen.Layers -> top.name
         is Screen.Table -> top.name
+        is Screen.Chart -> top.name
+        is Screen.Section -> top.name
+        is Screen.Notebook -> top.name
+        is Screen.Samples -> top.name
+        is Screen.Words -> top.name
+        is Screen.Delivery -> top.name
         is Screen.Chat -> top.name
         is Screen.Conversation -> top.name
         else -> null
@@ -297,6 +325,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         onDispose {}
     }
 
+    val charts = rememberSaveableStateHolder()
     AnimatedContent(
         targetState = top,
         transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 10 }) togetherWith fadeOut(tween(150)) },
@@ -337,6 +366,13 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
+                onChart = { graph.charted = null; push(Screen.Chart(screen.name, it, "")) },
+                onNotebook = { push(Screen.Notebook(screen.name)) },
+                onSection = { push(Screen.Section(screen.name)) },
+                onSamples = { push(Screen.Samples(screen.name)) },
+                onDelivery = { push(Screen.Delivery(screen.name)) },
+                onWords = { push(Screen.Words(screen.name)) },
+                onPrint = { push(Screen.Print(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -376,7 +412,28 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 // A layer made from this one's rows.
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onZoom = { backToMap(Zoom(it)) },
+                onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
+            is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
+            is Screen.Delivery -> charts.SaveableStateProvider(screen.key) { DeliveryScreen(graph, screen.name, onBack = ::pop, onZoom = ::backToMap) }
+            is Screen.Print -> charts.SaveableStateProvider(screen.key) { PrintScreen(graph, screen.name, onBack = ::pop) }
+            is Screen.Words -> WordsScreen(graph, onBack = ::pop)
+            is Screen.Section -> charts.SaveableStateProvider(screen.key) { SectionScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
+            is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }
+            // What was chosen on it is there again when the user comes back from the map.
+            is Screen.Chart -> charts.SaveableStateProvider(screen.key) {
+                if (screen.kind == ChartKind.KRIGING) KrigingScreen(graph, screen.name, onBack = ::pop, onMap = { backToMap(Zoom("", bounds = it)) }) else
+                if (screen.kind == ChartKind.CUT) CutScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }, onDraw = { backToMap(Zoom(it, draw = true)) }) else
+                if (screen.kind == ChartKind.COLUMN) ColumnScreen(graph, screen.name, screen.layer, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) else
+                ChartScreen(
+                    graph, screen.name, screen.kind, screen.layer, onBack = ::pop,
+                    onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) },
+                    onMarked = { layer, fids ->
+                        graph.marked = PickedRows(screen.name, layer, fids)
+                        backToMap(Zoom(layer, fids = fids))
+                    },
+                )
+            }
         }
     }
 }

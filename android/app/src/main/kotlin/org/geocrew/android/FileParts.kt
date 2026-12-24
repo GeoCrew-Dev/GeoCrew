@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -111,6 +112,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.ImportActions
+import org.geocrew.storage.MOST_ROWS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
 
@@ -144,6 +146,8 @@ internal class FileTexts(
     val tooLarge: String,
     val packing: String,
     val changed: String,
+    /** What is wrong with a file of tables, by layer.import's code. */
+    val tables: Map<String, String>,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
         is Outcome.Failed -> when (outcome.code) {
@@ -160,11 +164,20 @@ internal class FileTexts(
             ImportActions.ONLY_LINKS -> onlyLinks
             RasterActions.NO_CRS -> noCrs
             RasterActions.UNREADABLE -> unreadable
+            in tables -> tables.getValue(outcome.code)
             else -> failed.of(outcome)
         }
         else -> failed.of(outcome)
     }
 }
+
+@Composable
+internal fun tableFailures(): Map<String, String> = mapOf(
+    ImportActions.NOT_TABLE to stringResource(R.string.table_none),
+    ImportActions.TABLE_TOO_BIG to stringResource(R.string.table_too_big, MOST_ROWS),
+    ImportActions.OLD_EXCEL to stringResource(R.string.table_old_excel),
+    ImportActions.LOCKED to stringResource(R.string.table_locked),
+)
 
 /**
  * While [work] zips, unzips or imports: [title] says which, with which of
@@ -341,7 +354,7 @@ internal fun FileSheet(
     val context = LocalContext.current
     val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ListItem(
                 headlineContent = { Text(entry.name, style = MaterialTheme.typography.titleMedium) },
                 supportingContent = { Text(detailOf(context, entry)) },
@@ -448,14 +461,14 @@ internal fun ClipBar(clip: Clip, canPaste: Boolean, onCancel: () -> Unit, onPast
 
 /**
  * Which layers of a file to import ([layers] as file.probe gives them): each
- * with its geometry and how many features it has, all ticked to start with
- * but those that do not say where they are: with one of them, none come in.
+ * with its geometry and how many features it has, all ticked to start with.
+ * One that does not say its CRS says so: it is asked about next.
  */
 @Composable
 internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImport: (List<String>) -> Unit) {
     val names = layers.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }
-    val lost = remember(layers) { layers.filter { it["crs"] !is JsonObject }.mapNotNullTo(HashSet()) { (it["name"] as? JsonPrimitive)?.contentOrNull } }
-    var ticked by remember { mutableStateOf(names.toSet() - lost) }
+    val lost = remember(layers) { layers.filterNot(ImportActions::placed).mapNotNullTo(HashSet()) { (it["name"] as? JsonPrimitive)?.contentOrNull } }
+    var ticked by remember { mutableStateOf(names.toSet()) }
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
@@ -469,6 +482,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         "Point" -> stringResource(R.string.layer_kind_point)
                         "LineString" -> stringResource(R.string.layer_kind_line)
                         "Polygon" -> stringResource(R.string.layer_kind_polygon)
+                        "None" -> stringResource(R.string.layer_kind_table)
                         else -> null
                     }
                     Row(
@@ -479,7 +493,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(name, style = MaterialTheme.typography.bodyLarge)
-                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.raster_no_crs) else null).joinToString(" · ")
+                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(if ("columns" in layer) R.plurals.rows_count else R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.import_place_later) else null).joinToString(" · ")
                             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -618,7 +632,7 @@ private fun GisDetails(read: JsonObject) {
     Detail(stringResource(R.string.files_format), read.text("format") ?: read.text("driver").orEmpty())
     @Composable
     fun crsText(crs: JsonObject?): String =
-        crs?.let { c -> listOfNotNull(c.text("name"), c.text("id")?.let { "($it)" }).joinToString(" ") } ?: stringResource(R.string.files_no_crs)
+        crs?.let { c -> listOfNotNull(c.text("name")?.let { crsShown(it) }, c.text("id")?.let { "($it)" }).joinToString(" ") } ?: stringResource(R.string.files_no_crs)
     if (read.text("kind") == "raster") {
         val width = read.number("width")?.toLong()
         val height = read.number("height")?.toLong()

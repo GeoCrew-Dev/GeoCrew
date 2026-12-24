@@ -35,6 +35,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,7 +52,9 @@ import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.KrigingActions
 
 /**
  * The model service the user brings (ADR 0011): its address, the model and
@@ -234,7 +237,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                 } else {
                     ModelClient(own!!)
                 }
-                val planner = Planner(client)
+                // Sums, units and dates are worked out on the phone at once, for the model to go on with.
+                val planner = Planner(client, look = { action, params -> runBlocking { lookedUp(graph.invokeAs(Caller.AI, action, params)) } })
                 planner.plan(said.trim(), graph.registry.specs(), where).also {
                     // The team's use is counted by its server; the user's own here.
                     if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
@@ -320,7 +324,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         onDismissRequest = onDismiss,
         twoPane = true,
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-        title = { Text(stringResource(R.string.map_ai)) },
+        title = { TitleWithHelp(stringResource(R.string.map_ai), Help.ASSISTANT) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
@@ -370,6 +374,14 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             }
         },
     )
+}
+
+// What a sum, a unit or a date came to, as the model reads it.
+private fun lookedUp(o: Outcome): String = when (o) {
+    is Outcome.Done -> o.output.toString()
+    is Outcome.Failed -> "Failed: ${o.message}"
+    is Outcome.Invalid -> "Invalid: ${o.reason}"
+    else -> "Not done"
 }
 
 /**
@@ -512,6 +524,11 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
 // The actions people most often ask for, by their names in the user's language; the rest by their own names.
 internal val ACTION_LABELS = mapOf(
     "layer.create" to R.string.ai_action_layer_create,
+    KrigingActions.LOOK to R.string.ai_action_krige_look,
+    KrigingActions.MAKE to R.string.krige,
+    MapPrintActions.PRINT to R.string.ai_action_map_print,
+    MapPrintActions.SAVE to R.string.ai_action_map_layout_save,
+    MapPrintActions.REMOVE to R.string.ai_action_map_layout_remove,
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,
     "layer.display" to R.string.ai_action_layer_display,
@@ -542,8 +559,45 @@ internal val ACTION_LABELS = mapOf(
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,
     MapActions.TRACK_FINISH to R.string.ai_action_track_finish,
-    "basemap.display" to R.string.ai_action_basemap_display,
+    "layer.field.calculate" to R.string.ai_action_calculate,
+    "layer.look" to R.string.ai_action_layer_look,
+    "layer.tables" to R.string.ai_action_layer_tables,
+    "layer.field.rule" to R.string.ai_action_layer_field_rule,
+    "form.defaults" to R.string.ai_action_form_defaults,
+    "form.check" to R.string.ai_action_form_check,
+    "child.create" to R.string.ai_action_child_create,
+    "child.list" to R.string.ai_action_child_list,
+    "child.add" to R.string.ai_action_child_add,
+    "feature.delete.whole" to R.string.ai_action_feature_delete_whole,
+    "layer.style.copy" to R.string.ai_action_style_copy,
+    "layer.style.save" to R.string.ai_action_style_save,
+    "layer.style.use" to R.string.ai_action_style_use,
+    "basemap.display" to R.string.ai_action_basemap_look,
+    "basemap.replace" to R.string.ai_action_basemap_display,
+    "basemap.add" to R.string.ai_action_basemap_add,
+    "basemap.move" to R.string.ai_action_basemap_move,
+    "basemap.remove" to R.string.ai_action_basemap_remove,
+    MapSourceActions.ADD to R.string.ai_action_basemap_source_add,
+    MapSourceActions.REMOVE to R.string.ai_action_basemap_source_remove,
+    MapListActions.EXPORT to R.string.ai_action_basemap_source_export,
+    MapListActions.IMPORT to R.string.ai_action_basemap_source_import,
+    ReceiverActions.CONNECT to R.string.ai_action_receiver_connect,
+    ReceiverActions.DISCONNECT to R.string.ai_action_receiver_disconnect,
+    ReceiverActions.SETTINGS to R.string.ai_action_receiver_settings,
+    ReceiverActions.CORRECTIONS to R.string.ai_action_receiver_corrections,
     "project.export" to R.string.ai_action_project_export,
+    org.geocrew.storage.ReportActions.NOTEBOOK to R.string.geo_book_make_it,
+    org.geocrew.storage.SampleActions.LABELS to R.string.geo_sample_do_labels,
+    org.geocrew.storage.SampleActions.FORM to R.string.geo_sample_do_form,
+    org.geocrew.storage.ColumnActions.DRAW to R.string.geo_col_do_draw,
+    org.geocrew.storage.CutActions.DRAW to R.string.geo_cut_do_draw,
+    org.geocrew.storage.DeliveryActions.PACK to R.string.geo_hand_do_pack,
+    org.geocrew.storage.WordActions.ADD to R.string.geo_words_do_add,
+    org.geocrew.storage.WordActions.REMOVE to R.string.geo_words_do_remove,
+    org.geocrew.storage.WordActions.IMPORT to R.string.geo_words_do_import,
+    org.geocrew.storage.WordActions.OFFER to R.string.geo_words_do_offer,
+    org.geocrew.storage.WordActions.PAINT to R.string.geo_words_do_paint,
+    org.geocrew.storage.SectionActions.REPORT to R.string.geo_section_do_report,
     "project.create" to R.string.ai_action_project_create,
     "project.open" to R.string.ai_action_project_open,
     "sync.now" to R.string.ai_action_sync_now,

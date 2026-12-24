@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import org.geocrew.core.files.manual.Help
 
 /** One satellite as the phone hears it: its system (GnssStatus.CONSTELLATION_*), whether the fix uses it, and its signal in dB-Hz. */
 data class Satellite(val system: Int, val used: Boolean, val signal: Float)
@@ -120,6 +121,7 @@ fun GnssScreen(onDismiss: () -> Unit) {
                 TopAppBar(
                     title = { Text(stringResource(R.string.gnss_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.SATELLITES) },
                 )
             },
         ) { padding ->
@@ -136,7 +138,7 @@ fun GnssScreen(onDismiss: () -> Unit) {
                             Text(stringResource(R.string.gnss_no_fix), style = MaterialTheme.typography.titleMedium)
                         } else {
                             val fromGnss = fix.provider == LocationManager.GPS_PROVIDER
-                            Text(stringResource(if (fromGnss) R.string.gnss_from_satellites else R.string.gnss_from_network), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(if (fix.provider == Receiver.PROVIDER) R.string.gnss_from_receiver else if (fromGnss) R.string.gnss_from_satellites else R.string.gnss_from_network), style = MaterialTheme.typography.titleMedium)
                             val age = ageSeconds(fix.elapsedRealtimeNanos, now)
                             Text(pluralStringResource(R.plurals.gnss_age, age, age), style = MaterialTheme.typography.bodyLarge)
                             if (fix.hasAccuracy()) {

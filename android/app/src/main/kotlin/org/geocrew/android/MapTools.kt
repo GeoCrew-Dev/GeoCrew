@@ -7,14 +7,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AreaChart
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
@@ -25,6 +31,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
@@ -33,19 +40,23 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.files.manual.Help
 
 /**
  * A tool of the map: in the menu, under its [group] (a menu group's name;
@@ -98,9 +110,21 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     TRACK("track", R.string.menu_location, R.string.tool_track, Icons.Rounded.Route),
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
+    RECEIVER("receiver", R.string.menu_location, R.string.rtk_title, Icons.Rounded.Sensors),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
+    STEREONET("stereonet", R.string.menu_analysis, R.string.geo_stereonet, Icons.Rounded.TrackChanges),
+    ROSE("rose", R.string.menu_analysis, R.string.geo_rose, Icons.Rounded.DataUsage),
+    STATS("stats", R.string.menu_analysis, R.string.geo_stats, Icons.Rounded.BarChart),
+    COLUMN("column", R.string.menu_analysis, R.string.geo_column, Icons.Rounded.ViewAgenda),
+    CUT("cut", R.string.menu_analysis, R.string.geo_cut, Icons.Rounded.Landscape),
+    KRIGING("kriging", R.string.menu_analysis, R.string.krige, Icons.Rounded.BlurOn),
+    SECTION("section", R.string.menu_analysis, R.string.geo_section, Icons.Rounded.AreaChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
+    NOTEBOOK("notebook", R.string.menu_data, R.string.geo_book, Icons.AutoMirrored.Rounded.MenuBook),
+    SAMPLES("samples", R.string.menu_data, R.string.geo_samples, Icons.Rounded.QrCode2),
+    DELIVERY("delivery", R.string.menu_data, R.string.geo_hand, Icons.AutoMirrored.Rounded.FactCheck),
+    WORDS("words", R.string.menu_data, R.string.geo_words, Icons.AutoMirrored.Rounded.MenuBook),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),
@@ -147,6 +171,7 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         TextButton(onClick = { onChange(MapTool.DEFAULT) }, enabled = tools != MapTool.DEFAULT) { Text(stringResource(R.string.toolbar_default)) }
+                        HelpButton(Help.TOOLBAR)
                     },
                 )
             },

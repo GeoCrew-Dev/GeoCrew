@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import org.geocrew.core.edit.Positions
 
 /**
  * The parts of GeoJSON geometries the analysis tools work on, in whatever
@@ -108,6 +109,25 @@ object Shapes {
         val t = type(geometry)
         if (geometry == null || t !in setOf("Point", "LineString", "Polygon")) return geometry
         return JsonObject(mapOf("type" to JsonPrimitive("Multi$t"), "coordinates" to JsonArray(listOfNotNull(geometry["coordinates"]))))
+    }
+
+    /** [geometry] with x and y the other way round, for a file that has the northing first; a height stays as it is. */
+    fun swapped(geometry: JsonObject): JsonObject {
+        fun turn(e: JsonElement): JsonElement {
+            val array = e as? JsonArray ?: return e
+            Positions.of(array)?.let { packed -> return JsonArray(packed.movedTo(DoubleArray(packed.size * 2) { if (it % 2 == 0) packed.y(it / 2) else packed.x(it / 2) }, 0)) }
+            if (array.firstOrNull() !is JsonPrimitive || array.size < 2) return JsonArray(array.map(::turn))
+            return JsonArray(listOf(array[1], array[0]) + array.drop(2))
+        }
+        return JsonObject(
+            geometry.mapValues { (key, value) ->
+                when (key) {
+                    "coordinates" -> turn(value)
+                    "geometries" -> JsonArray((value as? JsonArray).orEmpty().map { swapped(it as JsonObject) })
+                    else -> value
+                }
+            },
+        )
     }
 
     /** The box round [positions]; null for none. */

@@ -130,6 +130,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -243,6 +244,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                         }
                     }) { Icon(Icons.Rounded.PersonAdd, stringResource(R.string.chat_new_direct)) }
                     IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AddComment, stringResource(R.string.chat_new_channel)) }
+                    HelpButton(Help.CHAT)
                 },
             )
         },
@@ -598,6 +600,7 @@ fun ConversationScreen(
             TopAppBar(
                 title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = { HelpButton(Help.CONVERSATION) },
             )
         },
         bottomBar = {

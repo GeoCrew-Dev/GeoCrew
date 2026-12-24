@@ -239,7 +239,6 @@
     <string name="layer_opacity">不透明度 %1$d%%</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
-    <string name="basemap_section">底图</string>
     <string name="basemap_img">天地图影像</string>
     <string name="basemap_cia">天地图注记</string>
     <string name="basemap_vec">天地图矢量</string>
@@ -252,14 +251,14 @@
     <string name="pdf_scale">比例尺</string>
     <string name="pdf_whole">现在看到的都印得下。</string>
     <string name="pdf_middle">只印中间的一块。要印下现在看到的全部，选 %1$s。</string>
-    <string name="pdf_about">印在一张 A4 纸上，带坐标网格（米）、比例尺、指北针和图例。底图和栅格不印。名称挤在一起时，有的不写。要公开出版的地图，得先送审。</string>
+    <string name="pdf_about">带坐标网格（米）、比例尺、指北针和图例。名称挤在一起时，有的不写。要公开出版的地图，得先送审。</string>
     <string name="pdf_make">导出</string>
     <string name="pdf_making">正在画地图…</string>
     <string name="pdf_more">另有 %1$d 项没列出</string>
-    <string name="pdf_too_wide">现在看到的范围太大，一张 A4 纸放不下。先把地图放大一些</string>
+    <string name="pdf_too_wide">范围太大，一张纸放不下。先把地图放大一些</string>
     <string name="pdf_outside">这个地方的位置换算不成米，画不了</string>
     <string name="pdf_empty">要印的范围里没有显示着的要素。把地图移到有要素的地方，或者打开图层的显示</string>
-    <string name="pdf_failed">PDF 没存成，看一下手机的存储空间</string>
+    <string name="pdf_failed">没存成，看一下手机的存储空间</string>
     <string name="pdf_without">这些图层读不出来，图上没有：%1$s</string>
     <string name="basemap_kind_img">影像</string>
     <string name="basemap_kind_vec">矢量</string>
@@ -270,7 +269,7 @@
     <string name="own_map_url_hint">像 https://…/{z}/{x}/{y}.png 这样，{z} 是级别，{x}、{y} 是列和行</string>
     <string name="own_map_not_https">要以 https:// 开头</string>
     <string name="own_map_no_places">地址里要有 {z}、{x}、{y}</string>
-    <string name="own_map_other_places">大括号里只能是 z、x、y、-y、s（WMS 用 bbox-epsg-3857）。要填 Key 的地方直接填上你的 Key</string>
+    <string name="own_map_other_places">大括号里只能是 z、x、y、-y、s、key（WMS 用 bbox-epsg-3857）。要填 Key 的地方也可以直接填上你的 Key</string>
     <string name="own_map_no_server">这不是一个网址，检查一下</string>
     <string name="own_map_zoom">最大到第几级</string>
     <string name="own_map_zoom_range">填 1 到 22</string>
@@ -278,7 +277,7 @@
     <string name="own_map_credit_hint">写在地图右下角，按提供方的要求写</string>
     <string name="own_map_about">只记在这台手机上，不会同步给队友。先看清提供方让不让这样用。国内有的地图加过偏，会和你的点差几百米，同勘不会帮你纠正。</string>
     <string name="own_map_remove">删除底图「%1$s」？</string>
-    <string name="own_map_remove_body">只删掉这个地址，工程里的东西不动。用着它的工程换回天地图影像。</string>
+    <string name="own_map_remove_body">只删掉这个地址，工程里的东西不动。别的工程用着它的，也不再显示它。</string>
     <string name="my_position">我的位置</string>
     <string name="position_accuracy">精度 ±%1$s m</string>
     <string name="no_fix">没有定到位置</string>
@@ -534,7 +533,6 @@
     <plurals name="files_features">
         <item quantity="other">%d 个要素</item>
     </plurals>
-    <string name="raster_section">栅格</string>
     <string name="raster_missing">找不到文件</string>
     <string name="raster_remove">移除</string>
     <string name="raster_remove_title">从工程中移除「%1$s」？</string>
@@ -612,7 +610,6 @@
     <string name="style_categorized">分类</string>
     <string name="style_field">字段</string>
     <string name="style_other">其他</string>
-    <string name="style_class_size">这一类画成图层大小的 %1$s。点一下换一个</string>
     <plurals name="style_left_out">
         <item quantity="other">最多列 %2$d 类，还有 %1$d 个值归在“其他”里</item>
     </plurals>
@@ -903,7 +900,7 @@
     <string name="team_fingerprint">服务器身份码</string>
     <string name="unsent">还没传到服务器</string>
     <string name="layer_unsaved">有没保存的修改</string>
-    <string name="layer_too_big">太大，没有显示</string>
+    <string name="layer_too_big">太大，没有显示。设个筛选，只看一部分</string>
     <string name="rejected_title">服务器没收下的修改</string>
     <string name="rejected_none">没有被拒收的修改</string>
     <string name="rejected_retry">再发一次</string>
@@ -1498,8 +1495,8 @@
     <string name="tool_failed_bad_condition">这个条件用不了：看看字段名对不对，文字有没有用单引号括起来</string>
     <string name="tool_failed_none_meet">没有要素满足这个条件，没有做新图层</string>
     <string name="tool_failed_none_saved">这些要素还没保存过，先保存图层的修改</string>
-    <string name="tool_failed_not_kept">团队规定这个图层不能留在手机上，所以不能另存</string>
-    <string name="tool_failed_teammates">这些都是队友的要素。团队规定你只能留自己的，所以不能另存</string>
+    <string name="tool_failed_not_kept">选的图层里，有一个团队规定不能留在手机上，所以不能用它做新图层</string>
+    <string name="tool_failed_teammates">选的图层里，有一个要用的要素全是队友的。团队规定你只能留自己的，所以不能用它们做新图层</string>
     <string name="analysis_parallel">平行线</string>
     <string name="analysis_param_parallel_metres">离线多远</string>
     <string name="analysis_param_side">顺着线的方向看，画在哪边</string>

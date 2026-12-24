@@ -95,12 +95,20 @@ class BigLayersTest {
         assertEquals("3", info.getValue("count").jsonPrimitive.content)
         assertEquals(null, done(run(Workspace.LAYER_INFO, """{"layer": "小的"}"""))["too_big"])
 
-        // The map opens every layer for editing; a filter does not make it readable, and an export keeps to it.
+        // The map opens every layer for editing; with a filter that leaves little enough of it, that is read; and an export keeps to it.
         done(run(Editing.START, """{"layer": "大的"}"""))
         done(run(Editing.STOP, """{"layer": "大的"}"""))
         done(run(Workspace.LAYER_FILTER, """{"layer": "大的", "filter": "\"名称\" <> '有洞的'"}"""))
         assertEquals("2", done(run(Workspace.LAYER_INFO, """{"layer": "大的"}""")).getValue("filtered").jsonPrimitive.content)
-        assertEquals(Workspace.TOO_BIG, code(run(Workspace.FEATURES, """{"layer": "大的", "filtered": true}""")))
+        assertEquals(listOf("没有位置", "很小的"), names("大的"))
+        assertEquals(null, done(run(Workspace.LAYER_INFO, """{"layer": "大的"}"""))["too_big"], "it is on the map")
+        assertEquals(Workspace.TOO_BIG, code(run(Workspace.FEATURES, """{"layer": "大的"}""")), "the whole of it is not")
+        // One it leaves out can be asked for by itself.
+        val one = done(run(Workspace.FEATURES, """{"layer": "大的", "filtered": true, "fids": [1]}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("有洞的", one.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        done(run(Workspace.LAYER_FILTER, """{"layer": "大的", "filter": "\"名称\" IS NOT NULL"}"""))
+        assertEquals(Workspace.TOO_BIG, code(run(Workspace.FEATURES, """{"layer": "大的", "filtered": true}""")), "all of it")
+        done(run(Workspace.LAYER_FILTER, """{"layer": "大的", "filter": "\"名称\" <> '有洞的'"}"""))
         val part = File(done(run(Workspace.EXPORT, """{"format": "geojson", "layer": "大的"}""")).getValue("path").jsonPrimitive.content).readText()
         assertTrue("很小的" in part && "没有位置" in part && "有洞的" !in part, part.take(500))
         done(run(Workspace.LAYER_FILTER, """{"layer": "大的", "filter": ""}"""))

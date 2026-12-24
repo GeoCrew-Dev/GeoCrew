@@ -24,7 +24,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.FieldRule
+import org.geocrew.core.project.PointNumbers
+import org.geocrew.storage.ChildActions
 import org.geocrew.storage.Crs
+import org.geocrew.storage.FormActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 
@@ -57,7 +61,8 @@ fun mapEditTexts() = MapEditTexts(
  * ([invoke], ADR 0010), then the map's layers ([data]) are read again. A
  * failure is said in a dialog, what was done in the [snackbar]. [history] says
  * whether there is a step to undo and one to redo; [editorsShown] and
- * [sharingPosition] what the user chose for a project, by its id.
+ * [sharingPosition] what the user chose for a project, by its id. [adopt] moves the basemap an earlier version kept in
+ * the settings into the project, and answers the project as it then is; null when there was none.
  */
 internal class MapEdits(
     private val invoke: suspend (String, JsonObject) -> Outcome,
@@ -71,6 +76,7 @@ internal class MapEdits(
     private val snackbar: SnackbarHostState,
     private val texts: FailureTexts,
     private val words: MapEditTexts,
+    private val adopt: suspend (String) -> JsonObject? = { null },
 ) {
     /** Runs [block] unless another operation runs ([MapProject.busy]): then it does not. */
     fun once(block: suspend () -> Unit) = scope.launch {
@@ -117,6 +123,38 @@ internal class MapEdits(
         return found
     }
 
+    /** Feature [fid] of [layer], also one the layer's filter leaves off the map; null when it has gone. */
+    suspend fun find(layer: String, fid: Long): JsonObject? {
+        val collection = data.collections[layer]
+        featureOf(collection, fid)?.let { return it }
+        if (hiddenIn(collection) == 0) return null
+        val params = buildJsonObject {
+            put("layer", layer)
+            put("srs", Crs.LONGITUDE_LATITUDE)
+            putJsonArray("fids") { add(fid) }
+        }
+        val read = invoke(Workspace.FEATURES, params) as? Outcome.Done ?: return null
+        return featureOf(read.output as? JsonObject, fid)?.also { data.apart = layer to fid to it }
+    }
+
+    /** All features of [layer], those its filter leaves out too. */
+    suspend fun all(layer: String): List<JsonObject> {
+        val collection = data.collections[layer]
+        val whole = if (hiddenIn(collection) == 0) collection else ((invoke(Workspace.FEATURES, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject) ?: collection
+        return (whole?.get("features") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    }
+
+    /** The name after the last of [layer]'s in [field], D001 and on: also after those its filter leaves out, or the new point would take one of theirs. */
+    suspend fun nextName(layer: String, field: String): String {
+        val collection = data.collections[layer]
+        if (hiddenIn(collection) > 0) {
+            val named = invoke(Workspace.NEXT_NAME, buildJsonObject { put("layer", layer); put("field", field) })
+            ((named as? Outcome.Done)?.output as? JsonObject)?.text("name")?.let { return it }
+        }
+        val features = (collection?.get("features") as? JsonArray).orEmpty()
+        return PointNumbers.next(features.map { f -> (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull })
+    }
+
     /**
      * The layers read again after a step: one that did not change since it was read (its revision) only says so, and what
      * is held of it stays.
@@ -146,6 +184,9 @@ internal class MapEdits(
         team.conflicts = if (team.linked) loadConflicts() else emptyMap()
         data.collections = heldNow(data.collections, loaded)
         data.tooBig = big
+        // The one whose form is open may be one the filter leaves out now, or changed since it was read.
+        data.apart = null
+        form.selected?.let { (layer, fid) -> find(layer, fid) }
         data.history = history()
     }
 
@@ -159,7 +200,11 @@ internal class MapEdits(
         team.sharing = team.linked && data.id?.let(sharingPosition) == true
         data.layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         data.groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
-        data.basemaps = listedBasemaps(about)
+        // What an earlier version kept in the settings goes into the project first, so that no other map flashes up.
+        val id = about.text("id")
+        val latest = id?.let { adopt(it) } ?: about
+        data.basemaps = listedBasemaps(latest)
+        data.tree = listedTree(latest)
         data.rasters = listedRasters(about)
         val kinds = HashMap<String, String>()
         for (l in data.layers) {
@@ -171,6 +216,17 @@ internal class MapEdits(
         }
         data.projected = kinds
         reload()
+    }
+
+    /** Changes the project's basemaps by [action]; only they are read again. */
+    suspend fun basemaps(action: String, params: JsonObject) {
+        when (val done = invoke(action, params)) {
+            is Outcome.Done -> {
+                data.basemaps = listedBasemaps(done.output.jsonObject)
+                data.tree = listedTree(done.output.jsonObject)
+            }
+            else -> data.failure = texts.of(done)
+        }
     }
 
     /** Makes a layer by [action], then shows the project with it: the project as it is now, or null, said why. */
@@ -228,6 +284,36 @@ internal class MapEdits(
         }
     }
 
+    /** [given] and what the form fills in besides for a new feature of [layer] ([FieldRule]) that is to be at [geometry], in degrees. */
+    suspend fun startValues(layer: String, geometry: JsonObject?, given: JsonObject): JsonObject {
+        if (formFields(data.collections[layer]).none { it.rule?.default != null }) return given
+        val made = invoke(
+            FormActions.DEFAULTS,
+            buildJsonObject {
+                put("layer", layer)
+                put("values", given)
+                geometry?.let { put("geometry", it) }
+                put("srs", Crs.LONGITUDE_LATITUDE)
+            },
+        )
+        return JsonObject(((made as? Outcome.Done)?.output?.jsonObject?.get("values") as? JsonObject).orEmpty() + given)
+    }
+
+    /** What of a feature of [layer] with [values] is not as its fields ask: feature [fid], or a new one, at [geometry] in CRS [srs], or where it is. */
+    suspend fun breaks(layer: String, fid: Long?, values: JsonObject, geometry: JsonObject?, srs: String): List<RuleBreak> {
+        val looked = invoke(
+            FormActions.CHECK,
+            buildJsonObject {
+                put("layer", layer)
+                fid?.let { put("fid", it) }
+                put("values", values)
+                geometry?.let { put("geometry", it) }
+                put("srs", srs)
+            },
+        )
+        return (looked as? Outcome.Done)?.output?.jsonObject?.let(::ruleBreaks).orEmpty()
+    }
+
     /** The drawn vertices in the layer's CRS, as GeoJSON; null (and said) when they don't convert. */
     private suspend fun shapeInLayer(d: Drawing): JsonObject? {
         val own = data.layers.firstOrNull { it.name() == d.layer }?.text("srs") ?: Crs.LONGITUDE_LATITUDE
@@ -253,7 +339,7 @@ internal class MapEdits(
     fun reshape(d: Drawing) = once {
         val fid = d.fid ?: return@once
         // The feature may have gone while it was reshaped (an undone addition, say): then there is nothing to change.
-        if (featureOf(data.collections[d.layer], fid) == null) return@once
+        if (find(d.layer, fid) == null) return@once
         if (!startEditing(d.layer)) return@once
         val geometry = shapeInLayer(d) ?: return@once
         act(Editing.GEOMETRY, buildJsonObject { put("layer", d.layer); put("fid", fid); put("geometry", geometry) })
@@ -285,8 +371,8 @@ internal class MapEdits(
     }
 
     /** A move that would drop values asks first; one that keeps them all goes ahead. */
-    fun requestMove(layer: String, fid: Long, to: String) {
-        val feature = featureOf(data.collections[layer], fid) ?: return
+    fun requestMove(layer: String, fid: Long, to: String) = scope.launch {
+        val feature = find(layer, fid) ?: return@launch
         // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
         val takes = formFields(data.collections[to]).associate { it.name to it.field() }
         val lost = (feature["properties"] as? JsonObject).orEmpty()
@@ -299,7 +385,7 @@ internal class MapEdits(
     fun moveToNewLayer(name: String, like: String, fid: Long) = once {
         if (make(Workspace.LAYER_CREATE, buildJsonObject { put("name", name); put("like", like) }) == null) return@once
         // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
-        val feature = featureOf(data.collections[like], fid)
+        val feature = find(like, fid)
         val takes = formFields(data.collections[like]).associate { it.name to it.field() }
         val lost = (feature?.get("properties") as? JsonObject).orEmpty()
             .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
@@ -327,8 +413,32 @@ internal class MapEdits(
         if (attachments != null) act(Editing.ATTACHMENTS, buildJsonObject { put("layer", layer); put("fid", fid); put("attachments", JsonArray(attachments)) })
     }
 
+    /** Feature [fid] goes, and the records under it with it: one step to undo. */
     fun delete(layer: String, fid: Long) = once {
-        if (startEditing(layer)) act(Editing.DELETE, buildJsonObject { put("layer", layer); put("fid", fid) })
+        val under = records(layer, fid).filter { it.rows.isNotEmpty() }
+        if (!startEditing(layer) || under.any { !startEditing(it.name) }) return@once
+        if (under.isEmpty()) {
+            act(Editing.DELETE, buildJsonObject { put("layer", layer); put("fid", fid) })
+        } else {
+            act(ChildActions.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { add(fid) } })
+        }
+    }
+
+    /** The records under feature [fid] of [layer] (ADR 0026), a table each; none for a layer that has no such tables. */
+    suspend fun records(layer: String, fid: Long): List<RecordTable> {
+        val listed = invoke(ChildActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) })
+        return (listed as? Outcome.Done)?.output?.jsonObject?.let(::recordTables).orEmpty()
+    }
+
+    /** A record with [values] in [table], for feature [fid] of [layer]. */
+    fun addRecord(layer: String, fid: Long, table: String, values: JsonObject) = once {
+        if (!startEditing(layer) || !startEditing(table)) return@once
+        act(ChildActions.ADD, buildJsonObject { put("layer", layer); put("fid", fid); put("table", table); put("values", values) })
+    }
+
+    /** A table [name] of records of a [kind] under [layer]. */
+    fun makeRecords(layer: String, name: String, kind: String, language: String) = once {
+        make(ChildActions.CREATE, buildJsonObject { put("layer", layer); put("name", name); put("kind", kind); put("language", language) })
     }
 
     fun save() = once {
@@ -352,7 +462,7 @@ private fun JsonObject.name(): String? = text("name")
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
 // GNSS and the map are WGS84, taken as CGCS2000 (ADR 0015).
-private fun point(at: Pair<Double, Double>): JsonObject = buildJsonObject {
+internal fun point(at: Pair<Double, Double>): JsonObject = buildJsonObject {
     put("type", "Point")
     putJsonArray("coordinates") { add(at.first); add(at.second) }
 }

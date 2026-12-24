@@ -31,11 +31,14 @@ object Datums {
      * them WGS 84. PROJ's database has the shifts of nearly every datum to WGS 84 (Hong Kong 1980's 300 m, VN-2000's
      * 225 m) but few between any other two, next to none to CGCS2000, and PROJ then leaves them out without a word.
      * The projections in metres that tools make for themselves, on no datum by name, count as WGS 84 this way, so
-     * that two layers come together in them. The [rough] datums stay as they were with CGCS2000, WGS 84 and each
-     * other: what the database has for them is for a few places only.
+     * that two layers come together in them. For Beijing 1954 it has them for a few places only ([Beijing54]), and
+     * there they are used: what else is drawn on the map by way of WGS 84, imagery on Beijing 1954 too, lies so.
+     * It has none for Xian 1980 and New Beijing, which stay as they were with CGCS2000 and each other.
      */
     fun byWgs84(from: String?, to: String?): Boolean {
-        if (from == null || to == null || (rough(from) != null && rough(to) != null)) return false
+        if (from == null || to == null) return false
+        if (Beijing54.on(from) != Beijing54.on(to)) return !datum(if (Beijing54.on(from)) to else from).startsWith("WGS 84", ignoreCase = true)
+        if (rough(from) != null && rough(to) != null) return false
         val a = datum(from)
         val b = datum(to)
         if ((rough(from) != null || rough(to) != null) && CGCS[0] in listOf(a, b)) return false

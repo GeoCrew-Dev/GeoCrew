@@ -15,10 +15,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Projects
@@ -32,7 +35,6 @@ internal class OpenSheets {
     var choosingBasemap by mutableStateOf(false)
     var goingTo by mutableStateOf(false)
     var converting by mutableStateOf(false)
-    var pdf by mutableStateOf(false)
     var lan by mutableStateOf(false)
     var webLogin by mutableStateOf(false)
 
@@ -54,6 +56,7 @@ internal class OpenSheets {
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)
+    var receiver by mutableStateOf(false)
     var ai by mutableStateOf(false)
     var aiModel by mutableStateOf(false)
 
@@ -92,10 +95,7 @@ internal fun MapToolSheets(
     edits: MapEdits,
     free: Boolean,
     near: Pair<Double, Double>?,
-    basemap: String,
-    onBasemap: (String) -> Unit,
-    ownMaps: List<OwnMap>,
-    onOwnMaps: (List<OwnMap>) -> Unit,
+    onBasemaps: (action: String, params: JsonObject) -> Unit,
     onGoTo: (longitude: Double, latitude: Double) -> Unit,
     onBookmark: (MapBookmark) -> Unit,
     onAddBookmark: (String) -> Unit,
@@ -107,7 +107,6 @@ internal fun MapToolSheets(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     val failedText = stringResource(R.string.profile_save_failed)
-    val withoutText = stringResource(R.string.pdf_without)
     val separator = stringResource(R.string.list_separator)
     val outsideText = stringResource(R.string.go_to_outside)
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
@@ -153,12 +152,19 @@ internal fun MapToolSheets(
     }
     if (open.choosingBasemap) {
         BasemapSheet(
-            chosen = basemap,
-            own = ownMaps,
-            onOwn = onOwnMaps,
+            graph,
+            shown = data.basemaps,
             onPick = { kind ->
                 open.choosingBasemap = false
-                onBasemap(kind)
+                onBasemaps(BasemapActions.REPLACE, replaceParams(pickedSources(kind, graph.ownMaps.list)))
+            },
+            onOver = { source, name ->
+                open.choosingBasemap = false
+                onBasemaps(BasemapActions.ADD, buildJsonObject { put("source", source); put("name", name) })
+            },
+            onGone = { gone ->
+                // The map is not left with nothing under the layers.
+                if (data.basemaps.size > 1) onBasemaps(BasemapActions.REMOVE, buildJsonObject { put("basemap", gone.id) }) else onBasemaps(BasemapActions.REPLACE, replaceParams(pickedSources("img", emptyList())))
             },
             onDismiss = { open.choosingBasemap = false },
         )
@@ -167,14 +173,6 @@ internal fun MapToolSheets(
     if (open.webLogin) WebLoginDialog(graph, open.webLoginCode.orEmpty()) {
         open.webLogin = false
         open.webLoginCode = null
-    }
-    if (open.pdf) {
-        PdfDialog(graph, project, mapView, data.layers, onDismiss = { open.pdf = false }) { file, without ->
-            open.pdf = false
-            open.lostInGbk = null
-            open.leftOut = if (without.isEmpty()) null else withoutText.format(without.joinToString(separator))
-            open.exported = file
-        }
     }
     if (open.converting) {
         CoordinateConvertDialog(
@@ -203,9 +201,9 @@ internal fun MapToolSheets(
     }
 }
 
-/** The measuring tools that take the whole screen: the clinometer for a plane or a line, and the satellites. */
+/** The measuring tools that take the whole screen: the clinometer for a plane or a line, the satellites, and the receiver outside the phone. */
 @Composable
-internal fun MeterSheets(open: OpenSheets) {
+internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
     val context = LocalContext.current
     // The clinometer for the moment, from the measuring tools: nothing is recorded.
     if (open.clinometer) {
@@ -230,11 +228,12 @@ internal fun MeterSheets(open: OpenSheets) {
     }
     // What the satellite receiver hears, from the location tools.
     if (open.satellites) GnssScreen(onDismiss = { open.satellites = false })
+    if (open.receiver) ReceiverScreen(graph, onDismiss = { open.receiver = false })
 }
 
 /** What is asked before a drawing is dropped, or the map is left with edits not saved. */
 @Composable
-internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
+internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onDrop: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
     if (draw.cancelling) {
         DropDrawingDialog(
             onDrop = {
@@ -249,7 +248,7 @@ internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> 
             onDrop = {
                 draw.dropping = false
                 draw.drawing = null
-                onLeave()
+                onDrop()
             },
             onDismiss = { draw.dropping = false },
         )

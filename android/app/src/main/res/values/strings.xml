@@ -252,7 +252,6 @@
     <string name="layer_opacity">Opacity %1$d%%</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="basemap_section">Basemaps</string>
     <string name="basemap_img">Tianditu imagery</string>
     <string name="basemap_vec">Tianditu map</string>
     <string name="basemap_ter">Tianditu terrain</string>
@@ -264,14 +263,14 @@
     <string name="pdf_scale">Scale</string>
     <string name="pdf_whole">All that the map shows now fits.</string>
     <string name="pdf_middle">Only the middle is printed. For all that the map shows now, choose %1$s.</string>
-    <string name="pdf_about">On one A4 page, with a grid in metres, a scale bar, north and a legend. The basemap and rasters are not printed. Where names crowd each other, some are left out. In China, a map to be published has to be reviewed first.</string>
+    <string name="pdf_about">With a grid in metres, a scale bar, north and a legend. Where names crowd each other, some are left out. In China, a map to be published has to be approved first.</string>
     <string name="pdf_make">Export</string>
     <string name="pdf_making">Drawing the map…</string>
     <string name="pdf_more">%1$d more not listed</string>
-    <string name="pdf_too_wide">The map shows too much for one A4 page. Zoom in first</string>
+    <string name="pdf_too_wide">The map shows too much for one sheet. Zoom in first</string>
     <string name="pdf_outside">Positions here can\'t be turned into metres, so the map can\'t be drawn</string>
     <string name="pdf_empty">Nothing that shows is in the area to print. Move the map to some features, or show their layers</string>
-    <string name="pdf_failed">The PDF couldn\'t be saved: check the phone\'s storage</string>
+    <string name="pdf_failed">It couldn\'t be saved: check the phone\'s storage</string>
     <string name="pdf_without">These layers couldn\'t be read and are not on the map: %1$s</string>
     <string name="basemap_kind_img">Imagery</string>
     <string name="basemap_kind_vec">Map</string>
@@ -282,7 +281,7 @@
     <string name="own_map_url_hint">Such as https://…/{z}/{x}/{y}.png: {z} is the zoom, {x} and {y} the column and row</string>
     <string name="own_map_not_https">It has to begin with https://</string>
     <string name="own_map_no_places">The address needs {z}, {x} and {y}</string>
-    <string name="own_map_other_places">Only z, x, y, -y and s may be in braces (bbox-epsg-3857 for WMS). Where a key goes, put your key itself</string>
+    <string name="own_map_other_places">Only z, x, y, -y, s and key may be in braces (bbox-epsg-3857 for WMS). Where a key goes, you can put your key itself too</string>
     <string name="own_map_no_server">This is not a web address. Check it</string>
     <string name="own_map_zoom">Highest zoom</string>
     <string name="own_map_zoom_range">From 1 to 22</string>
@@ -290,7 +289,7 @@
     <string name="own_map_credit_hint">Shown at the bottom right of the map, worded as the provider asks</string>
     <string name="own_map_about">Kept on this phone only, not synced to your team. Check that the provider allows this use. Some maps of China are shifted and will be hundreds of metres off your points; GeoCrew does not correct that.</string>
     <string name="own_map_remove">Delete the basemap %1$s?</string>
-    <string name="own_map_remove_body">Only the address is deleted; nothing in your projects changes. Projects that use it go back to Tianditu imagery.</string>
+    <string name="own_map_remove_body">Only the address is deleted; your projects\' data stays. Other projects that use it no longer show it.</string>
     <string name="basemap_cia">Tianditu labels</string>
     <string name="my_position">My position</string>
     <string name="position_accuracy">Accuracy ±%1$s m</string>
@@ -558,7 +557,6 @@
         <item quantity="one">%d feature</item>
         <item quantity="other">%d features</item>
     </plurals>
-    <string name="raster_section">Rasters</string>
     <string name="raster_missing">File not found</string>
     <string name="raster_remove">Remove</string>
     <string name="raster_remove_title">Remove “%1$s” from the project?</string>
@@ -645,7 +643,6 @@
     <string name="style_categorized">By value</string>
     <string name="style_field">Field</string>
     <string name="style_other">Other</string>
-    <string name="style_class_size">Size of this class: %1$s the layer\'s. Tap for another</string>
     <plurals name="style_left_out">
         <item quantity="one">At most %2$d classes are listed; %1$d more value goes to Other</item>
         <item quantity="other">At most %2$d classes are listed; %1$d more values go to Other</item>
@@ -958,7 +955,7 @@
     <string name="team_fingerprint">Server ID code</string>
     <string name="unsent">Not on the server yet</string>
     <string name="layer_unsaved">Has unsaved edits</string>
-    <string name="layer_too_big">Too big, not shown</string>
+    <string name="layer_too_big">Too big, not shown. Set a filter to see part of it</string>
     <string name="rejected_title">Changes the server refused</string>
     <string name="rejected_none">No refused changes</string>
     <string name="rejected_retry">Send again</string>
@@ -1572,8 +1569,8 @@
     <string name="tool_failed_bad_condition">This condition cannot be used. Check the field names, and that text is in single quotes</string>
     <string name="tool_failed_none_meet">No feature meets this condition, so no layer was made</string>
     <string name="tool_failed_none_saved">These features were never saved. Save the layer\'s edits first</string>
-    <string name="tool_failed_not_kept">The team doesn\'t let this layer stay on the phone, so it can\'t be saved as another</string>
-    <string name="tool_failed_teammates">These are all teammates\' features. The team lets you keep only your own, so they can\'t be saved as another layer</string>
+    <string name="tool_failed_not_kept">The team doesn\'t let a layer you picked stay on the phone, so no new layer can be made from it</string>
+    <string name="tool_failed_teammates">In a layer you picked, every feature to work on is a teammate\'s. The team lets you keep only your own, so no new layer can be made from them</string>
     <string name="analysis_parallel">Parallel lines</string>
     <string name="analysis_param_parallel_metres">How far from the line</string>
     <string name="analysis_param_side">Which side, looking along the line</string>

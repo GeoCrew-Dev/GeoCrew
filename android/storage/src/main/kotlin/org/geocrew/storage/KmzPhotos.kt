@@ -16,6 +16,7 @@ import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.files.ZipReader
+import org.geocrew.core.project.HtmlText
 import org.geocrew.core.project.KmlLinks
 import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
@@ -354,8 +355,8 @@ internal object KmzPhotos {
     private fun value(properties: JsonObject, key: String): String? =
         properties.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value?.let { (it as? JsonPrimitive)?.contentOrNull }
 
-    // GDAL may trim or fold the white space in a name or description: what is left is compared.
-    private fun folded(s: String?) = s?.trim()?.replace(SPACES, " ").orEmpty()
+    // GDAL may trim or fold the white space in a name or description, and an import makes text of a page: what is left is compared.
+    private fun folded(s: String?) = s?.let(HtmlText::plain)?.trim()?.replace(SPACES, " ").orEmpty()
 
     private val SPACES = Regex("\\s+")
 

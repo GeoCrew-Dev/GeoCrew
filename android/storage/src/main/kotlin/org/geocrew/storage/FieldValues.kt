@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.Unsaved
+import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.ProjectFormat.identifier
 
 /** The most values of a field [fieldValuesOf] lists: one past the most a categorized style colours, so that more show. */
@@ -54,3 +56,26 @@ private fun valueOf(f: Feature, field: String): String? =
 // The characters a value of nothing else counts as blank: spaces, tabs, line ends, and the full-width space Chinese keyboards type.
 private val BLANK_CODES = setOf(9, 10, 11, 12, 13, 32, 160, 0x3000)
 private val BLANKS = BLANK_CODES.joinToString(" || ", "(", ")") { "char($it)" }
+
+/**
+ * The name after the highest of layer [layer]'s in [field], D001 and on
+ * ([PointNumbers]), whatever its filter, with its edits not saved yet
+ * ([unsaved]). SQLite finds it, with no feature read.
+ */
+internal fun nextNameOf(project: Project, layer: String, field: String, unsaved: Unsaved?): String {
+    require(project.target(layer).store.fields.any { it.name == field }) { "$layer has no field $field" }
+    val name = identifier(field)
+    val digits = "substr($name, 2)"
+    val highest = project.data { ds ->
+        // As many digits as a number holds; the edited ones are looked at as they are now.
+        val row = rows(
+            ds,
+            "SELECT MAX(CAST($digits AS INTEGER)) AS n, MAX(LENGTH($digits)) AS width FROM ${identifier(layer)} " +
+                "WHERE $name GLOB 'D[0-9]*' AND $digits NOT GLOB '*[^0-9]*' AND LENGTH($digits) <= 18" +
+                (if (unsaved == null || unsaved.touched.isEmpty()) "" else " AND fid NOT IN (${unsaved.touched.joinToString()})"),
+        ).firstOrNull().orEmpty()
+        val n = row["n"]?.toDoubleOrNull()?.toLong() ?: return@data null
+        "D" + n.toString().padStart(row["width"]?.toDoubleOrNull()?.toInt() ?: 0, '0')
+    }
+    return PointNumbers.next(listOf(highest) + unsaved?.features.orEmpty().map { valueOf(it, field) })
+}

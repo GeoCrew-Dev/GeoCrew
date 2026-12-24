@@ -30,15 +30,33 @@ import org.geocrew.core.files.FileActions
 import org.geocrew.core.files.PackWatch
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
+import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.CutActions
+import org.geocrew.storage.DeliveryActions
+import org.geocrew.storage.FigureActions
+import org.geocrew.storage.ChildActions
+import org.geocrew.storage.DraftActions
+import org.geocrew.storage.CoordinateTool
+import org.geocrew.storage.FormActions
 import org.geocrew.storage.ImportActions
+import org.geocrew.storage.KrigingActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
+import org.geocrew.storage.ReportActions
+import org.geocrew.storage.SampleActions
+import org.geocrew.storage.ColumnActions
+import org.geocrew.storage.SectionActions
+import org.geocrew.storage.StyleActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.WordActions
+import org.geocrew.storage.WordStore
+import org.geocrew.storage.TableActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -46,6 +64,7 @@ import org.maplibre.android.camera.CameraPosition
  * A layer to show in full, or one feature of it ([fid]), which the map then
  * opens; or with [bounds] (west, south, east, north) a place to show, as a
  * raster's extent. With [profile] the chart of the profile it holds opens too.
+ * With [fids], those features of the layer. With [draw] a line is begun in it.
  */
 data class Zoom(
     val layer: String,
@@ -53,6 +72,8 @@ data class Zoom(
     val bounds: List<Double>? = null,
     val layers: List<String> = emptyList(),
     val profile: Boolean = false,
+    val fids: Set<Long> = emptySet(),
+    val draw: Boolean = false,
 )
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
@@ -85,10 +106,31 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+
+    /** The sample project, and what a newcomer tried on it. */
+    val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
 
     /** The map's view tools as actions, reaching the map while it shows. */
     val mapActions = MapActions()
+
+    /** The maps the user added on this phone, to show under the layers (ADR 0015). */
+    val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
+
+    private val receiverActions by lazy { ReceiverActions({ receiver }, android.os.SystemClock::elapsedRealtimeNanos) }
+
+    /** The outside GNSS receiver positions come from while the user has it so. */
+    val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
+
+    /** How map services are asked what they offer; a test has its own answer in its place. */
+    @Volatile
+    var mapNet: MapNet = OnlineMaps()
+
+    /** The maps above as actions. */
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = { mapNet }, files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
+
+    /** The maps above handed to teammates as a file, and taken from one. */
+    private val mapListActions by lazy { MapListActions(ownMaps, { root }) { ownMaps.allKeys() + listOfNotNull(TiandituKey.read(app)) } }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
@@ -104,6 +146,18 @@ class AppGraph(private val app: Application) {
 
     /** The features picked on the map, until their layer's table takes them. */
     var picked: PickedRows? = null
+
+    /** The rows picked in a layer's table to draw a figure of; the figure's page is of these while it is open. */
+    var charted: PickedRows? = null
+
+    /** What the map showed as the page that prints it was opened; null once the app was closed in between. */
+    internal var printing: PrintPlace? = null
+
+    /** The layouts for maps on paper kept as templates. */
+    val printTemplates by lazy { PrintTemplates(app) }
+
+    /** The features marked together on their project's map, as those a figure found, until the user puts the marks away. */
+    var marked by mutableStateOf<PickedRows?>(null)
 
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
@@ -130,6 +184,9 @@ class AppGraph(private val app: Application) {
     private var workspace: Workspace? = null
     private var workspaceRoot: File? = null
     private var sync: SyncActions? = null
+
+    /** The words to pick for text fields and the colours of ages, this phone's own (ADR 0027). */
+    val words by lazy { WordStore(File(app.filesDir, "words.json")) }
 
     /** Whether projects can go in /sdcard/GeoCrew, read and written by path (ADR 0002). */
     val hasAllFilesAccess: Boolean get() = Environment.isExternalStorageManager()
@@ -189,6 +246,12 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        mapSourceActions.actions.forEach(registry::register)
+        mapListActions.actions.forEach(registry::register)
+        receiverActions.actions.forEach(registry::register)
+        // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
+        org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
+        registry.register(CoordinateTool)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
@@ -203,11 +266,30 @@ class AppGraph(private val app: Application) {
         FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
             .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
+        BasemapActions(ws).actions.forEach(registry::register)
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).
         AnalysisActions(ws).actions.forEach(registry::register)
+        CalculateActions(ws).actions.forEach(registry::register)
+        // What a layer's figures come to, in numbers (ADR 0027).
+        FigureActions(ws).actions.forEach(registry::register)
+        // Reports of the project, written beside the exports with the lock let go.
+        ReportActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
+        SampleActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
+        ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        KrigingActions(ws, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        DeliveryActions(ws, folder, AndroidReportHands, aside = registry).actions.forEach(registry::register)
+        WordActions(words, folder).actions.forEach(registry::register)
+        MapPrintActions(app, registry, ws, File(folder, Projects.EXPORTS), printTemplates) { mapActions.map }.actions.forEach(registry::register)
+        TableActions(ws).actions.forEach(registry::register)
+        DraftActions(ws).actions.forEach(registry::register)
+        FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)
+        ChildActions(ws).actions.forEach(registry::register)
+        StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
@@ -259,7 +341,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params)
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
         }
 
     /**
@@ -308,11 +390,17 @@ class AppGraph(private val app: Application) {
         workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
     }
 
+    /** The id of [project], by which it is known under another name too; null for none that can be read. Blocking. */
+    fun projectId(project: String): String? = workspace?.projectId(project)
+
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
 
     /** Whether [project] may be exported: not an online project, or a team's that lets what may stay out (protocol v1 4.9). */
     fun exportable(project: String): Boolean = workspace?.exportable(project) != false
+
+    /** Of layer [layer] of [project], the rows that may not be taken out of it, as an export leaves them out (protocol v1 4.9): none unless it is a team's online project; null when nothing of it may. */
+    fun notTaken(project: String, layer: String): Set<Long>? = workspace?.notTaken(project, layer)
 
     /** Goes up each time a project moved in or out of the online ones while shown, for pages that depend on it to look again. */
     var storageMoves by mutableIntStateOf(0)

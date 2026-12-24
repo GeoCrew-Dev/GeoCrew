@@ -48,6 +48,9 @@ object Planes {
         return doubleArrayOf(cos(plunge) * sin(trend), cos(plunge) * cos(trend), -sin(plunge))
     }
 
+    /** The angle between two planes, 0 to 90 degrees. */
+    fun between(a: Plane, b: Plane): Double = Math.toDegrees(acos(abs(dot(pole(a), pole(b))).coerceAtMost(1.0)))
+
     /** The plane whose pole is along [v] (either way), its dip direction null when it dips less than [LEVEL]. */
     fun planeOf(v: DoubleArray): Plane {
         val n = norm(v)

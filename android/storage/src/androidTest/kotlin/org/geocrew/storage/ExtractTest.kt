@@ -189,7 +189,8 @@ class ExtractTest {
         refused(AnalysisActions.NONE_MEET, """, "filter": "\"深度\" > 1000"""")
         refused(AnalysisActions.NONE_MEET, """, "filter": "\"岩性\" = '页岩'", "fids": [${fid(LAYER, "B1")}]""")
         // SQLite would read the first as a piece of text and find every feature.
-        for (bad in listOf("\"岩 性\" <> ''", "岩石 = '灰岩'", "\"深度\" >", "1 = 1; DROP TABLE x", "(\"深度\" > 1")) refused(AnalysisActions.BAD_CONDITION, """, "filter": ${json(bad)}""")
+        refused(AnalysisActions.EXPRESSION_FIELD, """, "filter": ${json("\"岩 性\" <> ''")}""")
+        for (bad in listOf("岩石 = '灰岩'", "\"深度\" >", "1 = 1; DROP TABLE x", "(\"深度\" > 1")) refused(AnalysisActions.BAD_CONDITION, """, "filter": ${json(bad)}""")
         refused(AnalysisActions.NONE_SAVED, """, "fids": [987654]""")
         refused(AnalysisActions.NONE_SAVED, """, "fids": []""")
         refused(AnalysisActions.NO_LAYER, """, "filter": "1 = 1"""", layer = "没有这个")

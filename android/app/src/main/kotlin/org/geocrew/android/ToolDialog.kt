@@ -51,6 +51,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolForm
 import org.geocrew.core.action.ToolForm.Problem
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 
@@ -102,7 +103,7 @@ fun ToolDialog(
         onDismissRequest = { if (running == null) onDismiss() },
         twoPane = true,
         properties = DialogProperties(dismissOnBackPress = running == null, dismissOnClickOutside = false),
-        title = { Text(title) },
+        title = { TitleWithHelp(title, Help.ANALYSIS) },
         text = {
             when {
                 running != null -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -139,8 +140,12 @@ fun ToolDialog(
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
+                    if (done.teammates > 0) {
+                        Text(pluralStringResource(R.plurals.tool_left_out, done.teammates, done.teammates, leftOutWhy(ToolResult.TEAMMATE)))
+                    }
                     if (done.savedOnly) Text(stringResource(R.string.tool_saved_only))
                     if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
+                    if (done.torn) Text(stringResource(R.string.tool_torn), color = MaterialTheme.colorScheme.error)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (step in next(done)) OutlinedButton(onClick = step.run) { Text(stringResource(step.label)) }
                     }
@@ -219,6 +224,8 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.OFF_RASTER -> stringResource(R.string.tool_left_out_off_raster)
     ToolResult.NO_DATA -> stringResource(R.string.tool_left_out_no_data)
     ToolResult.ONE_LIMB -> stringResource(R.string.tool_left_out_one_limb)
+    ToolResult.TOO_FEW -> stringResource(R.string.geo_left_out_too_few)
+    ToolResult.IN_LINE -> stringResource(R.string.geo_left_out_in_line)
     ToolResult.TEAMMATE -> stringResource(R.string.tool_left_out_teammate)
     ToolResult.NO_SIZE -> stringResource(R.string.tool_left_out_no_size)
     else -> stringResource(R.string.tool_left_out_other)

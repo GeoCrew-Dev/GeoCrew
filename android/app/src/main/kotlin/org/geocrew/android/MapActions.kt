@@ -48,6 +48,9 @@ interface MapControl {
 
     /** Leads the user on foot to [longitude], [latitude] (WGS84 degrees), called [name]: a line on the map, how far and which way. */
     suspend fun guide(longitude: Double, latitude: Double, name: String)
+
+    /** What the map shows now: west, south, east and north in degrees, and how far in it is; null before it has a size. */
+    suspend fun view(): Pair<List<Double>, Double>?
 }
 
 /**

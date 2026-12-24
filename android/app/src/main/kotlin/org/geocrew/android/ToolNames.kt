@@ -67,6 +67,8 @@ object ToolNames {
         AnalysisActions.APPARENT_DIP to R.string.analysis_apparent_dip,
         AnalysisActions.ATTITUDE_MEAN to R.string.analysis_attitude_mean,
         AnalysisActions.FOLD_AXIS to R.string.analysis_fold_axis,
+        AnalysisActions.OUTCROP to R.string.geo_outcrop,
+        AnalysisActions.PLANE_THROUGH to R.string.geo_plane_through,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -157,6 +159,10 @@ object ToolNames {
         "filter" to R.string.analysis_param_filter,
         "fids" to R.string.analysis_param_fids,
         "${AnalysisActions.APPARENT_DIP}/azimuth" to R.string.analysis_param_apparent_dip_azimuth,
+        "${AnalysisActions.OUTCROP}/metres" to R.string.geo_param_outcrop_metres,
+        "${AnalysisActions.PLANE_THROUGH}/by" to R.string.geo_param_plane_by,
+        "heights_by" to R.string.geo_param_heights_by,
+        "height_field" to R.string.geo_param_height_field,
         "${AnalysisActions.PROFILE}/field" to R.string.analysis_param_sample_field,
     )
 
@@ -174,6 +180,8 @@ object ToolNames {
         "bearing_by/${AnalysisActions.BY_FIELD}" to R.string.analysis_option_push_field,
         "distance_by/${AnalysisActions.BY_VALUE}" to R.string.analysis_option_push_value,
         "distance_by/${AnalysisActions.BY_FIELD}" to R.string.analysis_option_push_field,
+        "heights_by/raster" to R.string.geo_option_heights_raster,
+        "heights_by/${AnalysisActions.BY_FIELD}" to R.string.geo_option_heights_field,
         "side/both" to R.string.analysis_option_side_both,
         "side/left" to R.string.analysis_option_side_left,
         "side/right" to R.string.analysis_option_side_right,
@@ -219,15 +227,16 @@ object ToolNames {
         AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
         AnalysisActions.NO_DUPLICATES to R.string.tool_failed_no_duplicates,
         AnalysisActions.ONE_LIMB to R.string.tool_failed_one_limb,
+        AnalysisActions.TOO_FEW_FOR_A_PLANE to R.string.geo_failed_too_few,
+        AnalysisActions.IN_LINE to R.string.geo_failed_in_line,
         AnalysisActions.BAD_FILTER to R.string.failure_bad_filter,
         AnalysisActions.FILTERED_OUT to R.string.tool_failed_filtered_out,
         AnalysisActions.NO_CONDITION to R.string.tool_failed_no_condition,
-        AnalysisActions.BAD_CONDITION to R.string.tool_failed_bad_condition,
         AnalysisActions.NONE_MEET to R.string.tool_failed_none_meet,
         AnalysisActions.NONE_SAVED to R.string.tool_failed_none_saved,
         AnalysisActions.NOT_KEPT to R.string.tool_failed_not_kept,
         AnalysisActions.TEAMMATES to R.string.tool_failed_teammates,
-    )
+    ) + FunctionNames.FAILURES
 
     /** The names of the figures a tool gives with no layer ([org.geocrew.core.action.ToolResult.figures]). */
     val FIGURES: Map<String, Int> = mapOf(

@@ -79,7 +79,7 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
     @Test
     fun aRasterMayCountLongitudesPast180OrFromBeforeIt() {
         val tools = AnalysisActions.SPECS.filter { "raster" in it.params.getValue("properties").jsonObject && "layer" in it.params.getValue("properties").jsonObject }
-        assertEquals(7, tools.size)
+        assertEquals(9, tools.size)
         for ((at, turns) in listOf(179.9975 to -1, 179.99 to -1, -179.999 to 1)) {
             west = at
             demTurns = 0

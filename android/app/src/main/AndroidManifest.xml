@@ -8,6 +8,12 @@
     <!-- Points where the user stands (GNSS). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- An outside GNSS receiver over Bluetooth (ADR 0025): one paired in the phone's settings is spoken to; the app looks
+         for none itself. SCAN is only for ending another app's search, which breaks connections, and never tells a place. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <!-- Photos for features, taken in the app (ADR 0011); a phone without a camera still installs it. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

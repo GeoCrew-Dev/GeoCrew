@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
 @Composable
@@ -47,13 +48,14 @@ fun mapToolState(
         MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
         MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
         // An online project's data does not leave the app (ADR 0018).
-        MapTool.EXPORT, MapTool.PDF -> plain.copy(enabled = team.exportable)
+        MapTool.EXPORT, MapTool.PDF, MapTool.NOTEBOOK, MapTool.SAMPLES -> plain.copy(enabled = team.exportable)
         MapTool.SCREENSHOT -> plain.copy(enabled = !team.online)
         MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring.mode == MeasureMode.DISTANCE)
         MapTool.MEASURE_AREA -> plain.copy(on = measuring.mode == MeasureMode.AREA)
         MapTool.AZIMUTH -> plain.copy(on = measuring.mode == MeasureMode.AZIMUTH)
         MapTool.PICK -> plain.copy(on = measuring.mode == MeasureMode.PICK)
         MapTool.CIRCLE -> plain.copy(on = measuring.mode == MeasureMode.CIRCLE, enabled = opened)
+        MapTool.STEREONET, MapTool.ROSE, MapTool.STATS, MapTool.COLUMN, MapTool.CUT, MapTool.KRIGING, MapTool.SECTION -> plain.copy(enabled = opened)
         MapTool.TRACK -> if (track != null) ToolState(stringResource(R.string.tool_track_finish), Icons.Rounded.Stop, on = track.recording) else plain
         else -> plain
     }
@@ -113,7 +115,7 @@ fun MapMenu(
                 // Who edited what is a team's project's.
                 .filterNot { it == MapTool.EDITORS && !team.linked }
                 // An online project's data does not leave the app (ADR 0018).
-                .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
+                .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF || it == MapTool.NOTEBOOK || it == MapTool.SAMPLES) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
                 .map { entry(it) }
             val extra: List<MenuEntry> = when (group) {
                 R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize, onToolbar))
@@ -122,6 +124,17 @@ fun MapMenu(
                 else -> emptyList()
             }
             MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
+        },
+        help = { group ->
+            when (group?.icon) {
+                Icons.Rounded.EditLocationAlt -> Help.DRAWING
+                Icons.Rounded.Straighten -> Help.MEASURING
+                Icons.Rounded.GpsFixed -> Help.POSITION
+                Icons.Rounded.Calculate -> Help.ANALYSIS
+                Icons.Rounded.Storage -> Help.FILES
+                Icons.Rounded.Folder -> Help.PROJECT_SETTINGS
+                else -> Help.MENU
+            }
         },
         onDismiss = onDismiss,
     )

@@ -32,5 +32,6 @@ Places marked "(To be checked: …)" have not been looked at on a phone yet. Whe
 11. [LAN workspace](11-lan-workspace.md)
 12. [AI assistant](12-ai-assistant.md)
 13. [Common questions](13-common-questions.md)
+14. [Figures and results](14-figures-and-results.md)
 
 The contents of this folder are under CC BY 4.0.

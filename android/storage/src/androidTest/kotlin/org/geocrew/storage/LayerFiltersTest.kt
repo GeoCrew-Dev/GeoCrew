@@ -96,6 +96,28 @@ class LayerFiltersTest {
         assertEquals(5, saved().size, "cleared, it works again")
     }
 
+    /** The next point's name comes after every one of the layer's, by the rule for those on the map ([org.geocrew.core.project.PointNumbers]), however untidy. */
+    @Test
+    fun theNextNameComesAfterThoseTheFilterLeavesOutToo() {
+        run(Workspace.CREATE, """{"name": "接着编号", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "$LAYER", "language": "zh"}""")
+        fun next() = done(run(Workspace.NEXT_NAME, """{"layer": "$LAYER", "field": "点名"}""")).getValue("name").jsonPrimitive.content
+        assertEquals("D001", next(), "an empty layer")
+        val names = listOf("D9", "D0010", "d500", "D12a", "D 77", "", "露头3", "D", "D99999999999999999999", "D-5", "D7.5")
+        edit(*names.map { """"点名": "$it"""" }.toTypedArray(), """"描述": "没有名字"""")
+        val by = org.geocrew.core.project.PointNumbers.next(names)
+        assertEquals("D0011", by)
+        assertEquals(by, next(), "not saved yet")
+        run(Editing.SAVE_ALL)
+        assertEquals(by, next(), "saved")
+        filter("\"点名\" = 'D9'")
+        assertEquals(by, next(), "whatever the filter")
+        // The highest renamed and not saved: its number is free again.
+        run(Editing.VALUES, """{"layer": "$LAYER", "fid": 2, "values": {"点名": "D3"}}""")
+        assertEquals("D010", next())
+        assertIs<Outcome.Failed>(run(Workspace.NEXT_NAME, """{"layer": "$LAYER", "field": "没有这个"}"""))
+    }
+
     // How many features the filter lets through, for the tools' forms; and an export refused while there is no telling.
     @Test
     fun aLayerSaysHowManyItsFilterLetsThroughAndABrokenFilterExportsNothing() {
@@ -121,7 +143,7 @@ class LayerFiltersTest {
         assertEquals(Triple("4", "0", null), said())
         // What the attribute table counts, shown and hidden, is the same; a project's card has all of them.
         val table = done(run(Workspace.FEATURES, """{"layer": "$LAYER", "filtered": true}"""))
-        assertEquals(0 to 4, table.getValue("features").jsonArray.size to table.getValue("hidden").jsonArray.size)
+        assertEquals(0 to 4, table.getValue("features").jsonArray.size to table.getValue("hidden").jsonPrimitive.content.toInt())
         val card = done(run(Workspace.LIST)).getValue("projects").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "筛选后几个" }
         assertEquals("4", card.getValue("features").jsonPrimitive.content)
 

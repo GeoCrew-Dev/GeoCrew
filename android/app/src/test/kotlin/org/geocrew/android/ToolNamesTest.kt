@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.geocrew.core.project.Functions
 import org.geocrew.storage.AnalysisActions
 
 // Every analysis tool, each of its parameters and each of their choices has a name in both languages (ADR 0017).
@@ -16,7 +17,8 @@ class ToolNamesTest {
     private val names: Map<Int, String> = R.string::class.java.fields.associate { it.getInt(null) to it.name }
 
     private fun defined(values: String): Set<String> =
-        Regex("""<string name="([^"]+)">""").findAll(File("src/main/res/$values/strings.xml").readText()).map { it.groupValues[1] }.toSet()
+        File("src/main/res/$values").listFiles { f -> f.name.startsWith("strings") }!!
+            .flatMap { f -> Regex("""<string name="([^"]+)">""").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
 
     private val english = defined("values")
     private val chinese = defined("values-zh")
@@ -64,7 +66,7 @@ class ToolNamesTest {
     /** A tool's layer goes by the tool's name in the menu (分析 → 缓冲区 makes 采样点_缓冲区), written once more where no strings are. */
     @Test
     fun aNewLayerGoesByTheToolsNameInTheMenu() {
-        val text = File("src/main/res/values-zh/strings.xml").readText()
+        val text = listOf("strings", "strings_geology").joinToString("") { File("src/main/res/values-zh/$it.xml").readText() }
         for ((tool, name) in AnalysisActions.CHINESE) {
             val id = names.getValue(ToolNames.TOOLS.getValue(tool))
             assertEquals(Regex("""<string name="$id">([^<]*)</string>""").find(text)!!.groupValues[1], name, tool)
@@ -89,6 +91,15 @@ class ToolNamesTest {
             val text = Regex("""<string name="$tooWide">([^<]*)</string>""").find(File("src/main/res/$values/strings.xml").readText())!!.groupValues[1]
             assertTrue("%1\$s" in text, "$values: $text")
         }
+    }
+
+    /** The functions of expressions, their groups, and each thing that can be wrong with one. */
+    @Test
+    fun everyFunctionIsExplained() {
+        assertEquals(Functions.ALL.map { it.name }.toSet(), FunctionNames.SAYS.keys)
+        for ((name, id) in FunctionNames.SAYS) assertNamed(id, name)
+        for (group in Functions.Group.entries) assertNamed(FunctionNames.GROUPS[group], group.name)
+        assertEquals(AnalysisActions.EXPRESSION_FAILURES.toSet(), FunctionNames.FAILURES.keys)
     }
 
     @Test

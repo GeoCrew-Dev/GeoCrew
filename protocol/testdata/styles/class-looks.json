@@ -1,0 +1,52 @@
+{
+  "comment": "What a class, a range or a rule has of its own besides its colour, and the lines, outlines, patterns and labels a style can say (ADR 0006, 2026-12-24), read alike by every client. Each case: a style as phones share it, and rows with everything each is drawn in: line is solid, dash, dot or dash_dot; stroke the colour round it, null for the usual one (white round a point, an area's own colour round an area), #00000000 for none; pattern the id of the pattern an area is filled with, null for none, and left out by a client that does not know it. Under rules, rule is the first of them the row meets. label is what the style says of all labels. Worked out by hand.",
+  "cases": [
+    {"name": "a style from before: solid, the usual outline, no pattern",
+      "style": {"kind": "single", "color": "#1e88e5", "size": 9, "width": 1.5},
+      "label": {"halo": null, "offset": [0, 0], "expr": null},
+      "rows": [
+        {"properties": {}, "color": "#1e88e5", "size": 9, "width": 1.5, "shape": "circle", "line": "solid", "stroke": null, "pattern": null}
+      ]},
+    {"name": "the whole layer",
+      "style": {"color": "#1e88e5", "shape": "square", "line": "dash_dot", "stroke": "#00000000", "pattern": "limestone", "label_expr": "\"点号\" || ' ' || \"岩性\"", "label_halo": "#FFFFFF", "label_offset": [4, -8.5]},
+      "label": {"halo": "#ffffff", "offset": [4, -8.5], "expr": "\"点号\" || ' ' || \"岩性\""},
+      "rows": [
+        {"properties": {}, "color": "#1e88e5", "size": 6, "width": 3, "shape": "square", "line": "dash_dot", "stroke": "#00000000", "pattern": "limestone"}
+      ]},
+    {"name": "classes: what one leaves out is the layer's; a size of its own wins over the older scale",
+      "style": {"color": "#757575", "size": 8, "width": 2, "line": "dash", "stroke": "#000000", "field": "类型", "classes": [
+        {"value": "断层", "color": "#e53935", "width": 5, "line": "solid"},
+        {"value": "钻孔", "color": "#1e88e5", "scale": 2, "shape": "square", "stroke": "#E53935"},
+        {"value": "大的", "color": "#1e88e5", "scale": 2, "size": 11},
+        {"value": "灰岩", "color": "#90caf9", "pattern": "limestone", "stroke": "#00000000"}]},
+      "label": {"halo": null, "offset": [0, 0], "expr": null},
+      "rows": [
+        {"properties": {"类型": "断层"}, "color": "#e53935", "size": 8, "width": 5, "shape": "circle", "line": "solid", "stroke": "#000000", "pattern": null},
+        {"properties": {"类型": "钻孔"}, "color": "#1e88e5", "size": 16, "width": 4, "shape": "square", "line": "dash", "stroke": "#e53935", "pattern": null},
+        {"properties": {"类型": "大的"}, "color": "#1e88e5", "size": 11, "width": 4, "shape": "circle", "line": "dash", "stroke": "#000000", "pattern": null},
+        {"properties": {"类型": "灰岩"}, "color": "#90caf9", "size": 8, "width": 2, "shape": "circle", "line": "dash", "stroke": "#00000000", "pattern": "limestone"},
+        {"properties": {"类型": "别的"}, "color": "#757575", "size": 8, "width": 2, "shape": "circle", "line": "dash", "stroke": "#000000", "pattern": null}
+      ]},
+    {"name": "ranges and rules have them too",
+      "style": {"color": "#757575", "field": "深度", "ranges": [{"from": 0, "to": 10, "color": "#fff59d", "size": 4}, {"from": 10, "to": 20, "color": "#c62828", "size": 12.5, "shape": "cross", "line": "dot"}]},
+      "label": {"halo": null, "offset": [0, 0], "expr": null},
+      "rows": [
+        {"properties": {"深度": 3}, "color": "#fff59d", "size": 4, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "pattern": null},
+        {"properties": {"深度": 20}, "color": "#c62828", "size": 12.5, "width": 3, "shape": "cross", "line": "dot", "stroke": null, "pattern": null},
+        {"properties": {"深度": 21}, "color": "#757575", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "pattern": null}
+      ]},
+    {"name": "a rule's own",
+      "style": {"color": "#757575", "pattern": "sand", "rules": [{"where": "\"深度\" > 5", "color": "#1e88e5", "line": "dash", "width": 0.5}, {"where": "1", "color": "#43a047", "pattern": "clay"}]},
+      "label": {"halo": null, "offset": [0, 0], "expr": null},
+      "rows": [
+        {"properties": {"深度": 9}, "rule": 0, "color": "#1e88e5", "size": 6, "width": 0.5, "shape": "circle", "line": "dash", "stroke": null, "pattern": "sand"},
+        {"properties": {"深度": 1}, "rule": 1, "color": "#43a047", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "pattern": "clay"}
+      ]},
+    {"name": "what is not known, or is past what a style takes, is as if it were not there",
+      "style": {"color": "#1e88e5", "line": "wavy", "stroke": "red", "pattern": "Lime stone", "label_halo": "none", "label_offset": [3], "field": "a", "classes": [{"value": "x", "color": "#e53935", "size": 31, "width": 0.4, "shape": "star", "line": 3, "stroke": "#zz", "pattern": ""}]},
+      "label": {"halo": null, "offset": [0, 0], "expr": null},
+      "rows": [
+        {"properties": {"a": "x"}, "color": "#e53935", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "pattern": null}
+      ]}
+  ]
+}

@@ -6,11 +6,13 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -37,14 +39,18 @@ import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.LayerForm
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
+import org.geocrew.core.style.patternOf
 import org.geocrew.core.sync.Level
 import org.geocrew.nativelib.VectorDataset
 
@@ -415,8 +421,7 @@ class Projects(private val root: File, private val journals: File, online: File?
     fun <T> copied(project: Project, prepare: (Project) -> Unit, files: Boolean = true, block: (Project) -> T): T {
         project.checkpoint()
         val online = isOnline(project.name)
-        val place = if (online) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root
-        val root = File(place, "$EXPORT_COPY${System.nanoTime()}")
+        val root = workplace(project)
         try {
             val to = File(File(root, ProjectFormat.PROJECTS), project.name)
             for (part in project.folder.listFiles().orEmpty()) {
@@ -442,6 +447,10 @@ class Projects(private val root: File, private val journals: File, online: File?
             root.deleteRecursively()
         }
     }
+
+    /** The name of a new folder for copies on their way out of [project]: in the app's own files for an online one; what is left in it is swept by [putAwayLeftovers]. */
+    internal fun workplace(project: Project): File =
+        File(if (isOnline(project.name)) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root, "$EXPORT_COPY${System.nanoTime()}")
 
     /** Closes [project] and opens it again, as GDAL learns a table's columns when it opens the file. */
     fun reopen(project: Project): Project {
@@ -514,16 +523,50 @@ private fun addLayer(ds: VectorDataset, layer: String, geometry: String, crs: St
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
     }
     try {
-        ds.createLayer(layer, geometry, crs, described.toString())
+        if (geometry == NO_SHAPES) emptyTable(ds, layer, fields) else ds.createLayer(layer, geometry, crs, described.toString())
     } catch (e: Throwable) {
         // Refused at one of its fields, the table is there with those before it.
-        runCatching { if (layer in ds.layers) ds.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
+        runCatching { if (geometry != NO_SHAPES && layer in ds.layers) ds.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
         throw e
     }
     val table = quote(layer)
     ds.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES ($table, ${quote(UUID.randomUUID().toString())}, ${template?.let(::quote) ?: "NULL"})")
     for (f in fields) {
         ds.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES ($table, ${quote(f.name)}, ${quote(UUID.randomUUID().toString())})")
+    }
+}
+
+// Makes table [name] with [fields] for a layer without shapes, which VectorDataset.createLayer does not make, and puts it in
+// the file's own list of contents, or GDAL and an export would not see it. GDAL sees it once the file is opened again.
+internal fun emptyTable(ds: VectorDataset, name: String, fields: List<Field>) {
+    // GeoPackage's names of the types (its table 1), as GDAL gives them to a layer of its own.
+    val columns = fields.map { f ->
+        ProjectFormat.identifier(f.name) + " " + when (f.type) {
+            FieldType.INTEGER -> "MEDIUMINT"
+            FieldType.INTEGER64 -> "INTEGER"
+            FieldType.REAL -> "REAL"
+            FieldType.DATE -> "DATE"
+            FieldType.DATETIME -> "DATETIME"
+            FieldType.BOOLEAN -> "BOOLEAN"
+            FieldType.STRING, FieldType.OTHER -> "TEXT"
+        }
+    }
+    ds.sql("CREATE TABLE ${ProjectFormat.identifier(name)} (" + (listOf("\"fid\" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL") + columns).joinToString() + ")")
+    ds.sql("INSERT INTO gpkg_contents (table_name, data_type, identifier) VALUES (${quote(name)}, 'attributes', ${quote(name)})")
+}
+
+/** Makes GeoPackage [file] with layer [name] of [geometry], or a table for [NO_SHAPES], to put rows in with [fill]. */
+internal fun <T> newGeoPackage(file: File, name: String, geometry: String, srs: String?, fields: List<Field>, fill: (VectorDataset) -> T): T {
+    if (geometry == NO_SHAPES) {
+        VectorDataset.create(file.path, "GPKG").use { emptyTable(it, name, fields) }
+        return VectorDataset.open(file.path, update = true).use(fill)
+    }
+    val described = buildJsonArray {
+        for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
+    }.toString()
+    return VectorDataset.create(file.path, "GPKG").use { ds ->
+        ds.createLayer(name, geometry, srs, described)
+        fill(ds)
     }
 }
 
@@ -552,7 +595,7 @@ private fun readLayers(ds: VectorDataset): List<Project.Layer> {
             val name = it.getValue("table_name")!!
             val srs = (Json.parseToJsonElement(ds.layerInfo(name)).jsonObject["srs"] as? JsonPrimitive)?.contentOrNull
             val id = it.getValue("id")!!
-            Project.Layer(name, id, it["template"], geometry[name], srs, display[id] ?: Project.Display(), made)
+            Project.Layer(name, id, it["template"], geometry[name] ?: NO_SHAPES, srs, display[id] ?: Project.Display(), made)
         }
     val order = LayerTree.drawOrder(treeNodes(layers, readGroups(ds, display))).withIndex().associate { (i, id) -> id to i }
     return layers.sortedBy { order[it.id] ?: Int.MAX_VALUE }
@@ -574,6 +617,9 @@ private fun readGroups(ds: VectorDataset, display: Map<String, Project.Display> 
     }
 }
 
+/** The geometry type of a layer that has none, a table: as VectorDataset.createLayer takes it. */
+const val NO_SHAPES = "NONE"
+
 // What a layer of [geometry] holds, as a part of a vector layer takes it: POINT, LINESTRING or POLYGON (multi types too);
 // null for mixed geometry, which takes every kind.
 internal fun kindOf(geometry: String?): String? = when {
@@ -581,6 +627,7 @@ internal fun kindOf(geometry: String?): String? = when {
     geometry.contains("POLYGON") -> "POLYGON"
     geometry.contains("LINE") -> "LINESTRING"
     geometry.contains("POINT") -> "POINT"
+    geometry == NO_SHAPES -> NO_SHAPES
     else -> null
 }
 
@@ -590,7 +637,7 @@ private fun treeNodes(layers: List<Project.Layer>, groups: List<Project.Group>):
         groups.map { TreeNode(Project.groupKey(it.id), group = true, sort = it.display.sort) }
 
 // Each layer's, basemap's and group's display by id; nothing for a project whose table was never made.
-private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
+internal fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
     val made = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.DISPLAY_TABLE}'").isNotEmpty()
     if (!made) return emptyMap()
     // Older projects have no parent column until a layer first goes into a group.
@@ -603,14 +650,55 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 // How much a class of a categorized style may scale the layer's point size or line width.
 private val CLASS_SCALES = 0.25..4.0
 
+// What a class, a range or a rule may have of its own besides its colour, in place of its layer's: a point's size (dp) and
+// shape, a line's width (dp) and kind, the colour round a point or an area.
+private val LOOK_KEYS = setOf("size", "width", "shape", "line", "stroke", "pattern", "mark", "mark_left")
+
+private val SIZES = 1.0..30.0
+private val WIDTHS = 0.5..20.0
+
+// How far a label may be moved from its place, in dp each way.
+private val OFFSETS = -60.0..60.0
+
+// What [o], a class, a range or a rule of a style ([what]), has of its own, as it is kept; refused when it is not as it may be.
+private fun lookOf(o: JsonObject, what: String): JsonObject = buildJsonObject {
+    fun text(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    fun number(key: String, range: ClosedFloatingPointRange<Double>) {
+        val n = (o[key] ?: return).let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull }
+        require(n != null && n in range) { "$what's $key goes from ${range.start} to ${range.endInclusive}" }
+        put(key, n)
+    }
+    number("size", SIZES)
+    number("width", WIDTHS)
+    if (o["shape"] != null) put("shape", text("shape").also { require(it in POINT_SHAPES) { "$what's shape is one of ${POINT_SHAPES.joinToString()}" } })
+    if (o["line"] != null) put("line", text("line").also { require(it in LINE_KINDS) { "$what's line is one of ${LINE_KINDS.joinToString()}" } })
+    if (o["stroke"] != null) put("stroke", text("stroke")?.lowercase().also { require(it != null && STYLE_COLOR.matches(it)) { "$what's stroke is #rrggbb or #rrggbbaa" } })
+    if (o["pattern"] != null) put("pattern", patternOf(text("pattern")).also { require(it != null) { "$what's $PATTERN_IS" } })
+    if (o["mark"] != null) put("mark", text("mark").also { require(it == NONE || it in LINE_MARKS) { "$what's mark is $NONE or one of ${LINE_MARKS.joinToString()}" } })
+    if (o["mark_left"] != null) put("mark_left", (o["mark_left"] as? JsonPrimitive)?.booleanOrNull.also { require(it != null) { "$what's mark_left is true or false" } })
+}
+
+private const val PATTERN_IS = "pattern is a pattern's id, in small letters, digits and hyphens"
+
+private fun JsonObjectBuilder.putAll(members: JsonObject) = members.forEach { (key, value) -> put(key, value) }
+
 // What a rule of a style may say.
-private val RULE_KEYS = setOf("where", "color", "scale", "name")
+private val RULE_KEYS = setOf("where", "color", "scale", "name") + LOOK_KEYS
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape", "zoom")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "label_expr", "label_halo", "label_offset", "shape", "line", "stroke", "pattern", "mark", "mark_left", "zoom")
 
 // The shapes a style may draw points in; a circle when it names none.
 private val POINT_SHAPES = setOf("circle", "square", "triangle", "diamond", "cross")
+
+// How a style may run lines and the edges of areas; unbroken when it names none.
+private val LINE_KINDS = setOf("solid", "dash", "dot", "dash_dot")
+
+// What a style may put along lines, to say what fault or boundary they are (core:style's LineMark).
+private val LINE_MARKS = setOf("thrust", "normal", "left_slip", "right_slip", "unconformity")
+
+// A class without the pattern or the marks its layer has.
+private const val NONE = "none"
 
 // How a graduated style's ranges were made, for the style dialog to make them so again.
 private val BREAK_METHODS = setOf("equal", "quantile", "natural", "manual")
@@ -655,6 +743,9 @@ private const val MAX_RULES = 50
 /** The conditions of a style's rules, in order; none for a style of another kind. */
 internal fun rulesOf(style: JsonObject?): List<String> =
     (style?.get("rules") as? JsonArray).orEmpty().map { ((it as? JsonObject)?.get("where") as? JsonPrimitive)?.contentOrNull ?: "0" }
+
+/** The expression that words the labels of [style], in place of a field; null for none. */
+internal fun labelExprOf(style: JsonObject?): String? = (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 
 // The most values a categorized style may colour.
 private const val MAX_CLASSES = 100
@@ -711,9 +802,14 @@ internal data class Size(val features: Long, val vertices: Long) {
     val memory: Long get() = features * 1536 + vertices * 16
 }
 
-/** The [Size] of [layer] of [ds]: counted by the query, with no feature read. */
-internal fun sizeOf(ds: VectorDataset, layer: String): Size {
+/** The [Size] of [layer] of [ds], or of its features that meet [where], an SQLite expression: counted by the query, with no feature read. */
+internal fun sizeOf(ds: VectorDataset, layer: String, where: String? = null): Size {
     val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}").firstNotNullOfOrNull { it["column_name"] }
+    if (where != null) {
+        val sum = if (geometry == null) "0" else "SUM(LENGTH(${ProjectFormat.identifier(geometry)}))"
+        val row = rows(ds, "SELECT COUNT(*) AS n, $sum AS bytes FROM ${ProjectFormat.identifier(layer)} WHERE ($where)").firstOrNull().orEmpty()
+        return Size(row["n"]?.toDoubleOrNull()?.toLong() ?: 0L, (row["bytes"]?.toDoubleOrNull()?.toLong() ?: 0L) / 16)
+    }
     val bytes = if (geometry == null) {
         0L
     } else {
@@ -741,13 +837,19 @@ const val RESTORED_PREFIX = "恢复前-"
 class Project internal constructor(
     val name: String,
     val folder: File,
-    private val dataset: VectorDataset,
+    dataset: VectorDataset,
     val id: String,
     layers: List<Layer>,
     internal val journals: File,
 ) : AutoCloseable {
+    @Volatile
+    private var dataset: VectorDataset = dataset
+
     /** Which layers' saved features changed, for those who hold them. */
-    internal val changes = Changes(dataset)
+    internal val changes = Changes { this.dataset }
+
+    /** The expressions of its layers, with GeoCrew's own functions in them, made ready for SQLite. */
+    internal val expressions = Expressions(this)
 
     /**
      * A layer of the project: its table [name], stable [id], the template it was
@@ -775,6 +877,61 @@ class Project internal constructor(
                 id to style
             }.toMap()
         }
+
+    /** What each layer's form fills in and asks for ([LayerForm]) by layer id, for those that have any. */
+    val forms: Map<String, JsonObject>
+        get() {
+            if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.FORMS_TABLE}'").isEmpty()) return emptyMap()
+            return rows(dataset, "SELECT layer_id, form FROM ${ProjectFormat.FORMS_TABLE}").mapNotNull { row ->
+                val id = row["layer_id"] ?: return@mapNotNull null
+                val form = runCatching { Json.parseToJsonElement(row["form"].orEmpty()).jsonObject }.getOrNull() ?: return@mapNotNull null
+                id to form
+            }.toMap()
+        }
+
+    /** Gives layer [id] form [form], as this phone or the team has it; none for JsonNull or an empty one. */
+    internal fun setForm(id: String, form: JsonElement): Unit = changes.known {
+        if (form is JsonObject && form.isNotEmpty()) {
+            dataset.sql(ProjectFormat.FORMS_SCHEMA)
+            dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.FORMS_TABLE} (layer_id, form) VALUES (${quote(id)}, ${quote(form.toString())})")
+        } else if (id in forms) {
+            dataset.sql("DELETE FROM ${ProjectFormat.FORMS_TABLE} WHERE layer_id = ${quote(id)}")
+        }
+        Children.register(dataset)
+    }
+
+    // [addLayer] in this project's file, which then knows the new layer.
+    private fun added(layer: String, geometry: String, crs: String, template: String?, fields: List<Field>) {
+        addLayer(dataset, layer, geometry, crs, template, fields)
+        if (geometry == NO_SHAPES) relearn()
+    }
+
+    // GDAL learns of a table made by SQL only as it opens the file: opened anew, under those who read and edit layers of it.
+    private fun relearn() {
+        dataset.close()
+        dataset = VectorDataset.open(file.path, update = true, wal = true)
+        changes.reopened()
+    }
+
+    /** Makes layer [name] without shapes, with [fields], their ranges and options, on top. */
+    internal fun createTable(name: String, fields: List<Field>): Layer = changes.known {
+        checkNewName(name)
+        added(name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields)
+        for (f in fields) {
+            f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
+            f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
+        }
+        layers = readLayers(dataset)
+        putOnTop(name)
+        layers.single { it.name == name }
+    }
+
+    // Layer [to] asks and fills in what layer [from] does, each by its own fields' ids.
+    private fun copyForm(from: Layer, to: Layer) {
+        val form = forms[from.id] ?: return
+        val into = fieldIds(to.name)
+        setForm(to.id, LayerForm.moved(form, fieldIds(from.name).mapNotNull { (name, id) -> into[name]?.let { id to it } }.toMap()))
+    }
 
     /**
      * Draws layer [id] as the team's workspace has it (protocol v1 7.1): with
@@ -805,12 +962,28 @@ class Project internal constructor(
      * labels them, in "label_size" (8 to 32) and "label_color" (#rrggbb) when
      * not the default, shown from map zoom "label_zoom" (0 to 22) on; the
      * layer itself shows from map zoom "zoom" (0 to 22) on. "shape" (circle unless given, square, triangle,
-     * diamond or cross) is what its points are drawn as. "attitude" true draws each feature's attitude as a symbol,
+     * diamond or cross) is what its points are drawn as; "line" (solid unless
+     * given, dash, dot or dash_dot) how its lines and its areas' edges run;
+     * "stroke" the colour round its points and areas. A class, a range or a
+     * rule can have its own "size", "width", "shape", "line" and "stroke".
+     * "pattern" is what fills its areas over their colour, a rock's
+     * by its id, and "mark" what stands along its lines, a fault's
+     * teeth, on their left with "mark_left"; a class can have its own, or
+     * "none".
+     * "label_expr", an expression as a filter is one, words the labels in
+     * place of a field, "label_halo" is the colour round their letters, and
+     * "label_offset" ([right, down] in dp) moves them. "attitude" true draws each feature's attitude as a symbol,
      * for a point layer with dip direction and dip fields (see Attitudes). An
      * empty [style] goes back to the default style. Saved at once, not undone,
      * like the display.
      */
     fun setStyle(layer: String, style: JsonObject) = changes.known { writeStyle(layer, style) }
+
+    /** The fields of [layer] and their types, as layer.info names them. */
+    internal fun layerInfoFields(layer: String): List<Pair<String, String?>> = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject["fields"]?.jsonArray.orEmpty().mapNotNull {
+        val name = (it.jsonObject["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        name to (it.jsonObject["type"] as? JsonPrimitive)?.contentOrNull
+    }
 
     private fun writeStyle(layer: String, style: JsonObject) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
@@ -825,8 +998,8 @@ class Project internal constructor(
         }
         val color = style["color"]?.let { (it as? JsonPrimitive)?.contentOrNull }
         require(style["color"] == null || (color != null && STYLE_COLOR.matches(color))) { "color is #rrggbb or #rrggbbaa" }
-        val size = number("size", 1.0..30.0)
-        val width = number("width", 0.5..20.0)
+        val size = number("size", SIZES)
+        val width = number("width", WIDTHS)
         val fill = number("fill", 0.0..1.0)
         val field = style["field"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["field"] == null || field != null) { "field is a field's name" }
@@ -840,10 +1013,10 @@ class Project internal constructor(
                 val from = bound("from")
                 val to = bound("to")
                 val shown = (o?.get("color") as? JsonPrimitive)?.contentOrNull
-                require(o != null && o.keys == setOf("from", "to", "color") && from != null && to != null && from <= to && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each range is {\"from\", \"to\", \"color\"}, from no more than to"
+                require(o != null && o.keys - LOOK_KEYS == setOf("from", "to", "color") && from != null && to != null && from <= to && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each range is {\"from\", \"to\", \"color\"} and maybe ${LOOK_KEYS.joinToString()}, from no more than to"
                 }
-                Triple(from, to, shown.lowercase())
+                buildJsonObject { put("from", from); put("to", to); put("color", shown.lowercase()); putAll(lookOf(o, "a range")) }
             }
         }
         val method = style["method"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
@@ -854,14 +1027,19 @@ class Project internal constructor(
             listed.map { o ->
                 val value = (o?.get("value") as? JsonPrimitive)?.contentOrNull
                 val shown = (o?.get("color") as? JsonPrimitive)?.contentOrNull
-                require(o != null && o.keys - "scale" == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\"}"
+                require(o != null && o.keys - "scale" - LOOK_KEYS == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\", ${LOOK_KEYS.joinToString()}}"
                 }
                 // How much bigger (or smaller) than the layer's size or width this class's points or lines are drawn.
                 val scale = o["scale"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull }
                 require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a class's scale is a number from 0.25 to 4" }
-                Triple(value, shown.lowercase(), scale)
-            }.also { classes -> require(classes.map { it.first }.toSet().size == classes.size) { "each value has one class" } }
+                buildJsonObject {
+                    put("value", value)
+                    put("color", shown.lowercase())
+                    scale?.let { put("scale", it) }
+                    putAll(lookOf(o, "a class"))
+                }
+            }.also { classes -> require(classes.map { it["value"] }.toSet().size == classes.size) { "each value has one class" } }
         }
         require(style["rules"] == null || field == null) { "a style has a field or rules, not both" }
         val rules = style["rules"]?.let { r ->
@@ -873,7 +1051,7 @@ class Project internal constructor(
                 val shown = text("color")
                 val scale = (o?.get("scale") as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
                 require(o != null && (o.keys - RULE_KEYS).isEmpty() && where.isNotEmpty() && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each rule is {\"where\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\" and \"name\"}"
+                    "each rule is {\"where\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\", \"name\", ${LOOK_KEYS.joinToString()}}"
                 }
                 require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a rule's scale is a number from 0.25 to 4" }
                 require(o["name"] == null || text("name") != null) { "a rule's name is text" }
@@ -883,6 +1061,7 @@ class Project internal constructor(
                     put("color", shown.lowercase())
                     scale?.let { put("scale", it) }
                     text("name")?.takeIf { it.isNotEmpty() }?.let { put("name", it) }
+                    putAll(lookOf(o, "a rule"))
                 }
             }
         }
@@ -895,13 +1074,30 @@ class Project internal constructor(
         require(style["label_color"] == null || (labelColor != null && STYLE_COLOR.matches(labelColor))) { "label_color is #rrggbb or #rrggbbaa" }
         val shape = style["shape"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["shape"] == null || shape in POINT_SHAPES) { "shape is one of ${POINT_SHAPES.joinToString()}" }
+        val line = style["line"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["line"] == null || line in LINE_KINDS) { "line is one of ${LINE_KINDS.joinToString()}" }
+        fun colour(key: String) = style[key]?.let { v ->
+            requireNotNull((v as? JsonPrimitive)?.takeIf { it.isString && STYLE_COLOR.matches(it.content) }) { "$key is #rrggbb or #rrggbbaa" }.content.lowercase()
+        }
+        val stroke = colour("stroke")
+        val pattern = style["pattern"]?.let { v -> requireNotNull(patternOf((v as? JsonPrimitive)?.takeIf { it.isString }?.content)?.takeIf { it != NONE }) { PATTERN_IS } }
+        val mark = style["mark"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["mark"] == null || mark in LINE_MARKS) { "mark is one of ${LINE_MARKS.joinToString()}" }
+        val markLeft = style["mark_left"]?.let { (it as? JsonPrimitive)?.booleanOrNull }
+        require(style["mark_left"] == null || markLeft != null) { "mark_left is true or false" }
+        val labelHalo = colour("label_halo")
+        val labelOffset = style["label_offset"]?.let { v ->
+            val xy = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull?.takeIf { n -> n in OFFSETS } }
+            require(xy != null && xy.size == 2 && (v as JsonArray).size == 2) { "label_offset is [right, down], each from ${OFFSETS.start} to ${OFFSETS.endInclusive}" }
+            xy
+        }
+        val labelExpr = style["label_expr"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }
+        require(style["label_expr"] == null || !labelExpr.isNullOrEmpty()) { "label_expr is an expression" }
+        labelExpr?.let { LayerFilters.checkRule(this, layer, it) }
         val attitude = style["attitude"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.booleanOrNull }
         require(style["attitude"] == null || attitude != null) { "attitude is true or false" }
         if (field != null || !label.isNullOrEmpty() || attitude == true) {
-            val listed = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject["fields"]?.jsonArray.orEmpty().mapNotNull {
-                val name = (it.jsonObject["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-                name to (it.jsonObject["type"] as? JsonPrimitive)?.contentOrNull
-            }
+            val listed = layerInfoFields(layer)
             val types = listed.toMap()
             require(field == null || field in types) { "$layer has no field $field" }
             require(ranges == null || types[field] in NUMBER_TYPES) { "$field is not a number field" }
@@ -925,20 +1121,10 @@ class Project internal constructor(
             if (field != null) {
                 put("field", field)
                 if (ranges != null) {
-                    putJsonArray("ranges") {
-                        for ((from, to, shown) in ranges) addJsonObject { put("from", from); put("to", to); put("color", shown) }
-                    }
+                    put("ranges", JsonArray(ranges))
                     method?.let { put("method", it) }
                 } else {
-                    putJsonArray("classes") {
-                        for ((value, shown, scale) in classes.orEmpty()) {
-                            addJsonObject {
-                                put("value", value)
-                                put("color", shown)
-                                scale?.let { put("scale", it) }
-                            }
-                        }
-                    }
+                    put("classes", JsonArray(classes.orEmpty()))
                 }
             }
             label?.let { put("label", it) }
@@ -947,6 +1133,14 @@ class Project internal constructor(
             labelZoom?.let { put("label_zoom", it) }
             if (attitude == true) put("attitude", true)
             shape?.let { put("shape", it) }
+            line?.let { put("line", it) }
+            stroke?.let { put("stroke", it) }
+            pattern?.let { put("pattern", it) }
+            mark?.let { put("mark", it) }
+            if (markLeft == true) put("mark_left", true)
+            labelExpr?.let { put("label_expr", it) }
+            labelHalo?.let { put("label_halo", it) }
+            labelOffset?.let { (right, down) -> putJsonArray("label_offset") { add(right); add(down) } }
             zoom?.let { put("zoom", it) }
         }
         dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(id)}, ${quote(stored.toString())})")
@@ -997,24 +1191,27 @@ class Project internal constructor(
                 val breaks = (looks[id]?.get("breaks") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf(::validBreaks).orEmpty()
                 Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp, breaks,
                     shade = (looks[id]?.get("shade") as? JsonPrimitive)?.booleanOrNull == true)
-            }.sortedBy { it.display.sort ?: -1 }
+            }.let { found ->
+                if (!mixed) return@let found.sortedBy { it.display.sort ?: -1 }
+                val order = LayerTree.drawOrder(treeNodes(layers, groups) + found.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) }).withIndex().associate { (i, id) -> id to i }
+                found.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+            }
         }
 
     /**
-     * Moves raster [name] to place [to] among the rasters, 0 on top; the
-     * others keep their order. Saved at once (as each raster's sort in the
-     * display table), not undone.
+     * Moves raster [name] to place [to] among the rasters, 0 on top: right
+     * over the one that was there, or under the last; the others stay where
+     * they are. Saved at once, not undone.
      */
     fun moveRaster(name: String, to: Int) {
         val listed = rasters
         val found = listed.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
         require(to in listed.indices) { "a raster goes to a place from 0 to ${listed.size - 1}" }
-        val order = (listed - found).toMutableList().apply { add(to, found) }
-        dataset.sql(ProjectFormat.DISPLAY_SCHEMA)
-        for ((i, raster) in order.withIndex()) {
-            dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.DISPLAY_TABLE} (layer_id) VALUES (${quote(raster.id)})")
-            dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = $i WHERE layer_id = ${quote(raster.id)}")
-        }
+        val others = listed - found
+        if (others.isEmpty() || listed[to] == found) return
+        val now = nodes()
+        val (group, at) = if (to < others.size) LayerTree.beside(now, found.id, others[to].id) else LayerTree.beside(now, found.id, others.last().id, under = true)
+        arrange(LayerTree.move(now, found.id, group, at))
     }
 
     /**
@@ -1041,6 +1238,14 @@ class Project internal constructor(
             "INSERT INTO ${ProjectFormat.RASTERS_TABLE} (id, name, path, added, info) VALUES " +
                 "(${quote(id)}, ${quote(chosen)}, ${quote(inside?.path ?: file.canonicalPath)}, ${quote(Instant.now().toString())}, ${quote(info.toString())})",
         )
+        // Among the layers a raster goes over the other rasters, or with none over the basemaps: under what is drawn on it.
+        if (mixed) {
+            val now = nodes()
+            val top = LayerTree.tree(now).map { it.first.id }.filter { it != id }
+            val others = rasters.map { it.id }.toSet()
+            val at = top.indexOfFirst { it in others }.takeIf { it >= 0 } ?: top.indexOfFirst { it.startsWith(Basemaps.PREFIX) }.takeIf { it >= 0 } ?: top.size
+            arrange(LayerTree.move(now, id, null, at))
+        }
         return rasters.single { it.id == id }
     }
 
@@ -1172,9 +1377,47 @@ class Project internal constructor(
             }
         }
 
+    /** One line of the layer list: a layer, a raster or a basemap. */
+    sealed interface Entry {
+        data class OfLayer(val layer: Layer) : Entry
+        data class OfRaster(val raster: Raster) : Entry
+        data class OfBasemap(val basemap: Basemap) : Entry
+    }
+
+    /** The whole layer list (ADR 0017), layers, rasters and basemaps in one: the nodes at the top in order, one alone or a group with what is in it, the first drawn on top. */
+    val list: List<Pair<Group?, List<Entry>>>
+        get() {
+            val byKey = layers.associate { it.id to Entry.OfLayer(it) } + rasters.associate { it.id to Entry.OfRaster(it) } + basemaps.list.associate { Basemaps.key(it.id) to Entry.OfBasemap(it) }
+            val groupsByKey = groups.associateBy { groupKey(it.id) }
+            return LayerTree.tree(nodes()).mapNotNull { (node, children) ->
+                if (node.group) groupsByKey[node.id]?.let { it to children.mapNotNull { c -> byKey[c.id] } } else byKey[node.id]?.let { null to listOf(it) }
+            }
+        }
+
+    // Whether rasters and basemaps have places among the layers. Until something is moved they have not, as in a project of
+    // before: the rasters are under all layers and the basemaps under all rasters, each numbered from 0 on its own.
+    private val mixed: Boolean get() = rows(dataset, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = '${ProjectFormat.TREE_KEY}'").isNotEmpty()
+
+    // Every node of the layer list: layers, groups, rasters and basemaps.
+    private fun nodes(): List<TreeNode> {
+        val own = treeNodes(layers, groups)
+        val rasters = rasters
+        if (!mixed) return LayerTree.over(own, rasters.map { it.id } + basemaps.list.map { Basemaps.key(it.id) })
+        val display = readDisplay(dataset)
+        val maps = basemaps.list.map { b -> TreeNode(Basemaps.key(b.id), group = false, sort = display[Basemaps.key(b.id)]?.sort) }
+        return LayerTree.whole(
+            own + rasters.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) } + maps,
+            rasters.map { it.id } + maps.sortedBy { it.sort ?: -1 }.map { it.id },
+        )
+    }
+
     /** Whether layer [layer] shows on the map: its own switch, and its group's. */
-    fun shows(layer: Layer): Boolean =
-        layer.display.visible && (layer.display.parent?.let { key -> groups.firstOrNull { groupKey(it.id) == key } }?.display?.visible ?: true)
+    fun shows(layer: Layer): Boolean = shows(layer.display)
+
+    /** Whether raster [raster] shows on the map: its own switch, and its group's. */
+    fun shows(raster: Raster): Boolean = shows(raster.display)
+
+    private fun shows(display: Display): Boolean = display.visible && (display.parent?.let { key -> groups.firstOrNull { groupKey(it.id) == key } }?.display?.visible ?: true)
 
     /**
      * Makes a group named [name], a [vector] layer or not, with layers [inside]
@@ -1193,11 +1436,11 @@ class Project internal constructor(
                 dataset.sql("INSERT INTO ${ProjectFormat.GROUPS_TABLE} (id, name, vector) VALUES (${quote(id)}, ${quote(trimmed)}, ${if (vector) 1 else 0})")
                 // Where the first layer is at the top (or the group it is in), before it goes in.
                 val at = ids.firstOrNull()?.let { first ->
-                    val tree = LayerTree.tree(treeNodes(layers, groups))
+                    val tree = LayerTree.tree(nodes())
                     tree.indexOfFirst { (node, children) -> node.id == first || children.any { it.id == first } }.takeIf { it >= 0 }
                 } ?: 0
                 reload()
-                var nodes = treeNodes(layers, groups)
+                var nodes = nodes()
                 nodes = placed(nodes, LayerTree.move(nodes, groupKey(id), null, at))
                 for ((i, layer) in ids.withIndex()) nodes = placed(nodes, LayerTree.move(nodes, layer, groupKey(id), i))
                 writePlaces(nodes)
@@ -1234,13 +1477,14 @@ class Project internal constructor(
         // A field template goes with the kind; another (a track's) stays with its layer.
         val fieldTemplates = listOf("POINT", "LINESTRING", "POLYGON").mapNotNull(Templates::forGeometry).map { it.id }
         val kept = if (source.template in fieldTemplates) template.id else null
-        addLayer(dataset, name, geometry, source.srs ?: "EPSG:4490", kept, fields)
+        added(name, geometry, source.srs ?: "EPSG:4490", kept, fields)
         for (f in fields) {
             f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
             f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
         }
         layers = readLayers(dataset)
         val made = layers.single { it.name == name }
+        copyForm(source, made)
         val style = styles[source.id]
         if (style != null) {
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(made.id)}, ${quote(style.toString())})")
@@ -1264,7 +1508,7 @@ class Project internal constructor(
     /** Takes group [id] away; its layers stay, at its place at the top. Saved at once. */
     fun removeGroup(id: String) {
         require(groups.any { it.id == id }) { "there is no group $id" }
-        val places = LayerTree.ungroup(treeNodes(layers, groups), groupKey(id))
+        val places = LayerTree.ungroup(nodes(), groupKey(id))
         try {
             dataset.transaction {
                 writePlaces(places)
@@ -1286,20 +1530,29 @@ class Project internal constructor(
     }
 
     /**
-     * Moves layer [layer] or group [group] to place [index] (0 first) among
-     * the nodes of group [into] (null for the top; a group always goes at the
-     * top); saved at once.
+     * Moves layer [layer], raster [raster], basemap [basemap] (by its id) or
+     * group [group] to place [index] (0 first) among all the nodes of group
+     * [into] (null for the top; a group and a basemap always go at the top);
+     * saved at once.
      */
-    fun move(layer: String? = null, group: String? = null, into: String? = null, index: Int) {
-        require((layer == null) != (group == null)) { "a layer or a group, not both" }
+    fun move(layer: String? = null, group: String? = null, into: String? = null, index: Int, raster: String? = null, basemap: String? = null) {
+        require(listOfNotNull(layer, group, raster, basemap).size == 1) { "a layer, a raster, a basemap or a group: one of them" }
+        require(basemap == null || into == null) { "a basemap goes in no group" }
         val key = when {
             layer != null -> layers.firstOrNull { it.name == layer }?.id ?: throw IllegalArgumentException("there is no layer $layer")
             group != null -> group.takeIf { g -> groups.any { it.id == g } }?.let(::groupKey) ?: throw IllegalArgumentException("there is no group $group")
-            else -> throw IllegalArgumentException("a layer or a group")
+            raster != null -> rasters.firstOrNull { it.name == raster }?.id ?: throw IllegalArgumentException("there is no raster $raster")
+            else -> basemaps.list.firstOrNull { it.id == basemap }?.let { Basemaps.key(it.id) } ?: throw IllegalArgumentException("there is no basemap $basemap")
         }
         val parent = into?.let { g -> g.takeIf { groups.any { it.id == g } }?.let(::groupKey) ?: throw IllegalArgumentException("there is no group $g") }
         require(index >= 0) { "a place is 0 or more" }
-        val places = LayerTree.move(treeNodes(layers, groups), key, parent, index)
+        // A vector layer's points, lines and areas are its parts: nothing else goes in.
+        require(raster == null || groups.none { it.vector && groupKey(it.id) == parent }) { "a raster is no part of a vector layer" }
+        arrange(LayerTree.move(nodes(), key, parent, index))
+    }
+
+    // Writes [places], of every node the tree has, all or none.
+    private fun arrange(places: Map<String, Place>) {
         try {
             dataset.transaction { writePlaces(places) }
         } finally {
@@ -1311,7 +1564,7 @@ class Project internal constructor(
     private fun placed(nodes: List<TreeNode>, places: Map<String, Place>): List<TreeNode> =
         nodes.map { n -> places[n.id]?.let { n.copy(parent = it.parent, sort = it.sort) } ?: n }
 
-    // Every node's place, as the tree has it.
+    // Every node's place, as the tree has it, rasters and basemaps too: from then on they are among the layers.
     private fun writePlaces(nodes: List<TreeNode>) = writePlaces(nodes.associate { it.id to Place(it.parent, it.sort ?: 0) })
 
     private fun writePlaces(places: Map<String, Place>) {
@@ -1323,6 +1576,7 @@ class Project internal constructor(
                 "UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = ${place.sort}, parent = ${place.parent?.let(::quote) ?: "NULL"} WHERE layer_id = ${quote(key)}",
             )
         }
+        dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES ('${ProjectFormat.TREE_KEY}', '1')")
     }
 
     private fun reload() {
@@ -1330,22 +1584,25 @@ class Project internal constructor(
         layers = readLayers(dataset)
     }
 
-    /** The basemaps a project can show, under the layers: imagery, and its annotation above it. */
-    val basemaps: Map<String, Display>
-        get() {
-            val display = readDisplay(dataset)
-            return BASEMAPS.associateWith { display["basemap:$it"] ?: Display() }
-        }
+    /** The maps shown under the layers, or among them once moved there. */
+    val basemaps: Basemaps = Basemaps({ this.dataset }) { wanted, moved ->
+        if (!mixed) return@Basemaps false
+        // One just added has no place yet.
+        val top = LayerTree.tree(nodes().filter { it.sort != null || !it.id.startsWith(Basemaps.PREFIX) }).map { it.first.id }
+        writePlaces(LayerTree.follow(top, wanted.map(Basemaps::key), moved?.let(Basemaps::key)) { it.startsWith(Basemaps.PREFIX) }.withIndex().associate { (i, id) -> id to Place(null, i) })
+        reload()
+        true
+    }
 
     /**
-     * Shows or hides layer [layer] or basemap [basemap] (one of [BASEMAPS]) and sets
+     * Shows or hides layer [layer] or basemap [basemap] (by its id) and sets
      * its opacity; saved in the project at once. Not part of editing: it is not
      * undone and needs no save.
      */
     fun setDisplay(layer: String? = null, basemap: String? = null, visible: Boolean? = null, opacity: Double? = null, raster: String? = null) {
         val id = when {
             layer != null -> layers.firstOrNull { it.name == layer }?.id ?: throw IllegalArgumentException("there is no layer $layer")
-            basemap != null -> basemap.takeIf { it in BASEMAPS }?.let { "basemap:$it" } ?: throw IllegalArgumentException("there is no basemap $basemap")
+            basemap != null -> basemaps.list.firstOrNull { it.id == basemap }?.let { Basemaps.key(it.id) } ?: throw IllegalArgumentException("there is no basemap $basemap")
             raster != null -> rasters.firstOrNull { it.name == raster }?.id ?: throw IllegalArgumentException("there is no raster $raster")
             else -> throw IllegalArgumentException("a layer, a basemap or a raster")
         }
@@ -1367,13 +1624,15 @@ class Project internal constructor(
         require(names.size == layers.size && names.toSet() == layers.map { it.name }.toSet()) { "name every layer once" }
         val at = names.withIndex().associate { (i, n) -> layers.single { it.name == n }.id to i }
         val places = LinkedHashMap<String, Place>()
-        val top = LayerTree.tree(treeNodes(layers, groups)).sortedBy { (node, children) ->
-            if (node.group) children.minOfOrNull { at.getValue(it.id) } ?: Int.MAX_VALUE else at.getValue(node.id)
-        }
-        for ((i, pair) in top.withIndex()) {
-            val (node, children) = pair
-            places[node.id] = Place(null, i)
-            children.sortedBy { at.getValue(it.id) }.forEachIndexed { j, c -> places[c.id] = Place(node.id, j) }
+        // A group goes by its first layer, one with nothing in it after all; one of rasters alone lies among the layers as a raster does.
+        val tree = LayerTree.tree(nodes())
+        fun rank(node: TreeNode, children: List<TreeNode>): Int? =
+            if (!node.group) at[node.id] else if (children.isEmpty()) Int.MAX_VALUE else children.mapNotNull { at[it.id] }.minOrNull()
+        val wanted = tree.mapNotNull { (node, children) -> rank(node, children)?.let { node.id to it } }.sortedBy { it.second }.map { it.first }
+        LayerTree.reorder(tree.map { it.first.id }, wanted).forEachIndexed { i, id -> places[id] = Place(null, i) }
+        for ((node, children) in tree) {
+            val own = children.map { it.id }
+            LayerTree.reorder(own, own.filter { it in at }.sortedBy(at::getValue)).forEachIndexed { j, id -> places[id] = Place(node.id, j) }
         }
         try {
             dataset.transaction { writePlaces(places) }
@@ -1491,6 +1750,8 @@ class Project internal constructor(
     internal fun adoptFieldId(layer: String, layerId: String, column: String, to: String) {
         val from = Outbox.fieldIds(dataset, layer)[column] ?: return
         dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET id = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(column)}")
+        // What the layers' forms say by the old id they say by the new one.
+        for ((id, form) in forms) LayerForm.readdressed(form, id, layerId, from, to).takeIf { it != form }?.let { setForm(id, it) }
         val outbox = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(ProjectFormat.OUTBOX_TABLE)}").isNotEmpty()
         if (outbox) dataset.sql("UPDATE ${ProjectFormat.OUTBOX_TABLE} SET field = ${quote(to)} WHERE layer_id = ${quote(layerId)} AND field = ${quote(from)}")
     }
@@ -1529,7 +1790,7 @@ class Project internal constructor(
         checkFieldRename(layer, field, to)
         val id = layers.single { it.name == layer }.id
         val table = ProjectFormat.identifier(layer)
-        return changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             FieldConstraints.renamingColumn(dataset, layer, field, to) {
                 // SQLite takes column names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(field, ignoreCase = true)) "geocrew_" + UUID.randomUUID().toString().replace("-", "") else field
@@ -1538,11 +1799,13 @@ class Project internal constructor(
             }
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET column_name = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, to)
+            TableLooks.renamed(dataset, id, field, to)
+            forms[id]?.let { had -> LayerForm.renamed(had, field, to).takeIf { it != had }?.let { setForm(id, it) } }
             val filter = filter(id) ?: return@changing false
             val now = Filters.renamed(filter, field, to)
             if (now != filter) dataset.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
             Filters.bareName(filter, field)
-        }
+        } }
     }
 
     /** Throws unless [layer] has field [field] to delete. */
@@ -1561,7 +1824,7 @@ class Project internal constructor(
         checkFieldDelete(layer, field)
         val id = layers.single { it.name == layer }.id
         val fieldId = Outbox.fieldIds(dataset, layer)[field]
-        return changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             fieldId?.let { Outbox.forgetField(dataset, id, it) }
             FieldConstraints.columnDropped(dataset, layer, field)
             dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} DROP COLUMN ${ProjectFormat.identifier(field)}")
@@ -1570,7 +1833,7 @@ class Project internal constructor(
             val filtered = filter(id)?.let { Filters.uses(it, field) } == true
             if (filtered) dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(id)}")
             filtered
-        }
+        } }
     }
 
     // Layer [id]'s filter as the file has it; null for none. A project has the table once a filter was set.
@@ -1616,7 +1879,7 @@ class Project internal constructor(
         if (style !is JsonObject) return emptySet()
         val fields = VectorLayerStore(dataset, layers.first { it.id == id }.name).fields.map { it.name }
         val named = listOf("field", "label").mapNotNull { (style[it] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotEmpty) }
-        val ruled = rulesOf(style).flatMap(Filters::quotedNames).filter { n -> !n.equals("fid", ignoreCase = true) && fields.none { it.equals(n, ignoreCase = true) } }
+        val ruled = (rulesOf(style) + listOfNotNull(labelExprOf(style))).flatMap(Filters::quotedNames).filter { n -> !n.equals("fid", ignoreCase = true) && fields.none { it.equals(n, ignoreCase = true) } }
         return named.filter { it !in fields }.toSet() + ruled
     }
 
@@ -1636,13 +1899,16 @@ class Project internal constructor(
             }
         }
         val ruled = rules != null && JsonArray(rules) != style["rules"]
-        if (!drawnBy && !labelled && !ruled) return
+        val words = labelExprOf(style)
+        val newWords = words?.let { if (to != null) Filters.renamed(it, from, to) else it.takeUnless { w -> Filters.uses(w, from) } }
+        if (!drawnBy && !labelled && !ruled && words == newWords) return
         val changed = buildJsonObject {
             for ((key, value) in style) {
                 val ours = (key == "field" && drawnBy) || (key == "label" && labelled)
                 when {
                     ours && to != null -> put(key, to)
                     ours -> Unit
+                    key == "label_expr" -> newWords?.let { put(key, it) }
                     to == null && drawnBy && key in setOf("classes", "ranges") -> Unit
                     key == "rules" && ruled -> if (!rules.isNullOrEmpty()) put(key, JsonArray(rules))
                     key == "kind" && ruled && rules.isNullOrEmpty() -> put(key, "single")
@@ -1662,7 +1928,7 @@ class Project internal constructor(
     fun createLayer(name: String, template: LayerTemplate, language: String, srs: String? = null): Layer = changes.known {
         checkNewName(name)
         if (srs != null) Crs.describe(srs) // a CRS GDAL does not know is refused before anything is made
-        addLayer(dataset, name, template.geometryType, srs ?: template.crs, template.id, template.fields(language))
+        added(name, template.geometryType, srs ?: template.crs, template.id, template.fields(language))
         layers = readLayers(dataset)
         putOnTop(name)
         layers.single { it.name == name }
@@ -1687,30 +1953,36 @@ class Project internal constructor(
      * for that CRS, what each geometry is to be changed into, if anything;
      * [added] hears the fid each feature had there and the one it has here,
      * and [at] which of how many is next: what it throws ends the copy.
-     * [offMap], when given, hears how many have a place the map cannot show.
+     * [offMap], when given, hears how many have a place the map cannot show, and
+     * [beijing], of a layer on Beijing 1954, where it lies of the places that is known in.
      * [dress], when given, makes of the fields and features read what is to go in.
+     * [place] is for a layer that does not say its CRS: the one it is in, by the
+     * user, and whether it has the northing before the easting.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, beijing: (Beijing54.Lie) -> Unit = {}, place: Pair<String, Boolean>? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
-        val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw NoCrs("$sourceLayer does not say its CRS")
-        // It would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
-        if (!Crs.onEarth(srs)) throw NoCrs("$sourceLayer is in coordinates of its own, which do not say where on the earth they are")
+        // One in coordinates of its own would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
+        val said = Unplaced.srsOf(source, sourceLayer)
+        val srs = said ?: place?.first ?: throw NoCrs("$sourceLayer does not say where on the earth it is")
         val declared = (info["geometryType"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "GEOMETRY"
         // Fields GeoCrew cannot edit (binary, lists) stay behind; so does a second field of the same name in another case.
         val read = info.getValue("fields").jsonArray.map { f ->
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
-        val change = shape(srs)
+        val change = if (said == null && place?.second == true) Shapes::swapped else shape(srs)
         val (fields, features) = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).map(Feature::straight).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }.let { all -> if (dress == null) read to all else dress(read, all) }
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
         val names = freeOfReserved(fields.map { it.name })
-        offMap?.let { say -> say(Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE).zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) }) }
+        offMap?.let { say ->
+            val onMap = Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
+            say(onMap.zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) })
+            Crs.lieOnBeijing54(srs, onMap)?.let(beijing)
+        }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
-        addLayer(dataset, name, geometry, srs, null, fields.map { it.copy(name = names.getValue(it.name)) })
+        added(name, geometry, srs, null, fields.map { it.copy(name = names.getValue(it.name)) })
         try {
             // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
@@ -1730,9 +2002,36 @@ class Project internal constructor(
         layers.single { it.name == name }
     }
 
+    /**
+     * Makes layer [name] without shapes, with [fields] and a feature for each of [rows], of which [values] gives the values
+     * by the field's place; saved at once and not undone, as an import is. One that fails leaves no layer behind.
+     */
+    internal fun <T> addTable(name: String, from: String, fields: List<Field>, rows: List<T>, values: (T) -> Map<Int, JsonElement>): Layer = changes.known {
+        checkNewName(name)
+        // A field called like the layer's own feature id takes a number.
+        val names = freeOfReserved(fields.map { it.name })
+        val called = fields.map { names.getValue(it.name) }
+        added(name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields.mapIndexed { i, f -> f.copy(name = called[i]) })
+        try {
+            dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
+            dataset.transaction {
+                for ((i, row) in rows.withIndex()) {
+                    LongWork.at(i, rows.size)
+                    dataset.add(name, buildJsonObject { put("geometry", JsonNull); put("properties", JsonObject(values(row).mapKeys { called[it.key] })) }.toString())
+                }
+            }
+        } catch (e: Throwable) {
+            dropHalfMade(name)
+            throw e
+        }
+        layers = readLayers(dataset)
+        putOnTop(name)
+        layers.single { it.name == name }
+    }
+
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
-        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures, null)
 
     /** Takes layers [names] away again, just imported by an import that is not to be after all. */
     internal fun takeBack(names: List<String>) = changes.known {
@@ -1752,6 +2051,21 @@ class Project internal constructor(
         runCatching { layers = readLayers(dataset) }
     }
 
+    /**
+     * About where the project's data lie (longitude, latitude), by the box GeoPackage keeps for each layer: the middle
+     * one of the layers' middles. Null with nothing in it.
+     */
+    internal fun middle(): Pair<Double, Double>? {
+        val boxes = rows(dataset, "SELECT table_name, min_x, min_y, max_x, max_y FROM gpkg_contents WHERE data_type = 'features' AND min_x IS NOT NULL")
+        val middles = boxes.mapNotNull { box ->
+            val srs = layers.firstOrNull { it.name == box["table_name"] }?.srs ?: return@mapNotNull null
+            val (west, south, east, north) = listOf("min_x", "min_y", "max_x", "max_y").map { box[it]?.toDoubleOrNull() ?: return@mapNotNull null }
+            val at = runCatching { Crs.transform(srs, Crs.LONGITUDE_LATITUDE, doubleArrayOf((west + east) / 2, (south + north) / 2)) }.getOrNull()
+            at?.takeIf { it.all(Double::isFinite) && abs(it[0]) <= 180 && abs(it[1]) <= 90 }?.let { it[0] to it[1] }
+        }
+        return if (middles.isEmpty()) null else middles.map { it.first }.sorted()[middles.size / 2] to middles.map { it.second }.sorted()[middles.size / 2]
+    }
+
     /** Where layer [layer] came from (the file it was imported from), when that was noted; null otherwise. */
     fun source(layer: String): String? =
         rows(dataset, "SELECT description FROM gpkg_contents WHERE table_name = ${quote(layer)}").firstOrNull()?.get("description")?.takeIf { it.isNotBlank() }
@@ -1764,12 +2078,13 @@ class Project internal constructor(
         checkNewName(name)
         val source = layers.firstOrNull { it.name == like } ?: throw IllegalArgumentException("there is no layer $like")
         val fields = VectorLayerStore(dataset, like).fields.filter { it.type != FieldType.OTHER } // fields GeoCrew cannot edit stay behind
-        addLayer(dataset, name, source.geometry ?: "POINT", source.srs ?: "EPSG:4490", source.template, fields)
+        added(name, source.geometry ?: "POINT", source.srs ?: "EPSG:4490", source.template, fields)
         for (f in fields) {
             f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
             f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
         }
         layers = readLayers(dataset)
+        copyForm(source, layers.single { it.name == name })
         // Its style too, so a feature moved across keeps its look.
         styles[source.id]?.let { style ->
             val made = layers.single { it.name == name }.id
@@ -1866,7 +2181,7 @@ class Project internal constructor(
     }
 
     // The fids of layer [layerId]'s rows that came from the team and are not [member]'s own; one made here and not sent yet is.
-    private fun teammates(layerId: String, member: String): Set<Long> {
+    internal fun teammates(layerId: String, member: String): Set<Long> {
         val table = ProjectFormat.ROWS_TABLE
         if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isEmpty()) return emptySet()
         val owners = rows(dataset, "SELECT name FROM pragma_table_info(${quote(table)}) WHERE name = 'owner'").isNotEmpty()
@@ -1885,7 +2200,7 @@ class Project internal constructor(
         require(layers.any { it.name == layer }) { "there is no layer $layer" }
         checkNewName(to, besides = layer)
         // All or nothing: a table renamed without GeoCrew's rows would drop out of the project.
-        dataset.transaction {
+        Children.apart({ dataset }, ::relearn) { dataset.transaction {
             FieldConstraints.renamingTable(dataset, layer, to) {
                 // SQLite takes table names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(layer, ignoreCase = true)) "geocrew_renaming" else layer
@@ -1895,7 +2210,8 @@ class Project internal constructor(
             dataset.sql("UPDATE ${ProjectFormat.LAYERS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             AttachmentTables.tableRenamed(dataset, layers.single { it.name == layer }.id, to)
-        }
+            LayerFilters.layerRenamed(this, layer, to)
+        } }
     }
 
     /**
@@ -1903,7 +2219,9 @@ class Project internal constructor(
      * GeoCrew's tables, and its journal. It cannot be undone. Open the project
      * again afterwards, see [Projects.reopen].
      */
-    fun deleteLayer(layer: String) {
+    fun deleteLayer(layer: String) = Children.apart({ dataset }, ::relearn) { deleteAlone(layer) }
+
+    private fun deleteAlone(layer: String) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         AttachmentTables.droppingTable(dataset, found.id) {
             FieldConstraints.droppingTable(dataset, layer) { dataset.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
@@ -1916,15 +2234,16 @@ class Project internal constructor(
         dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         dataset.sql(ProjectFormat.FILTER_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
+        TableLooks.forget(dataset, found.id)
+        setForm(found.id, JsonNull)
         Outbox.forgetLayer(dataset, found.id)
         File(journals, "${found.id}.jsonl").delete()
     }
 
     // A new layer goes on top of a list that has been put in order, as in QGIS; an unordered list keeps the order layers were made.
     private fun putOnTop(name: String) {
-        val nodes = treeNodes(layers, groups)
-        if (!LayerTree.ordered(nodes)) return
-        writePlaces(LayerTree.move(nodes, layers.single { it.name == name }.id, null, 0))
+        if (!mixed && !LayerTree.ordered(treeNodes(layers, groups))) return
+        writePlaces(LayerTree.move(nodes(), layers.single { it.name == name }.id, null, 0))
         reload()
     }
 
@@ -1948,7 +2267,7 @@ class Project internal constructor(
     }
 
     /** How big layer [layer] is in its file. */
-    internal fun size(layer: String): Size = sizeOf(dataset, layer)
+    internal fun size(layer: String, where: String? = null): Size = sizeOf(dataset, layer, where)
 
     /**
      * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back
@@ -1976,7 +2295,7 @@ class Project internal constructor(
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()
-        return EditTarget(VectorLayerStore(dataset, found.name, found.id, changes), FileJournal(journal(found.id)), found.srs)
+        return EditTarget(VectorLayerStore({ dataset }, found.name, found.id, changes), FileJournal(journal(found.id)), found.srs)
     }
 
     /**
@@ -2032,11 +2351,14 @@ class Project internal constructor(
             for ((_, field, type) in fields) add(buildJsonObject { put("name", field); put("type", type.name.lowercase()) })
         }
         fieldsPerLayer()
-        dataset.createLayer(name, geometry, crs, described.toString())
+        if (geometry == NO_SHAPES) emptyTable(dataset, name, fields.map { (_, field, type) -> Field(field, type) }) else dataset.createLayer(name, geometry, crs, described.toString())
         dataset.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES (${quote(name)}, ${quote(id)}, NULL)")
         for ((fieldId, field, _) in fields) {
             dataset.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES (${quote(name)}, ${quote(field)}, ${quote(fieldId)})")
         }
+        if (geometry == NO_SHAPES) relearn()
+        // A layer whose records came before it is known as theirs from now on.
+        Children.register(dataset)
         layers = readLayers(dataset)
         return layers.single { it.name == name }
     }
@@ -2227,6 +2549,27 @@ class Project internal constructor(
         ds.sql("VACUUM")
     }
 
+    /**
+     * Leaves this project the layers named in [names] alone: of the others
+     * neither features, fields, styles and attachments nor names stay in the
+     * file, nor the groups and what was kept for a team. For a copy to hand
+     * over ([Projects.copied]), never the project itself.
+     */
+    internal fun onlyLayers(names: Set<String>) {
+        val ds = dataset
+        fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        for (l in layers.toList()) if (l.name !in names) deleteLayer(l.name)
+        dropUnheldAttachments(ds, ::has)
+        // A group may be named after what was in it.
+        val held = if (has(ProjectFormat.DISPLAY_TABLE)) rows(ds, "SELECT parent FROM ${ProjectFormat.DISPLAY_TABLE} WHERE parent IS NOT NULL").mapNotNull { it["parent"] }.toSet() else emptySet()
+        if (has(ProjectFormat.GROUPS_TABLE)) for (g in rows(ds, "SELECT id FROM ${ProjectFormat.GROUPS_TABLE}").mapNotNull { it["id"] }) if (g !in held) {
+            ds.sql("DELETE FROM ${ProjectFormat.GROUPS_TABLE} WHERE id = ${quote(g)}")
+        }
+        unlink()
+        dropTable(Keeping.TABLE)
+        ds.sql("VACUUM")
+    }
+
     // Deletes the attachments no feature of any layer holds.
     private fun dropUnheldAttachments(ds: VectorDataset, has: (String) -> Boolean) {
         if (!has(AttachmentTables.TABLE)) return
@@ -2257,9 +2600,6 @@ class Project internal constructor(
             if (ProjectFormat.startsWithSymbol(base) || RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
             return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
         }
-
-        /** Tianditu imagery and its annotation (ADR 0015). */
-        val BASEMAPS = listOf("img", "cia")
 
         /** A group's key in the display table, where its layers name it as their parent. */
         fun groupKey(id: String) = "group:$id"

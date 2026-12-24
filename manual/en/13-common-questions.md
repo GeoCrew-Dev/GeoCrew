@@ -93,7 +93,7 @@ The phone's location switch is off. Pull down from the top of the screen, turn l
 ## Importing and exporting
 
 **A Shapefile someone gave me will not import.**
-Check whether there is a `.prj` file; data with no coordinate system cannot be imported. A whole zip file can be imported as it is, without unpacking. See chapter 8.
+It can come in without its `.prj` file too: you are asked which coordinate system it is in, and see on a small map whether that is right. A whole zip file can be imported as it is, without unpacking. See chapter 8.
 
 **An imported Shapefile shows Chinese as gibberish.**
 GeoCrew recognises GBK files that do not say their encoding. If it is still gibberish, it is most likely another encoding: convert it to GeoPackage with QGIS on a computer first, then import that; the steps are in chapter 8, "Common situations when importing".

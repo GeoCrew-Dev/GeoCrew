@@ -18,10 +18,12 @@ class MapDrawingTest {
         val lines = ArrayList<Triple<List<Xy>, Double, Int>>()
         val texts = ArrayList<Text>()
         val clips = ArrayList<Box>()
+        val dashed = ArrayList<Pair<Int, List<Double>>>()
+        val halos = ArrayList<Int?>()
 
         override fun area(rings: List<List<Xy>>, color: Int) { areas.add(rings to color) }
-        override fun line(points: List<Xy>, width: Double, color: Int) { lines.add(Triple(points, width, color)) }
-        override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts.add(Text(text, at, size, turn)) }
+        override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) { lines.add(Triple(points, width, color)); if (dashes.isNotEmpty()) dashed.add(color to dashes) }
+        override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts.add(Text(text, at, size, turn)); halos.add(halo) }
         override fun width(text: String, size: Double, bold: Boolean): Double = text.length * size / 2
         override fun within(box: Box, draw: () -> Unit) { clips.add(box); draw() }
         fun said(text: String) = texts.filter { it.text == text }
@@ -89,6 +91,75 @@ class MapDrawingTest {
         assertEquals(90.0, abs(down.said("断层").single().turn), 1e-9)
     }
 
+    /** The block on A3 is a frame of eight cells under the legend, on the paper; what was left empty has its cell still, for a pen. */
+    @Test
+    fun theTitleBlockIsUnderTheMapWithACellForEach() {
+        val a3 = MapSheet(true, 10_000, Xy(500_000.0, 3_000_000.0), SheetSize.A3, block = true)
+        val said = listOf("图名" to "一个长得一格里放不下的图名" + "，很长".repeat(30), "图号" to "H-1", "比例尺" to "1:10 000", "坐标系" to "CGCS2000", "单位" to "", "制图" to "甲", "审核" to "", "日期" to "2026-12-24")
+        val cells = said.map { (what, value) -> BlockCell(what, value) }
+        val paper = Kept().also { MapDrawing(it, a3, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }
+        for ((what, _) in said) assertEquals(1, paper.said(what).size, what)
+        assertEquals(1, paper.said("H-1").size)
+        assertTrue(paper.said(said[0].second).isEmpty() && paper.texts.any { it.text.startsWith("一个长得") && it.text.endsWith("…") })
+        val boxes = paper.lines.filter { it.second == 0.18 }.map { checkNotNull(Shapes.box(it.first)) }
+        assertEquals(8, boxes.size)
+        for (b in boxes) assertTrue(b.minY > a3.frame.maxY + 40 && b.maxY < a3.height - 4 && b.maxX <= a3.frame.maxX + 1e-9, "$b")
+        // Each value within its own cell.
+        val (name, cell) = paper.texts.single { it.text.startsWith("一个长得") } to boxes[0]
+        assertTrue(name.at.x > cell.minX && name.at.x + name.text.length * name.size / 2 <= cell.maxX)
+        // Without one asked for there is none, whatever it would say.
+        assertTrue(Kept().also { MapDrawing(it, sheet, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }.said("图号").isEmpty())
+    }
+
+    /** Where the CRS stands says which zone it is: cut off before that it is as good as none. The narrowest there is, A4 upright. */
+    @Test
+    fun theCrsIsWholeInTheBlockOnTheNarrowestPaper() {
+        val a4 = MapSheet(false, 10_000, Xy(500_000.0, 3_000_000.0), block = true)
+        for (crs in listOf("国家 2000 · 3 度带 · 中央经线 114°E", "CGCS2000 / 3-degree Gauss-Kruger CM 114E", "WGS 84 / UTM zone 49N")) for (what in listOf("坐标系", "CRS")) {
+            val cells = listOf(BlockCell("图名", "图", 2), BlockCell(what, crs, 2), BlockCell("图号", "H-1"), BlockCell("比例尺", "1:10 000"), BlockCell("单位", "队", 2), BlockCell("制图", ""), BlockCell("审核", ""), BlockCell("日期", "2026-12-24", 2))
+            val paper = Kept().also { MapDrawing(it, a4, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }
+            assertEquals(1, paper.said(crs).size, crs)
+            val boxes = paper.lines.filter { it.second == 0.18 }.map { checkNotNull(Shapes.box(it.first)) }
+            assertEquals(8, boxes.size)
+            for (b in boxes) assertTrue(b.maxY < a4.height - 4 && b.maxX <= a4.frame.maxX + 1e-9, "$b")
+        }
+    }
+
+    /** 2 km by 1 km in a corner: this sheet's ground where it lies in it, and no name written where the small map covers it. */
+    @Test
+    fun theSmallMapSaysWhereTheSheetLies() {
+        val whole = Box(499_000.0, 2_999_500.0, 501_000.0, 3_000_500.0)
+        val here = Box(500_500.0, 3_000_000.0, 501_000.0, 3_000_500.0)
+        val f = sheet.frame
+        // Just inside the frame's upper right corner, where the small map goes.
+        val hidden = sheet.ground.let { on -> PrintFeature(g("""{"type":"Point","coordinates":[${on.maxX - 100},${on.maxY - 50}]}"""), look(Shapes.POINT), "D9") }
+        val paper = Kept().also {
+            MapDrawing(it, sheet, PrintWords("图", emptyList(), emptyList()) { "$it" }, 0.0, Locator(whole, listOf(listOf(Xy(499_000.0, 3_000_000.0), Xy(501_000.0, 3_000_000.0))), listOf(Xy(500_000.0, 3_000_000.0)), listOf(here), here))
+                .draw(listOf(sequenceOf(hidden)))
+        }
+        val corner = Box(f.maxX - 36, f.minY, f.maxX, f.minY + 18) // a fifth of 180 mm, half as high
+        assertEquals(corner, paper.clips[1])
+        assertTrue(paper.said("D9").isEmpty())
+        // The north-east quarter of it, but for the small edge left round the whole.
+        val (ring, _) = paper.areas.last { it.second ushr 24 == 77 }
+        val box = checkNotNull(Shapes.box(ring.single()))
+        val (cx, cy) = (corner.minX + corner.maxX) / 2 to (corner.minY + corner.maxY) / 2
+        assertEquals(cx + 9 * 0.94, box.minX, 1e-6)
+        assertEquals(cx + 18 * 0.94, box.maxX, 1e-6)
+        assertEquals(cy, box.maxY, 1e-6)
+        assertEquals(cy - 9 * 0.94, box.minY, 1e-6)
+    }
+
+    /** What is no layer comes where it is told to: under all, between two, over the last. */
+    @Test
+    fun rastersAreDrawnBetweenTheLayers() {
+        val order = ArrayList<String>()
+        fun layer(name: String) = sequence { order += name; yield(PrintFeature(null, look(Shapes.POINT))) }
+        MapDrawing(Kept(), sheet, PrintWords("图", emptyList(), emptyList()) { "$it" }, 0.0)
+            .draw(listOf(layer("下"), layer("上")), mapOf(0 to { _ -> order += "底" }, 1 to { _ -> order += "中" }, 2 to { _ -> order += "顶" }))
+        assertEquals(listOf("底", "下", "中", "上", "顶", "上", "下"), order)
+    }
+
     /** Strike and dip from true north: a bed dipping east strikes up and down the sheet, turned as north is. */
     @Test
     fun attitudesAreDrawnFromTrueNorth() {
@@ -103,6 +174,28 @@ class MapDrawingTest {
         assertEquals(2.0, Math.toDegrees(Math.atan2(turned.x - c.x, c.y - turned.y)), 1e-9, "the strike's north end goes right with true north")
         assertEquals(1, drawn(east).said("35").size)
         assertEquals(2, drawn(PrintFeature(east.geometry, look(Shapes.POINT), attitude = null to 0)).lines.count { it.third == red })
+    }
+
+    /** Lines broken as the phone's are, edges and rims in their own colours, and the legend's the same, its strokes short enough to show twice. */
+    @Test
+    fun dashesOutlinesAndMovedNamesAreDrawnAndInTheLegend() {
+        val blue = 0xff0000cc.toInt()
+        val line = PrintLook(Shapes.LINE, red, 1.0, 0.5, 0.5, dashes = listOf(2.0, 1.0))
+        val area = PrintLook(Shapes.AREA, red, 1.0, 0.5, 0.5, stroke = blue)
+        val point = PrintLook(Shapes.POINT, red, 1.0, 0.5, 0.5, stroke = blue)
+        val paper = drawn(
+            PrintFeature(g("""{"type":"LineString","coordinates":[[499900,3000000],[500000,3000000]]}"""), line, "断层", labelHalo = null, labelOffset = Xy(1.0, -2.0)),
+            PrintFeature(g("""{"type":"Polygon","coordinates":[[[500100,3000000],[500200,3000000],[500200,3000100],[500100,3000000]]]}"""), area),
+            PrintFeature(g("""{"type":"Point","coordinates":[500300,3000000]}"""), point),
+            legend = listOf("断层" to line, "地层" to area, "点" to point),
+        )
+        assertEquals(listOf(listOf(2.0, 1.0), listOf(2.0, 1.0)), paper.dashed.filter { it.first == red }.map { it.second })
+        assertEquals(4, paper.lines.count { it.third == blue }, "round the area and the point, on the map and in the legend")
+        val name = paper.texts.indexOfFirst { it.text == "断层" }
+        assertEquals(null, paper.halos[name])
+        val middle = sheet.place(Xy(499_950.0, 3_000_000.0))
+        assertEquals(middle.x + 1 - paper.width("断层", 2.0) / 2, paper.texts[name].at.x, 1e-9)
+        assertTrue(paper.texts[name].at.y < middle.y - 1, "above its line")
     }
 
     @Test

@@ -10,9 +10,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.edit.Positions
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.OwnShifts
+import org.geocrew.core.project.Places
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.Coordinates
 
 /**
@@ -51,6 +54,12 @@ object Crs {
         return all(geometry["coordinates"]) && (geometry["geometries"] as? JsonArray).orEmpty().all { it !is JsonObject || onEarth(it) }
     }
 
+    /** Where [geometries], on the map (longitude and latitude), lie of the places Beijing 1954 is known in; null when they are not in [srs] on it, or there are none. */
+    fun lieOnBeijing54(srs: String, geometries: List<JsonObject?>): Beijing54.Lie? {
+        if (OwnShifts.has(srs) || !Beijing54.on(nameOf(srs))) return null
+        return geometries.mapNotNull { g -> Beijing54.lie(Places.positions(g).map { Shapes.Xy(it.first, it.second) }) }.reduceOrNull(Beijing54.Lie::plus)
+    }
+
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 
@@ -65,8 +74,8 @@ object Crs {
     private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray {
         val round = if (OwnShifts.has(from) || OwnShifts.has(to)) OwnShifts.byWgs84(from, to) else Datums.byWgs84(nameOf(from), nameOf(to))
         if (!round) return Coordinates.transform(from, to, xy)
-        // A datum that comes by estimate only comes as it does onto the map: by CGCS2000.
-        fun rough(srs: String) = !OwnShifts.has(srs) && Datums.rough(nameOf(srs)) != null
+        // A datum the database has nothing for comes as it does onto the map: by CGCS2000. Beijing 1954 has something, for some places.
+        fun rough(srs: String) = !OwnShifts.has(srs) && Datums.rough(nameOf(srs)) != null && !Beijing54.on(nameOf(srs))
         val way = listOfNotNull(from, LONGITUDE_LATITUDE.takeIf { rough(from) }, WGS84, LONGITUDE_LATITUDE.takeIf { rough(to) }, to)
         return way.zipWithNext().fold(xy) { at, (a, b) -> if (a == WGS84) fromWgs84(b, at) else Coordinates.transform(a, b, at) }
     }

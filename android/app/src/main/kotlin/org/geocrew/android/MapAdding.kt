@@ -8,8 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import org.geocrew.core.project.PointNumbers
+import org.geocrew.core.geology.RowNumbers
 import org.geocrew.core.project.Templates
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
 import org.maplibre.android.geometry.LatLng
 
@@ -19,7 +20,9 @@ import org.maplibre.android.geometry.LatLng
  * user chose to go on with is kept by project: [rememberedLayer] gives its id,
  * [rememberLayer] keeps it. [addKind] is the kind chosen last, [language] the
  * one a new layer's fields are named in, [crosshair] where the middle of the
- * map is; a new track layer goes to [onTrackLayer].
+ * map is; a new track layer goes to [onTrackLayer]. [lastNumber] is the number
+ * given last on this phone in the layer of an id ([keepNumber] keeps it), and
+ * [shared] whether teammates add to the project too.
  */
 internal class MapAdding(
     private val edits: MapEdits,
@@ -35,7 +38,18 @@ internal class MapAdding(
     private val language: () -> String,
     private val crosshair: suspend () -> LatLng?,
     private val onTrackLayer: (String) -> Unit,
+    private val lastNumber: (layer: String) -> Pair<String, String?>? = { null },
+    private val keepNumber: (layer: String, number: String, of: String?) -> Unit = { _, _, _ -> },
+    private val shared: () -> Boolean = { false },
 ) {
+    private fun idOf(layer: String): String? = data.layers.firstOrNull { it.name() == layer }?.text("id")
+
+    /** A point with [values] goes into [layer]: the next one there goes on from its number. */
+    fun numbered(layer: String, values: JsonObject) {
+        val (number, of) = RowNumbers.given(fieldNames(data.collections[layer]), values) ?: return
+        idOf(layer)?.let { keepNumber(it, number, of) }
+    }
+
     /** A line, or an [area], drawn into [layer]; one tool at a time. */
     fun startDrawing(layer: String, area: Boolean) {
         adding.placing = false
@@ -82,7 +96,8 @@ internal class MapAdding(
         return drawables.mapNotNull { layer ->
             val group = groupOf[layer.name]?.let { vectors[it] }
             if (group == null) {
-                if (!layer.visible) return@mapNotNull null
+                // A table takes rows, not places.
+                if (!layer.visible || layer.geometry == NO_SHAPES) return@mapNotNull null
                 return@mapNotNull AddEntry(layer.name, layer.color, layer.count.takeIf { kind.takenBy(layer.geometry) }, layer.name)
             }
             val id = group.text("id") ?: return@mapNotNull null
@@ -173,10 +188,19 @@ internal class MapAdding(
         adding.placing = false
         val collection = data.collections[layer]
         val field = nameField(collection)
-        // Also those the layer's filter leaves out, or the new point would take a number one of them has.
-        val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
-        adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
+        // Samples, and the rows of a section or a borehole, go on from the last one in ways of their own: among all there are, not those a filter shows.
+        val names = fieldNames(collection)
+        val own = if (RowNumbers.knows(names)) RowNumbers.first(names, edits.all(layer), idOf(layer)?.let(lastNumber), shared()) else null
+        val values = own ?: if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
+        val (longitude, latitude) = round7(at.longitude) to round7(at.latitude)
+        adding.draft = Draft(layer, longitude, latitude, edits.startValues(layer, point(longitude to latitude), JsonObject(values)))
+    }
+
+    /** The form of a point placed before the app was closed, again. */
+    suspend fun placeAgain(layer: String, longitude: Double, latitude: Double) {
+        val field = nameField(data.collections[layer])
+        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
+        adding.draft = Draft(layer, longitude, latitude, edits.startValues(layer, point(longitude to latitude), JsonObject(values)))
     }
 }
 

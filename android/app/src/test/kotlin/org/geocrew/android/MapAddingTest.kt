@@ -36,7 +36,11 @@ class MapAddingTest {
     private val edits = MapEdits(
         invoke = { action, params ->
             asked += action to params
-            if (action == Workspace.FEATURES) Outcome.Done(JsonObject(emptyMap())) else made ?: Outcome.Done(about)
+            when (action) {
+                Workspace.FEATURES -> Outcome.Done(JsonObject(emptyMap()))
+                Workspace.NEXT_NAME -> Outcome.Done(json("""{"name": "D008"}"""))
+                else -> made ?: Outcome.Done(about)
+            }
         },
         history = { false to false },
         editorsShown = { false },
@@ -157,7 +161,7 @@ class MapAddingTest {
     @Test
     fun aPlacedPointIsNamedAfterTheLastOneAlsoOfThoseTheFilterHides() {
         data.collections = mapOf(
-            "野外点" to json("""{"fields": [{"name": "点名", "type": "string"}], "features": [{"id": 1, "properties": {"点名": "D002"}}, {"id": 3, "properties": {"点名": null}}], "hidden": [{"id": 2, "properties": {"点名": "D007"}}]}"""),
+            "野外点" to json("""{"fields": [{"name": "点名", "type": "string"}], "features": [{"id": 1, "properties": {"点名": "D002"}}, {"id": 3, "properties": {"点名": null}}], "hidden": 3}"""),
             "没有名字" to json("""{"fields": [], "features": []}"""),
         )
         val adds = adds()
@@ -167,6 +171,11 @@ class MapAddingTest {
         adds.place()
         assertEquals(Draft("野外点", 114.0, 30.1234568, JsonObject(mapOf("点名" to JsonPrimitive("D008")))), adding.draft)
         assertEquals(false, adding.placing)
+        // With none left out, those that show tell.
+        data.collections = data.collections + ("野外点" to JsonObject(data.collections.getValue("野外点") - "hidden"))
+        adds.startPlacing("野外点")
+        adds.place()
+        assertEquals(JsonPrimitive("D003"), adding.draft?.values?.get("点名"))
         adds.startPlacing("没有名字")
         adds.place()
         assertEquals(emptyMap(), adding.draft?.values?.toMap())

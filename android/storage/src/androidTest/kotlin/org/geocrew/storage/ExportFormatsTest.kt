@@ -325,7 +325,9 @@ class ExportFormatsTest {
     fun aProjectGoesOutAsOneDrawingWithALayerForEachOfItsOwn() {
         val merged = """"format": "dxf", "one_file": true"""
         // All in one CRS: it is the drawing's too, with no asking.
-        assertEquals(mapOf("野外点" to 2, "断层" to 1, "地块" to 1), drawn(export("{$merged}")).groupingBy { it.layer }.eachCount(), "D001 is a point and its name")
+        // D001 is a point and, in a layer CAD can turn off by itself, its name; the area its fill and its edge.
+        assertEquals(mapOf("野外点" to 1, "野外点_names" to 1, "断层" to 1, "地块" to 2), drawn(export("{$merged}")).groupingBy { it.layer }.eachCount())
+        assertEquals(setOf("野外点", "野外点_名称", "断层", "地块"), drawn(export("""{$merged, "language": "zh"}""")).map { it.layer }.toSet())
 
         // One in metres, whose name DXF refuses in part and which then is another's in other letters; its points have heights.
         run(Workspace.LAYER_CREATE, """{"name": "ZK", "language": "zh", "srs": "EPSG:4547"}""")
@@ -350,7 +352,10 @@ class ExportFormatsTest {
         assertTrue(file.name.endsWith(".dxf"), file.name)
         val all = drawn(file)
         assertEquals(
-            mapOf("野外点 AcDbPoint" to 1, "野外点 AcDbMText" to 1, "断层 AcDbPolyline" to 2, "地块 AcDbHatch" to 2, "ZK AcDbPoint" to 2, "ZK AcDbMText" to 1, "zk 2 AcDbPoint" to 1, "zk 2 AcDbMText" to 1),
+            mapOf(
+                "野外点 AcDbPoint" to 1, "野外点_names AcDbMText" to 1, "断层 AcDbPolyline" to 2, "地块 AcDbHatch" to 2, "地块 AcDbPolyline" to 3,
+                "ZK AcDbPoint" to 2, "ZK_names AcDbMText" to 1, "zk 2 AcDbPoint" to 1, "zk_names 2 AcDbMText" to 1,
+            ),
             all.groupingBy { "${it.layer} ${it.kind}" }.eachCount(),
         )
         assertEquals(setOf("D001", "孔{1}\\2 号 é", "西 J3^2"), all.filter { it.kind == "AcDbMText" }.map { it.text }.toSet())
@@ -360,8 +365,14 @@ class ExportFormatsTest {
         assertEquals(d001[0], at("野外点")[0], 1e-3)
         assertEquals(d001[1], at("野外点")[1], 1e-3)
         assertEquals(listOf(500000.0, 3386000.0), at("ZK"), "the layer already in it stays where it was")
-        val hole = all.filter { it.layer == "地块" }.map { it.geometry.getValue("coordinates").jsonArray }.single { it.size == 2 }
+        val hole = all.filter { it.layer == "地块" && it.kind == "AcDbHatch" }.map { it.geometry.getValue("coordinates").jsonArray }.single { it.size == 2 }
         assertEquals(4, hole[1].jsonArray.size, "the hole is a hole")
+        // Each ring of it, the hole's too, is a line where the fill ends; and no line comes before a fill, which would cover it.
+        fun corners(line: kotlinx.serialization.json.JsonArray) = line.map { p -> p.jsonArray.take(2).map { Math.round(it.jsonPrimitive.double * 1000) } }.toSet()
+        val edges = all.filter { it.layer == "地块" && it.kind == "AcDbPolyline" }.map { corners(it.geometry.getValue("coordinates").jsonArray) }
+        assertTrue(hole.map { corners(it.jsonArray) }.all { it in edges }, "$hole $edges")
+        val kinds = all.filter { it.layer == "地块" }.map { it.kind }
+        assertEquals(kinds.sorted(), kinds, "AcDbHatch, then AcDbPolyline")
         // GBK, as old CAD programs read it, and the layer's colour on the layer.
         val text = file.readText(charset("GBK"))
         assertTrue("ANSI_936" in text && "野外点" in text && "\n420\n${0x123456}\n" in text, text.take(200))
@@ -369,7 +380,7 @@ class ExportFormatsTest {
         // What each layer's filter lets through, and what shows on the map.
         run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": "\"名称\" = 'F2'"}""")
         assertEquals(1, drawn(export("""{$merged, "srs": "EPSG:4547"}""")).count { it.layer == "断层" })
-        assertEquals(setOf("zk 2"), drawn(export("""{$merged, "srs": "EPSG:4490", "view": [113.99, 30.59, 114.005, 30.601]}""")).map { it.layer }.toSet() - "ZK")
+        assertEquals(setOf("zk 2", "zk_names 2"), drawn(export("""{$merged, "srs": "EPSG:4490", "view": [113.99, 30.59, 114.005, 30.601]}""")).map { it.layer }.toSet() - "ZK" - "ZK_names")
         run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": ""}""")
 
         // Only the one no projection takes is left: said as what it is.
@@ -377,6 +388,23 @@ class ExportFormatsTest {
         assertEquals(Workspace.NOTHING_TO_EXPORT, failure("""{$merged, "srs": "EPSG:4547", "view": [10, 10, 11, 11]}"""))
         assertTrue(File(root, "导出").list()!!.none { it.startsWith(".") }, "nothing half-written stays")
         assertTrue(run(Workspace.EXPORT, """{"format": "dxf", "layer": "ZK", "one_file": true}""") !is Outcome.Done, "one layer is one file already")
+    }
+
+    /** A layer alone too has the edges of its areas: a square with a hole is a fill and two lines, a layer of lines what it was. */
+    @Test
+    fun aLayersDrawingHasTheEdgesOfItsAreas() {
+        val before = drawn(export("""{"format": "dxf", "layer": "地块"}"""))
+        assertEquals(listOf("AcDbHatch", "AcDbPolyline"), before.map { it.kind })
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.5, 30.6], [114.5, 30.7], [114.4, 30.6]], [[114.46, 30.61], [114.48, 30.61], [114.48, 30.63], [114.46, 30.61]]]}, "properties": {}}""")
+        run(Editing.ADD, """{"layer": "地块", "properties": {"名称": "没画的"}}""")
+        run(Editing.SAVE_ALL)
+        val now = drawn(export("""{"format": "dxf", "layer": "地块"}"""))
+        assertEquals(listOf("AcDbHatch", "AcDbHatch", "AcDbPolyline", "AcDbPolyline", "AcDbPolyline"), now.map { it.kind })
+        val line = now.last().geometry.getValue("coordinates").jsonArray
+        assertEquals(line.first().toString(), line.last().toString(), "closed")
+        assertEquals(listOf("AcDbPolyline"), drawn(export("""{"format": "dxf", "layer": "断层"}""")).map { it.kind })
+        assertEquals(listOf("地块.dxf", "断层.dxf", "野外点.dxf"), entries(export("""{"format": "dxf"}""")).sorted(), "nothing else in the zip")
     }
 
     @Test

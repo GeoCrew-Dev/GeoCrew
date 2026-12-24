@@ -8,6 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.geology.RowNumbers
 
 /** How the app is themed. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -178,8 +183,12 @@ class AppSettings(context: Context) {
         get() = prefs.getString(LAST_SEVEN, null)?.split(';').orEmpty()
         set(texts) = prefs.edit { putString(LAST_SEVEN, texts.joinToString(";")) }
 
-    /** Which Tianditu map project [projectId] shows (img, vec or ter); imagery by default. */
-    fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
+    /** Which basemap an earlier version had project [projectId] show, from before projects said so themselves; null when it said nothing. */
+    fun earlierBasemap(projectId: String): String? = prefs.getString(BASEMAP_KIND + projectId, null)
+
+    fun forgetEarlierBasemap(projectId: String) {
+        prefs.edit { remove(BASEMAP_KIND + projectId) }
+    }
 
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
     fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
@@ -193,10 +202,6 @@ class AppSettings(context: Context) {
 
     fun showEditors(projectId: String, on: Boolean) {
         prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
-    }
-
-    fun setBasemapKind(projectId: String, kind: String) {
-        prefs.edit { putString(BASEMAP_KIND + projectId, kind) }
     }
 
     fun markLocationAsked() {
@@ -241,6 +246,25 @@ class AppSettings(context: Context) {
     }
 
     /**
+     * The number last given on this phone to a point of layer [layerId] of project [projectId], and the section or hole it is of: the
+     * next goes on from there, not from whatever a teammate's phone sent meanwhile. Two who go on from the same one give the same number twice.
+     */
+    fun lastNumber(projectId: String, layerId: String): Pair<String, String?>? =
+        prefs.getString(LAST_NUMBER + projectId + "/" + layerId, null)?.split('\n', limit = 2)?.let { it[0] to it.getOrNull(1) }
+
+    /** Keeps the number a new row of layer [name] of the open project [about] (as project.current tells of it) was given, for the next to go on from ([lastNumber]). */
+    fun keepNumber(about: JsonObject?, name: String, values: JsonObject) {
+        val project = (about?.get("id") as? JsonPrimitive)?.contentOrNull ?: return
+        val layer = (about["layers"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.firstOrNull { (it["name"] as? JsonPrimitive)?.contentOrNull == name } ?: return
+        val (number, of) = RowNumbers.given(values.keys.toList(), values) ?: return
+        setLastNumber(project, (layer["id"] as? JsonPrimitive)?.contentOrNull ?: return, number, of)
+    }
+
+    fun setLastNumber(projectId: String, layerId: String, number: String, of: String?) {
+        prefs.edit { putString(LAST_NUMBER + projectId + "/" + layerId, listOfNotNull(number.replace('\n', ' '), of).joinToString("\n")) }
+    }
+
+    /**
      * The layers (by id) of project [projectId] that the crosshair does not
      * snap to. Kept on this phone only, as [placingLayer].
      */
@@ -255,6 +279,7 @@ class AppSettings(context: Context) {
         const val THEME = "theme"
         const val PLACING_LAYER = "placing_layer:"
         const val UNSNAPPED = "unsnapped_layers:"
+        const val LAST_NUMBER = "last_number:"
         const val DYNAMIC = "dynamic_color"
         const val OWN_FOLDER = "own_folder"
         const val LOCATION_ASKED = "location_asked"

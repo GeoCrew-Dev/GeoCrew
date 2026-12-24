@@ -3,7 +3,6 @@ package org.geocrew.android
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +48,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.Templates
+import org.geocrew.core.style.PointShape
 import org.geocrew.storage.Crs
+import org.geocrew.storage.NO_SHAPES
 
 /** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, its geometry type and its points' shape. */
 data class MapLayer(val name: String, val id: String, val color: Color, val count: Int, val visible: Boolean = true, val geometry: String? = "POINT", val shape: PointShape = PointShape.CIRCLE)
@@ -59,7 +61,7 @@ fun pointLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLaye
     val name = l.text("name") ?: return@mapNotNull null
     if (l.text("geometry") != "POINT") return@mapNotNull null
     val style = styleOf(l, layerColor(madeIndex(l)))
-    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", shape = style.shape)
+    MapLayer(name, l.text("id").orEmpty(), style.color.ui, counts(name), l.text("visible") != "false", shape = style.shape)
 }
 
 /** The project's layers of any geometry type (points, lines, areas), for adding a feature to one. */
@@ -67,7 +69,7 @@ fun drawLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLayer
     val name = l.text("name") ?: return@mapNotNull null
     val geometry = l.text("geometry") ?: return@mapNotNull null
     val style = styleOf(l, layerColor(madeIndex(l)))
-    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", geometry, style.shape)
+    MapLayer(name, l.text("id").orEmpty(), style.color.ui, counts(name), l.text("visible") != "false", geometry, style.shape)
 }
 
 /** When a layer listed by project.current was made among the layers: its colour stays when the list is reordered. */
@@ -205,6 +207,9 @@ fun NewLayerDialog(
     )
     var kind by remember { mutableStateOf(startKind) }
     var name by remember { mutableStateOf(free(suggestions.getValue(startKind))) }
+    // Points can be samples: a layer with a number, a time, a depth and the tests for each.
+    var samples by remember { mutableStateOf(false) }
+    val sampleName = stringResource(R.string.geo_layer_sample)
     var srs by remember { mutableStateOf(Crs.LONGITUDE_LATITUDE) }
     val trimmed = name.trim()
     val taken = existing.any { it.equals(trimmed, ignoreCase = true) }
@@ -241,7 +246,8 @@ fun NewLayerDialog(
                                 selected = kind == k,
                                 onClick = {
                                     // A suggested name follows the kind; one the user typed stays.
-                                    if (name == free(suggestions.getValue(kind))) name = free(suggestions.getValue(k))
+                                    if (name == free(suggestions.getValue(kind)) || (samples && name == free(sampleName))) name = free(suggestions.getValue(k))
+                                    samples = false
                                     kind = k
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(i, LayerKind.entries.size),
@@ -249,11 +255,18 @@ fun NewLayerDialog(
                         }
                     }
                 }
+                if (kinds && kind == LayerKind.POINT) {
+                    fun turn(on: Boolean) {
+                        if (name == free(if (samples) sampleName else suggested)) name = free(if (on) sampleName else suggested)
+                        samples = on
+                    }
+                    Choices(stringResource(R.string.geo_layer_what), listOf(Triple(stringResource(R.string.geo_layer_plain), !samples) { turn(false) }, Triple(sampleName, samples) { turn(true) }))
+                }
                 if (graph != null) CrsField(graph, srs, onPick = { srs = it }, near = near)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(trimmed, if (graph == null) null else srs, if (kinds) kind.template else null) }, enabled = valid) {
+            TextButton(onClick = { onCreate(trimmed, if (graph == null) null else srs, if (kinds && samples) Templates.SAMPLE.id else if (kinds) kind.template else null) }, enabled = valid) {
                 Text(stringResource(R.string.project_create))
             }
         },
@@ -281,8 +294,8 @@ enum class LayerKind(val template: String, val label: Int, val geometry: String,
     POLYGON("field-polygon", R.string.layer_kind_polygon, "POLYGON", R.string.add_part_polygon),
     ;
 
-    /** Whether a layer of [geometry] takes this kind: its own, or any kind for a layer of mixed geometry (GEOMETRY). */
-    fun takenBy(geometry: String?): Boolean = of(geometry).let { it == null || it == this }
+    /** Whether a layer of [geometry] takes this kind: its own, none for a table, or any kind for a layer of mixed geometry (GEOMETRY). */
+    fun takenBy(geometry: String?): Boolean = geometry != NO_SHAPES && of(geometry).let { it == null || it == this }
 
     companion object {
         /** The kind a layer of [geometry] holds (multi types too); null for mixed geometry, which takes any. */

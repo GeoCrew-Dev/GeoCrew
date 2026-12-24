@@ -38,6 +38,8 @@ class MapActionsTest {
             calls += "guide $longitude $latitude '$name'"
         }
 
+        override suspend fun view(): Pair<List<Double>, Double>? = null
+
         var answer: String? = null
         override suspend fun track(step: TrackStep): String? {
             calls += "track $step"

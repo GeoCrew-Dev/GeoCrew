@@ -51,16 +51,16 @@ class MapFeaturesTest {
         assertEquals(listOf(0.0, -(size + 2.0)), properties[MARK_OFFSET]!!.jsonArray.map { it.jsonPrimitive.content.toDouble() })
     }
 
-    // A layer's filter leaves features off the map, not out of the layer: a new point is numbered after them too.
+    // What a layer's filter leaves off the map is not read, only counted.
     @Test
-    fun aFeatureTheFilterLeavesOutIsStillFound() {
-        val layer = json("""{"features": [{"id": 1, "properties": {"点名": "D001"}}], "hidden": [{"id": 7, "properties": {"点名": "D002"}}, "不是要素"]}""")
-        assertEquals(listOf(1L, 7L), allFeatures(layer).map { fidOf(it) })
-        assertEquals("D002", featureOf(layer, 7)!!["properties"]!!.jsonObject["点名"]!!.jsonPrimitive.content)
-        assertEquals(null, featureOf(layer, 2))
-        assertEquals(listOf(false, true, false), listOf(1L, 7L, 2L).map { isFilteredOut(layer, it) })
-        assertEquals(emptyList<JsonObject>(), allFeatures(null))
-        assertEquals(false, isFilteredOut(json("""{"features": []}"""), 1))
+    fun whatTheFilterLeavesOutIsCounted() {
+        val layer = json("""{"features": [{"id": 1, "properties": {"点名": "D001"}}, "不是要素"], "hidden": 4}""")
+        assertEquals(5, countIn(layer))
+        assertEquals("D001", featureOf(layer, 1)!!["properties"]!!.jsonObject["点名"]!!.jsonPrimitive.content)
+        assertEquals(null, featureOf(layer, 7))
+        assertEquals(listOf(false, true), listOf(1L, 7L).map { isFilteredOut(layer, it) })
+        assertEquals(0, countIn(null))
+        assertEquals(false, isFilteredOut(json("""{"features": []}"""), 1), "nothing is left out")
     }
 
     /** A layer to be drawn only closer in is off the map until then, with its names; the others stay as they are. */

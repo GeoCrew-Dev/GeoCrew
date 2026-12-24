@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
+import com.google.zxing.WriterException
 import com.google.zxing.qrcode.QRCodeWriter
 
 /** [text] as a QR code, one pixel a module, black on white (ADR 0024). */
@@ -25,6 +26,14 @@ fun qrBitmap(text: String): Bitmap {
     val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8"))
     val pixels = IntArray(matrix.width * matrix.height) { i -> if (matrix.get(i % matrix.width, i / matrix.width)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
     return Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+}
+
+/** [text] as a QR code's squares, a row after another, dark ones true, without a margin; null when it is too long for one. */
+internal fun qrSquares(text: String): List<BooleanArray>? = try {
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8"))
+    List(matrix.height) { y -> BooleanArray(matrix.width) { x -> matrix.get(x, y) } }
+} catch (_: WriterException) {
+    null
 }
 
 /** A QR code of [text] on a white card, sharp at any size. */

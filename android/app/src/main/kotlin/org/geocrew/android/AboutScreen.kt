@@ -58,6 +58,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 
 private const val SOURCE = "https://github.com/GeoCrew-Dev/GeoCrew"
 
@@ -83,6 +84,7 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.ABOUT) },
             )
         },
     ) { padding ->

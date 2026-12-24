@@ -41,13 +41,9 @@ internal fun importRows(
     rows: List<Pair<JsonObject?, Map<String, JsonElement>>>,
     name: String,
 ): Project.Layer {
-    val described = buildJsonArray {
-        for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
-    }.toString()
     val made = File.createTempFile("geocrew-rows", ".gpkg").also { it.delete() }
     try {
-        VectorDataset.create(made.path, "GPKG").use { ds ->
-            ds.createLayer("made", geometry, srs, described)
+        newGeoPackage(made, "made", geometry, srs, fields) { ds ->
             ds.begin()
             for ((g, properties) in rows) {
                 LongWork.check()

@@ -2,6 +2,7 @@ package org.geocrew.storage
 
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.OwnShifts
 import org.geocrew.core.project.Places
@@ -12,8 +13,8 @@ class SameCrs(message: String) : Exception(message)
 /** A failure: GDAL does not know the CRS asked for. */
 class UnknownCrs(message: String) : Exception(message)
 
-/** What [reprojectLayer] made, and whether its positions are only an estimate ([Datums.estimate]). */
-data class Reprojected(val made: Made, val estimate: Boolean)
+/** What [reprojectLayer] made, whether its positions are only an estimate ([Datums.estimate]), and whether they are [torn] at the edge of a place Beijing 1954 is known in. */
+data class Reprojected(val made: Made, val estimate: Boolean, val torn: Boolean = false)
 
 /**
  * Adds to [project] a new layer [name]: the saved features of [layer] with
@@ -46,5 +47,9 @@ fun reprojectLayer(project: Project, layer: String, srs: String, name: String, r
     val rows = kept.map { i -> moved[i] to features[i].properties.filterKeys { it in names } }
     val added = importRows(project, own.geometry?.uppercase() ?: "GEOMETRY", to, fields, rows, name)
     val leftOut = features.size - kept.size
-    return Reprojected(Made(added, leftOut, if (leftOut > 0) ToolResult.NOT_TRANSFORMED else null), Datums.estimate(fromName, toName) && !OwnShifts.has(from) && !OwnShifts.has(to))
+    val estimate = Datums.estimate(fromName, toName) && !OwnShifts.has(from) && !OwnShifts.has(to)
+    // On Beijing 1954 at one end, it is known in a few places: in those it is no estimate, and across their edge there is a step.
+    val old = if (Beijing54.on(fromName)) from else to
+    val lie = if (estimate && Beijing54.on(fromName) != Beijing54.on(toName)) Crs.lieOnBeijing54(old, Crs.transform(kept.map { moved[it] }, to, Crs.LONGITUDE_LATITUDE)) else null
+    return Reprojected(Made(added, leftOut, if (leftOut > 0) ToolResult.NOT_TRANSFORMED else null), estimate && (lie?.metres == null || Datums.rough(fromName) != null && Datums.rough(toName) != null), lie?.torn == true)
 }

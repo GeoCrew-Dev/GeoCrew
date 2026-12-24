@@ -71,7 +71,11 @@ data class FormLayer(
  * the project as project.current describes it, whose words these must not
  * take ("layers" is the project's list), a tool that makes several layers
  * names them all in "new_layers", and "estimate": true says the last;
- * [savedOnly] ("saved_only") when the layer has unsaved edits, which did not go along.
+ * [savedOnly] ("saved_only") when the layer has unsaved edits, which did not go along;
+ * [teammates] ("teammates_left_out") how many more features were left out
+ * for being teammates' ([TEAMMATE]), beside the [leftOut] of another reason;
+ * [torn] ("torn") when the layer lies across the edge of a place its datum is
+ * known in, and is in two pieces there.
  */
 data class ToolResult(
     val layer: String?,
@@ -82,6 +86,8 @@ data class ToolResult(
     val figures: List<Pair<String, String>> = emptyList(),
     val common: List<Pair<String, Int>> = emptyList(),
     val savedOnly: Boolean = false,
+    val teammates: Int = 0,
+    val torn: Boolean = false,
 ) {
     companion object {
         /** Figures a tool that makes no layer gives, by name in the order given, each as text (field statistics, say). */
@@ -93,9 +99,11 @@ data class ToolResult(
         const val LAYER = "layer"
         const val LAYERS = "new_layers"
         const val ESTIMATE = "estimate"
+        const val TORN = "torn"
         const val SAVED_ONLY = "saved_only"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
+        const val TEAMMATES = "teammates_left_out"
 
         /** Left out for having no geometry, or an empty one. */
         const val EMPTY = "empty"
@@ -154,6 +162,12 @@ data class ToolResult(
         /** Left out of a fold's hinge for being one limb: planes that all dip about alike hold no one line. */
         const val ONE_LIMB = "one_limb"
 
+        /** Left out as one of fewer than three points of a group, which hold no plane. */
+        const val TOO_FEW = "too_few"
+
+        /** Left out as one of points nearly in a line, which hold no one plane. */
+        const val IN_LINE = "in_line"
+
         /** Not copied: a teammate's, of whose features the team lets this member keep none. */
         const val TEAMMATE = "teammate"
 
@@ -169,8 +183,11 @@ data class ToolResult(
         fun of(output: JsonElement?, params: JsonObject): ToolResult {
             val o = output as? JsonObject
             fun text(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
-            val count = (o?.get(LEFT_OUT) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-            val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
+            fun counted(key: String): Int {
+                val count = (o?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+                return if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
+            }
+            val leftOut = counted(LEFT_OUT)
             val made = (o?.get(LAYERS) as? JsonArray).orEmpty().count { (it as? JsonPrimitive)?.isString == true }
             fun said(key: String) = (o?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
             val figures = (o?.get(FIGURES) as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }
@@ -182,7 +199,7 @@ data class ToolResult(
             }
             return ToolResult(
                 text(o, LAYER) ?: text(params, "name").takeIf { figures.isEmpty() }, leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), said(ESTIMATE),
-                figures, common, said(SAVED_ONLY),
+                figures, common, said(SAVED_ONLY), counted(TEAMMATES), said(TORN),
             )
         }
     }

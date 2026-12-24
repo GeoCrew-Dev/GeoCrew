@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -81,6 +83,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.files.Tables
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
@@ -152,12 +156,15 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         tooLarge = stringResource(R.string.files_unzip_too_large),
         packing = stringResource(R.string.files_packing),
         changed = stringResource(R.string.files_changed),
+        tables = tableFailures(),
     )
     val addedText = stringResource(R.string.files_added_to)
     val importedText = stringResource(R.string.files_imported_to)
     val openText = stringResource(R.string.files_open)
     // A file of several layers, while the user picks which to import: its path and its layers as file.probe gives them.
     var importing by remember { mutableStateOf<Pair<String, List<JsonObject>>?>(null) }
+    // A file with layers that do not say their CRS, while the user says it ([PlaceDialog]).
+    var placing by remember { mutableStateOf<Placing?>(null) }
     val copiedText = stringResource(R.string.files_copied)
     val movedText = stringResource(R.string.files_moved)
     val zippedText = stringResource(R.string.files_zipped)
@@ -187,10 +194,19 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         query = null
     }
 
+    // What is new in the folder since it was last read (made, renamed, zipped, unzipped): the list goes to it, which it
+    // would otherwise keep above its first row on the screen, with nothing to be seen of it.
+    val list = rememberLazyListState()
+    var fresh by remember { mutableStateOf<String?>(null) }
+    var readOf by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(path, loads, hidden) {
         when (val listed = graph.invoke(FileActions.LIST, buildJsonObject { put("path", path); put("hidden", hidden) })) {
             is Outcome.Done -> {
                 val read = listingOf(listed.output.jsonObject)
+                val before = listing?.entries.orEmpty().map { it.path }.toSet()
+                fresh = if (readOf == "$path $hidden") read.entries.firstOrNull { it.path !in before }?.path else null
+                readOf = "$path $hidden"
                 listing = read
                 unreadable = false
                 // What has gone (renamed, moved, deleted) is no longer picked.
@@ -282,8 +298,12 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         // The photos and files that came with a GeoPackage's features. From a KMZ: the photos that came with the points and those that could not, and its links to other KMLs not followed.
         fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val more = listOf(
+            R.plurals.import_rows to count(ImportActions.ROWS),
+            R.plurals.import_unnamed to count(ImportActions.UNNAMED),
             R.plurals.import_off_map to count(ImportActions.OFF_MAP),
             R.plurals.import_rough to count(ImportActions.ROUGH),
+            R.plurals.import_beijing_torn to count(ImportActions.BEIJING_TORN),
+            R.plurals.import_beijing_metres to count(ImportActions.BEIJING_METRES),
             R.plurals.import_rough_raster to count(RasterActions.ROUGH),
             R.plurals.import_photos to count("photos"),
             R.plurals.import_attached to count("attached"),
@@ -296,20 +316,42 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         if (snackbar.tell((listOf(said.format(into)) + more).joinToString("\n"), openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
-    // Imports the file at [path] into [into], open now: its layers [layers], or all. Stopped by the user, nothing of it is left and nothing is said.
-    suspend fun importFile(path: String, into: String, layers: List<String>? = null) {
+    // Imports the file at [path] into [into], open now: its layers [layers], or all, those in [places] with what the user said of
+    // them. Stopped by the user, nothing of it is left and nothing is said.
+    suspend fun importFile(path: String, into: String, layers: List<String>? = null, places: Map<String, JsonObject> = emptyMap()) {
         val params = buildJsonObject {
             put("path", path)
             layers?.let { names -> putJsonArray("layers") { names.forEach { add(it) } } }
+            if (places.isNotEmpty()) put("places", JsonObject(places))
         }
         val outcome = stoppable(ImportActions.IMPORT, params) ?: return giveBack()
         finish(into, outcome, importedText)
+    }
+
+    // Imports [layers] of [read] (all, when null), having asked where those lie that do not say it: once for those that look alike.
+    suspend fun placeAndImport(path: String, into: String, read: List<JsonObject>, layers: List<String>? = null) {
+        fun nameOf(l: JsonObject) = (l["name"] as? JsonPrimitive)?.contentOrNull
+        val unsaid = read.filterNot(ImportActions::placed).mapNotNull(::nameOf).filter { layers == null || it in layers }
+        val looked = if (unsaid.isEmpty()) null else graph.invoke(ImportActions.LOOK, buildJsonObject { put("path", path); putJsonArray("layers") { unsaid.forEach { add(it) } } })
+        val (groups, near) = (looked as? Outcome.Done)?.let { unplacedOf(it.output.jsonObject) } ?: (emptyList<Unplaced>() to null)
+        if (groups.isEmpty()) importFile(path, into, layers) else placing = Placing(path, into, layers, groups, near)
     }
 
     // Adds [entry] to project [into], open now: a raster goes under its layers, staying where it is; vector data (a zip
     // of it too) is imported as layers of its own (ADR 0002), read in the probe's own process and picked from when several.
     suspend fun addFile(entry: FileEntry, into: String) {
         if (entry.kind == "raster") return finish(into, graph.invoke(RasterActions.ADD, buildJsonObject { put("path", entry.path) }), addedText)
+        // Excel, CSV and DBF come in as tables, sheets picked from when there are several; a CSV with shapes in it as any other file does.
+        if (Tables.reads(entry.name)) {
+            val looked = graph.invoke(ImportActions.TABLES, buildJsonObject { put("path", entry.path) })
+            if (looked !is Outcome.Done) return finish(into, looked, importedText)
+            val tables = (looked.output.jsonObject["tables"] as? JsonArray).orEmpty().map { it.jsonObject }
+            if (tables.size == 1) return importFile(entry.path, into)
+            if (tables.isNotEmpty()) {
+                importing = entry.path to tables
+                return
+            }
+        }
         val read = graph.invoke(FileActions.PROBE, buildJsonObject { put("path", entry.path) })
         val layers = ((read as? Outcome.Done)?.output?.jsonObject?.get("layers") as? JsonArray)?.map { it.jsonObject }
             // A table without geometry, like QGIS's styles in a GeoPackage, is no layer to pick.
@@ -320,7 +362,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 failure = texts.unreadable
             }
             layers != null && layers.size > 1 -> importing = entry.path to layers
-            else -> importFile(entry.path, into)
+            else -> placeAndImport(entry.path, into, layers.orEmpty())
         }
     }
 
@@ -369,6 +411,13 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         }
     }
     val shown = query?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> sorted.filter { it.name.contains(q, ignoreCase = true) } } ?: sorted
+    LaunchedEffect(fresh) {
+        val at = shown.indexOfFirst { it.path == fresh }
+        if (at < 0) return@LaunchedEffect
+        // Once the list has been laid out with it.
+        withFrameNanos {}
+        if (list.layoutInfo.visibleItemsInfo.none { it.key == fresh }) list.animateScrollToItem(at)
+    }
     // Only what is shown counts as picked: a search that hides a picked file leaves it alone.
     val pickedEntries = shown.filter { it.path in picked }
 
@@ -422,6 +471,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                 )
                             }
                         }
+                        HelpButton(Help.FILES)
                     },
                 )
             }
@@ -499,7 +549,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 unreadable -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_unreadable))
                 listing != null && sorted.isEmpty() -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_empty))
                 listing != null && shown.isEmpty() -> Empty(Icons.Rounded.SearchOff, stringResource(R.string.files_not_found))
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = list) {
                     items(shown, key = { it.path }) { entry ->
                         val isPicked = entry.path in picked
                         ListItem(
@@ -576,11 +626,11 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             // Into the open project; with none open (the file manager opened at home), into one picked first.
             addLabel = when {
-                // A CSV with geometry or a GeoJSON named .json counts as a document by its name, yet may import; reading it first
+                // A table or a GeoJSON named .json counts as a document by its name, yet may import; reading it first
                 // tells. A folder named so does not.
                 entry.folder -> null
                 entry.kind != "raster" && entry.kind != "vector" && entry.kind != "archive" &&
-                    entry.name.substringAfterLast('.').lowercase() !in setOf("csv", "json") -> null
+                    entry.name.substringAfterLast('.').lowercase() != "json" && !Tables.reads(entry.name) -> null
                 project != null -> stringResource(if (entry.kind == "raster") R.string.files_add_to else R.string.files_import_to, project.orEmpty())
                 else -> stringResource(if (entry.kind == "raster") R.string.files_add_to_project else R.string.files_import_to_project)
             },
@@ -668,7 +718,25 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             onImport = { names ->
                 importing = null
-                scope.launch { importFile(path, into, names) }
+                scope.launch { placeAndImport(path, into, layers, names) }
+            },
+        )
+    }
+    placing?.let { p ->
+        PlaceDialog(
+            graph, File(p.path).name, p.groups[p.places.size], p.places.size + 1 to p.groups.size, p.near,
+            onPick = { srs, swapped ->
+                val said = p.copy(places = p.places + (srs to swapped))
+                if (said.places.size < p.groups.size) {
+                    placing = said
+                } else {
+                    placing = null
+                    scope.launch { importFile(p.path, p.into, p.layers, said.byLayer()) }
+                }
+            },
+            onDismiss = {
+                placing = null
+                scope.launch { giveBack() }
             },
         )
     }

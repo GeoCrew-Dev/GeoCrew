@@ -20,6 +20,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.BadFunction
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
@@ -48,7 +49,8 @@ private fun named(of: String, tool: String, english: String): String =
  * is drawn from the spec's parameters (with the x- keys [ToolForm] reads)
  * and its menu group is in [GROUPS]. Each gives the project as
  * project.current describes it, with the new layer's name, how many features
- * were left out of it and why ([ToolResult]). Each can be stopped part way
+ * were left out of it and why ([ToolResult]). In a team's online project it is
+ * made of what this member may keep a copy of alone ([Kept]). Each can be stopped part way
  * ([LongWork]), which leaves the project as it was.
  */
 class AnalysisActions(private val workspace: Workspace) {
@@ -70,11 +72,28 @@ class AnalysisActions(private val workspace: Workspace) {
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
         }
         val layers = LAYER_KEYS.mapNotNull { (p[it] as? JsonPrimitive)?.contentOrNull }
-        return Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        val (result, teammates) = Kept.within(project, workspace.isOnline(project.name) && makesLayer(id, p)) {
+            Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        }
+        return if (teammates > 0 && result is ActionResult.Done) result.copy(output = withoutTeammates(result.output, teammates)) else result
+    }
+
+    // Whether tool [id] run with [p] makes a layer; the others give only figures to look at.
+    private fun makesLayer(id: String, p: JsonObject) = id != FIELD_STATS && !(id == SUMMARIZE && p.text("how") == BY_FIELD)
+
+    // [output] of a tool that was not given [count] features of teammates' ([Kept]): beside what else it left out, if anything.
+    private fun withoutTeammates(output: JsonElement?, count: Int): JsonObject {
+        val o = output as? JsonObject ?: JsonObject(emptyMap())
+        val others = (o[ToolResult.LEFT_OUT] as? JsonPrimitive)?.intOrNull ?: 0
+        return JsonObject(
+            o + if (others > 0) mapOf(ToolResult.TEAMMATES to JsonPrimitive(count))
+            else mapOf(ToolResult.LEFT_OUT to JsonPrimitive(count), ToolResult.WHY to JsonPrimitive(ToolResult.TEAMMATE)),
+        )
     }
 
     private fun made(project: Project, id: String, p: JsonObject, savedOnly: Boolean): ActionResult {
         var estimate = false
+        var torn = false
         val made = try {
             when (id) {
                 BUFFER -> {
@@ -329,14 +348,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
-                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate }.made
+                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate; torn = it.torn }.made
                 }
                 EXTRACT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val fids = (p["fids"] as? JsonArray)?.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
                     val condition = p.text("filter")
                     if (condition == null && fids == null) return ActionResult.Failed(NO_CONDITION, "filter or fids says which features")
-                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"), workspace.isOnline(project.name))
+                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"))
                 }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -406,6 +425,23 @@ class AnalysisActions(private val workspace: Workspace) {
                         p.text("by"), p.text("name") ?: named(layer, id, "hinge"),
                     )
                 }
+                OUTCROP -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: OUTCROP_METRES
+                    if (!(metres >= 10 && metres <= MAX_OUTCROP_METRES)) return ActionResult.Failed(OUT_OF_RANGE, "metres is from 10 to ${MAX_OUTCROP_METRES.toInt()}")
+                    outcropLayer(
+                        project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
+                        p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: named(layer, id, "outcrop"),
+                    )
+                }
+                PLANE_THROUGH -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val byField = p.text("heights_by") == BY_FIELD
+                    val raster = p.text("raster").takeIf { !byField }
+                    val height = p.text("height_field").takeIf { byField }
+                    if (raster == null && height == null) return ActionResult.Failed(NOT_PICKED, if (byField) "height_field names the field of the points' heights" else "raster names the DEM the points' heights are read from")
+                    planeThroughLayer(project, layer, raster, height, p.text("by"), p.text("name") ?: named(layer, id, "attitude"))
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -427,7 +463,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: BadFilter) {
             return ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
         } catch (e: BadCondition) {
-            return ActionResult.Failed(BAD_CONDITION, e.message ?: "bad condition")
+            return ActionResult.Failed(e.code, e.message ?: "bad condition")
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
@@ -454,6 +490,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(INVALID_SHAPES, e.message ?: "shapes that are not valid")
         } catch (e: NoSmallAreas) {
             return ActionResult.Failed(NO_SMALL, e.message ?: "no small area")
+        } catch (e: NoPlanes) {
+            return ActionResult.Failed(if (e.inLine) IN_LINE else TOO_FEW_FOR_A_PLANE, e.message ?: "no plane")
         } catch (e: OneLimb) {
             return ActionResult.Failed(ONE_LIMB, e.message ?: "one limb")
         } catch (e: NoDuplicates) {
@@ -483,7 +521,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
-        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
+        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.TORN.takeIf { torn }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
         return ActionResult.Done(JsonObject(workspace.about() + result(made) + said))
     }
 
@@ -504,6 +542,12 @@ class AnalysisActions(private val workspace: Workspace) {
         const val IDW = "analysis.idw"
         const val ROUTE = "analysis.route"
         const val APPARENT_DIP = "analysis.apparent_dip"
+        const val OUTCROP = "analysis.outcrop"
+        const val PLANE_THROUGH = "analysis.plane_through_points"
+
+        /** How far round a point its plane is followed, in metres: unless told, and at most, where the Earth's curve is still a few metres. */
+        const val OUTCROP_METRES = 500.0
+        const val MAX_OUTCROP_METRES = 10_000.0
         const val ATTITUDE_MEAN = "analysis.attitude_mean"
         const val FOLD_AXIS = "analysis.fold_axis"
 
@@ -607,6 +651,8 @@ class AnalysisActions(private val workspace: Workspace) {
             APPARENT_DIP to "视倾角",
             ATTITUDE_MEAN to "平均产状",
             FOLD_AXIS to "褶皱枢纽",
+            OUTCROP to "按产状推露线",
+            PLANE_THROUGH to "三个点求产状",
         )
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
@@ -721,6 +767,12 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The planes all dip about alike: one limb, no hinge. */
         const val ONE_LIMB = "one_limb"
 
+        /** No group has the three points a plane takes. */
+        const val TOO_FEW_FOR_A_PLANE = "too_few_for_a_plane"
+
+        /** The points lie nearly in one line, which holds no one plane. */
+        const val IN_LINE = "points_in_line"
+
         /** A layer's filter cannot be used (a field it names has gone, say), so there is no telling which features to work on. */
         const val BAD_FILTER = Workspace.BAD_FILTER
 
@@ -745,14 +797,23 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The team lets this member keep only their own features, and these are all teammates'. */
         const val TEAMMATES = "teammates"
 
+        /** A field that an expression names is not there. */
+        const val EXPRESSION_FIELD = "expression_field"
+
+        /** What can be wrong with an expression, a code each: anything else SQLite refuses is [BAD_CONDITION]. */
+        val EXPRESSION_FAILURES: List<String> = listOf(
+            BAD_CONDITION, EXPRESSION_FIELD, BadFunction.ARGUMENTS, BadFunction.OPEN, BadFunction.SELECT, BadFunction.PATTERN, BadFunction.UNIT,
+            BadFunction.LAYER, BadFunction.AREAS, BadFunction.CRS, BadFunction.METRES, BadFunction.DEGREES, BadFunction.ORDER, BadFunction.WIDE,
+        )
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
-            ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
-            NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
-        )
+            ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, TOO_FEW_FOR_A_PLANE, IN_LINE, BAD_FILTER, FILTERED_OUT,
+            NO_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
+        ) + EXPRESSION_FAILURES
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other", "points", "samples")
@@ -1077,7 +1138,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "old datum whose local seven parameters are known; the layer's own unless given. " +
                     "Features with no position go along; those PROJ cannot take to srs are left out (not_transformed). The result " +
                     "says estimate: true when the layer's CRS or srs is on Beijing 1954, New Beijing or Xian 1980 and the other is " +
-                    "not on the same one: PROJ mostly only estimates there, so tell the user. Refused (unknown_crs) for a CRS GDAL " +
+                    "not on the same one: PROJ mostly only estimates there, so tell the user; and torn: true when a layer on Beijing 1954 lies across the edge of a place PROJ knows it in (Ordos, the Tarim, the Pearl River mouth, the Beibu Gulf, the Yellow Sea), with a step of 45 to 75 m there. Refused (unknown_crs) for a CRS GDAL " +
                     "does not read and (same_crs) for the layer's own",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
@@ -1518,6 +1579,45 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱", "name": "产状_枢纽"}""",
             ),
             spec(
+                OUTCROP, "Outcrop from an attitude",
+                "Adds a layer of lines: for each point of [layer], where the plane of its fields [dip_direction] and [dip] should come out " +
+                    "at the surface within [metres] metres of it: where that plane, through the point at the height raster [raster] (a DEM " +
+                    "in metres) has there and going on straight, is as high as the ground. A first guess of where to look for a bed, a seam " +
+                    "or a fault farther on: no fold, fault or change of dip is known to it. Each keeps the point's values. Named [name] (the " +
+                    "layer's name and _outcrop unless given). Points whose fields make no plane (no_value), off the raster or on no data " +
+                    "(no_data), lines and areas (not_point) and features with no place (empty) are left out and counted. Refused " +
+                    "(not_points) for a layer with no points, (not_heights) for a raster of colours, (no_values) when no point has a plane " +
+                    "and (too_many) past $MAX_OUTCROPS points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": 10, "maximum": ${MAX_OUTCROP_METRES.toInt()}, "default": ${OUTCROP_METRES.toInt()}},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "raster": "高程", "metres": 500, "name": "产状_露线"}""",
+            ),
+            spec(
+                PLANE_THROUGH, "Attitude from three points",
+                "Adds a layer of points: the attitude of the plane through three points on one bed, seam, water table or fault, of all " +
+                    "points of [layer] or of those of each value of field [by], at the middle of them. Their heights in metres come from " +
+                    "raster [raster] (a DEM, for points on the ground) or, with [heights_by] field, from field [height_field] (for a depth " +
+                    "in a borehole taken from its mouth, say). Of more than three points the plane nearest to all of them. With the value " +
+                    "of [by], the count, the dip direction (empty for a level plane) and dip, and how far the farthest point lies from the " +
+                    "plane, in fields count, dip_direction, dip and off_m (个数, 倾向, 倾角 and 离面最远_米 in Chinese). Named [name] (the " +
+                    "layer's name and _attitude unless given). Points with no height (no_value), of a group of fewer than three (too_few) or " +
+                    "of one nearly in a line (in_line), lines and areas (not_point) and features with no place (empty) are left out and " +
+                    "counted. Refused (too_few_for_a_plane, points_in_line) when no group makes a plane",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "by": {"type": "string", "x-field-of": "layer"},
+                    "heights_by": {"type": "string", "enum": ["raster", "$BY_FIELD"], "default": "raster"},
+                    "raster": {"type": "string", "x-layer": "dem", "x-when": {"heights_by": ["raster"]}},
+                    "height_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": ["高程", "标高", "海拔", "elevation", "height", "altitude"], "x-when": {"heights_by": ["$BY_FIELD"]}},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "煤层底板点", "by": "煤层", "heights_by": "field", "height_field": "高程", "name": "煤层底板_产状"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1564,7 +1664,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION, ROUTE to ELEVATION,
-            APPARENT_DIP to GEOLOGY, ATTITUDE_MEAN to GEOLOGY, FOLD_AXIS to GEOLOGY,
+            APPARENT_DIP to GEOLOGY, ATTITUDE_MEAN to GEOLOGY, FOLD_AXIS to GEOLOGY, OUTCROP to GEOLOGY, PLANE_THROUGH to GEOLOGY,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */

@@ -54,9 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +72,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.style.Drawn
+import org.geocrew.core.style.LineKind
+import org.geocrew.core.style.PointShape
+import org.geocrew.storage.NO_SHAPES
 
 /**
  * One operation in a row's ⋮ menu (ADR 0017): its name and icon, whether it
@@ -89,25 +97,29 @@ fun MoreMenu(items: List<MoreItem?>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.files_more)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (item in items) {
-                if (item == null) {
-                    HorizontalDivider()
-                    continue
-                }
-                val color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current
-                DropdownMenuItem(
-                    text = { Text(stringResource(item.label), color = if (item.enabled) color else color.copy(alpha = 0.38f)) },
-                    leadingIcon = { Icon(item.icon, null, tint = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current) },
-                    trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
-                    enabled = item.enabled,
-                    onClick = {
-                        open = false
-                        item.run()
-                    },
-                )
-            }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { MoreItems(items) { open = false } }
+    }
+}
+
+/** What a menu lists of [items], null for a line between them; [onDone] closes it before what was tapped is done. */
+@Composable
+fun MoreItems(items: List<MoreItem?>, onDone: () -> Unit) {
+    for (item in items) {
+        if (item == null) {
+            HorizontalDivider()
+            continue
         }
+        val color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current
+        DropdownMenuItem(
+            text = { Text(stringResource(item.label), color = if (item.enabled) color else color.copy(alpha = 0.38f)) },
+            leadingIcon = { Icon(item.icon, null, tint = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current) },
+            trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
+            enabled = item.enabled,
+            onClick = {
+                onDone()
+                item.run()
+            },
+        )
     }
 }
 
@@ -123,7 +135,7 @@ fun LayerRow(
     title: String,
     detail: String?,
     visible: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     swatch: @Composable () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -162,7 +174,7 @@ fun LayerRow(
                 )
             }
         }
-        VisibilityButton(visible, onToggle)
+        if (onToggle != null) VisibilityButton(visible, onToggle)
         if (more != null) more() else Spacer(Modifier.width(48.dp))
     }
 }
@@ -185,10 +197,11 @@ fun VisibilityButton(visible: Boolean, onToggle: () -> Unit) {
 /**
  * A layer's look in small: a dot, a stroke or a patch in [colors], by what
  * the layer holds; a style by values or ranges gives its first colours, side
- * by side. Faded while the layer is hidden. Points show their [shape].
+ * by side. Faded while the layer is hidden. [look] says a point's shape, how
+ * a line runs, and the colour round a point or an area.
  */
 @Composable
-fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, shape: PointShape = PointShape.CIRCLE) {
+fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, look: Drawn? = null) {
     // Several colours side by side, each a band of its own: classes are not blended.
     val brush = if (colors.size > 1) {
         Brush.horizontalGradient(*colors.flatMapIndexed { i, c -> listOf(i.toFloat() / colors.size to c, (i + 1f) / colors.size to c) }.toTypedArray())
@@ -197,21 +210,54 @@ fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, shape
     }
     Box(Modifier.size(24.dp).alpha(if (visible) 1f else 0.38f), contentAlignment = Alignment.Center) {
         when (LayerKind.of(geometry)) {
-            LayerKind.LINE -> Box(Modifier.size(width = 20.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(brush))
-            LayerKind.POLYGON -> Box(
-                Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)),
-            )
-            else -> PointSymbol(shape, brush)
+            LayerKind.LINE -> if (look?.mark != null) MarkPiece(look, Modifier.size(width = 24.dp, height = 18.dp)) else if (look == null) {
+                Box(Modifier.size(width = 20.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(brush))
+            } else {
+                Canvas(Modifier.size(width = 22.dp, height = look.width.coerceIn(1f, SWATCH_LINE).dp)) {
+                    // Broken as a thin line is, or a wide one's strokes would not fit in it.
+                    val dashes = dashes(look.line, minOf(size.height, 3.dp.toPx()))
+                    drawLine(brush, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = dashes)
+                }
+            }
+            // A pattern is drawn in the colour of the edge, over a paler area, as on the map.
+            LayerKind.POLYGON -> if (look?.pattern != null) Canvas(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).border(1.5.dp, look.stroke?.ui ?: look.color.ui, RoundedCornerShape(4.dp))) {
+                drawRect(brush, alpha = 0.3f)
+                fillPattern(look, scale = 0.7f)
+            } else if (look == null || look.line == LineKind.SOLID) {
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, look?.stroke?.ui ?: Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)))
+            } else {
+                // Its edge broken, in the colour the map gives it: the area's own unless it has another.
+                Canvas(Modifier.size(20.dp)) {
+                    val wide = 1.5.dp.toPx()
+                    drawRect(brush, alpha = 0.4f)
+                    drawRect(look.stroke?.let { SolidColor(it.ui) } ?: brush, Offset(wide / 2, wide / 2), Size(size.width - wide, size.height - wide), style = Stroke(wide, pathEffect = dashes(look.line, wide)))
+                }
+            }
+            else -> if (look == null) {
+                PointSymbol(PointShape.CIRCLE, brush)
+            } else {
+                // As big as on the map, up to what a row has room for.
+                val radius = look.size.coerceIn(2f, SWATCH_POINT).dp
+                Canvas(Modifier.size(radius * 2)) { drawPoint(look.shape, center, radius.toPx(), POINT_RIM.dp.toPx(), brush, look.stroke?.ui ?: Color.White) }
+            }
         }
     }
 }
 
-/** A point of [shape] as the map draws it, 6 dp big, filled with [brush] from its left to its right. */
+// The biggest point (its radius) and the widest line a legend's row shows, in dp: bigger ones are shown as these.
+private const val SWATCH_POINT = 11f
+private const val SWATCH_LINE = 12f
+
+/** How a line [width] pixels wide is broken when it is of [kind]; null for an unbroken one. */
+fun dashes(kind: LineKind, width: Float): PathEffect? =
+    if (kind == LineKind.SOLID) null else PathEffect.dashPathEffect(FloatArray(kind.pattern.size) { kind.pattern[it] * width })
+
+/** A point of [shape] as the map draws it, 6 dp big, filled with [brush] from its left to its right, [round] round it. */
 @Composable
-fun PointSymbol(shape: PointShape, brush: Brush) {
+fun PointSymbol(shape: PointShape, brush: Brush, round: Color = Color.White) {
     // Drawn within its own width: colours side by side are shared out over the point, not over what is round it.
     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(12.dp)) { drawPoint(shape, center, 6.dp.toPx(), POINT_RIM.dp.toPx(), brush) }
+        Canvas(Modifier.size(12.dp)) { drawPoint(shape, center, 6.dp.toPx(), POINT_RIM.dp.toPx(), brush, round) }
     }
 }
 
@@ -351,6 +397,7 @@ fun LayerPropertiesDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val kind = when {
                     geometry == null -> "—"
+                    geometry == NO_SHAPES -> stringResource(R.string.layer_kind_table)
                     else -> LayerKind.of(geometry)?.let { stringResource(it.label) } ?: stringResource(R.string.layer_kind_mixed)
                 }
                 Property(stringResource(R.string.layer_property_kind), kind)

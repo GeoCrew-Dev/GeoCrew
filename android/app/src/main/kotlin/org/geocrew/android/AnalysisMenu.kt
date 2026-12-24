@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ControlPointDuplicate
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.Details
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterAlt
@@ -152,6 +153,8 @@ internal val TOOL_ICONS: Map<String, ImageVector> = mapOf(
     AnalysisActions.APPARENT_DIP to Icons.Rounded.Architecture,
     AnalysisActions.ATTITUDE_MEAN to Icons.Rounded.CompassCalibration,
     AnalysisActions.FOLD_AXIS to Icons.Rounded.Looks,
+    AnalysisActions.OUTCROP to Icons.Rounded.Layers,
+    AnalysisActions.PLANE_THROUGH to Icons.Rounded.Details,
 )
 
 /** The analysis tools by menu group, in the groups' order and the tools' own; a group with no tool is left out. */

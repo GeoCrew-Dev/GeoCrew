@@ -20,6 +20,18 @@ class DxfTest {
     }
 
     @Test
+    fun theNamesHaveALayerOfTheirOwnBesideEach() {
+        assertEquals(
+            listOf("一队A1", "0 2", "一队A1_名称") to listOf("一队A1_名称 2", "0_名称", "一队A1_名称_名称"),
+            Dxf.namesWithTexts(listOf("一队/A1", "0", "一队A1_名称"), "_名称"),
+            "one called so already keeps its name",
+        )
+        val (own, texts) = Dxf.namesWithTexts(listOf("长".repeat(300)), "_名称")
+        assertTrue(texts.single().endsWith("_名称") && texts.single().length <= 255 && own.single() != texts.single())
+        assertEquals("_名称", Dxf.namesWithTexts(listOf("?*"), "_名称").second.single())
+    }
+
+    @Test
     fun theTextIsAsHighAsSuitsTheDrawingWhateverOnePointDoes() {
         // Points every 100 m over 3 km by 1 km: 3000 / 150 = 20 m.
         val grid = (0..30).flatMap { i -> (0..10).map { j -> Xy(500_000 + 100.0 * i, 3_300_000 + 100.0 * j) } }

@@ -44,6 +44,38 @@ class MapSheetTest {
         assertNull(MapSheet.of(Box(-2e7, -1e7, 2e7, 1e7)))
     }
 
+    /** A3 at a scale of one's own: 390 by 225 mm of frame on its side, at 1:7500 2925 by 1687.5 m; 18 mm less high with a title block. */
+    @Test
+    fun biggerPaperAndATitleBlock() {
+        val sheet = MapSheet(true, 7500, Xy(0.0, 0.0), SheetSize.A3)
+        assertEquals(420.0 to 297.0, sheet.width to sheet.height)
+        assertEquals(2925.0 to 1687.5, sheet.ground.maxX * 2 to sheet.ground.maxY * 2)
+        assertEquals((225.0 - 18) * 7.5, MapSheet(true, 7500, Xy(0.0, 0.0), SheetSize.A3, block = true).ground.maxY * 2, 1e-9)
+        // What fits A4 at 1:10 000 fits A3 at a bigger scale, and on its side when that is asked for.
+        val view = Box(0.0, 0.0, 1700.0, 2200.0)
+        assertEquals(10_000 to false, MapSheet.of(view)!!.let { it.scale to it.landscape })
+        assertEquals(10_000 to true, MapSheet.of(view, SheetSize.A3, landscape = true)!!.let { it.scale to it.landscape })
+        assertEquals(5000, MapSheet.of(Box(0.0, 0.0, 1300.0, 1700.0), SheetSize.A3)!!.scale)
+        assertEquals(10_000, MapSheet.of(Box(0.0, 0.0, 1300.0, 1700.0))!!.scale)
+    }
+
+    /** Sheets side by side: they meet without a gap or lying over each other, cover all, and go as a page is read. */
+    @Test
+    fun sheetsSideBySideCoverTheGround() {
+        val one = MapSheet(false, 1000, Xy(9.0, 9.0)) // 180 by 225 m
+        val view = Box(1000.0, 2000.0, 1500.0, 2430.0)
+        val all = one.over(view)
+        assertEquals(3 to 2, one.gridOver(view))
+        assertEquals(6, all.size)
+        assertEquals(all[0].ground.maxX, all[1].ground.minX, 1e-9)
+        assertEquals(all[0].ground.minY, all[3].ground.maxY, 1e-9)
+        assertTrue(all[0].ground.minX <= 1000 && all[0].ground.maxY >= 2430 && all[5].ground.maxX >= 1500 && all[5].ground.minY <= 2000)
+        assertEquals(1250.0 to 2215.0, all.map { it.centre.x }.average() to all.map { it.centre.y }.average())
+        // Exactly as big as one, one is enough; a single point too.
+        assertEquals(1, one.over(Box(0.0, 0.0, 180.0, 225.0)).size)
+        assertEquals(1, one.over(Box(5.0, 5.0, 5.0, 5.0)).size)
+    }
+
     @Test
     fun theScalesAreTheUsualOnes() {
         assertEquals(listOf(100, 200, 250, 500, 1000, 2000, 2500, 5000, 10_000), MapSheet.SCALES.take(9))

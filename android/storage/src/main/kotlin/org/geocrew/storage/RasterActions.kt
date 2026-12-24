@@ -20,8 +20,10 @@ import org.geocrew.core.action.Aside
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.Shapes
 
 /**
  * Rasters under the open project's layers (GeoTIFF and the like, ADR 0006):
@@ -61,7 +63,11 @@ class RasterActions(
             }
             refusal(info, file)?.let { return@RasterAction it }
             project.addRaster(file, withVersion(info, file), p.text("name"))
-            val rough = Datums.rough(((info["crs"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull) != null
+            val crs = ((info["crs"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+            // On Beijing 1954 and wholly in a place it is known in, it lies well.
+            val corners = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }?.let { (west, south, east, north) -> listOf(Shapes.Xy(west, south), Shapes.Xy(east, south), Shapes.Xy(east, north), Shapes.Xy(west, north)) }
+            val known = Beijing54.on(crs) && corners?.let { Beijing54.lie(it) }?.metres != null
+            val rough = Datums.rough(crs) != null && !known
             ActionResult.Done(if (rough) JsonObject(workspace.about() + (ROUGH to JsonPrimitive(1))) else workspace.about())
         },
         RasterAction(
