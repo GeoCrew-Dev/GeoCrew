@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Numbers
@@ -132,6 +133,7 @@ import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.OriginalActions
 import org.geocrew.storage.Workspace
 
 /** A layer of the open project, in its colour on the map, with its fields and how many features it has once read. */
@@ -159,6 +161,8 @@ data class LayerInfo(
     val filter: String? = null,
     /** Too big for this phone's memory: not on the map nor in a table. */
     val tooBig: Boolean = false,
+    /** The file of the user's it is changed with (ADR 0005); null for none. */
+    val original: OriginalInfo? = null,
 )
 
 /** A group in the layer list (ADR 0017): its id, name, whether it is a vector layer, whether it shows, and what is in it in order, by the keys of its [rows]. */
@@ -221,6 +225,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         group = (listed["group"] as? JsonPrimitive)?.contentOrNull,
         shown = (listed["visible"] as? JsonPrimitive)?.contentOrNull != "false",
         filter = (listed["filter"] as? JsonPrimitive)?.contentOrNull,
+        original = OriginalInfo.of(listed),
     )
 }
 
@@ -480,6 +485,13 @@ fun LayersScreen(
         }
     }
 
+    // Tries again to write what was changed in [layer] into its file; what came of it is said until it is tapped away.
+    fun writeOriginal(layer: LayerInfo) = scope.launch {
+        val done = graph.invoke(OriginalActions.WRITE, buildJsonObject { put("layer", layer.name); put("language", AppLanguage.speaking(context)) })
+        loads++
+        failure = if (done is Outcome.Done) writtenText(context.resources, done.output.jsonObject)?.first else texts.of(done)
+    }
+
     // Rows drag among the rows beside them; a group's open layers go with it. The drop saves where the row ended up.
     reorder.canMove = { key, to -> besides(draft ?: tree, key, to) }
     reorder.onMove = { key, to -> draft = movedRow(draft ?: tree, key, to) }
@@ -528,6 +540,7 @@ fun LayersScreen(
                         unsentText.takeIf { layer.unsent },
                         stringResource(R.string.layer_shown_closer).takeIf { layer.style.zoom > 0 },
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
+                        layer.original?.let { if (it.waiting == 0) stringResource(R.string.original_of, it.name) else pluralStringResource(R.plurals.original_waiting, it.waiting, it.name, it.waiting) },
                     ).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = if (table) null else ({ display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) }),
@@ -573,6 +586,10 @@ fun LayersScreen(
                                 }.takeIf { !table },
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
+                            ) + listOfNotNull(
+                                MoreItem(R.string.original_write, Icons.Rounded.Save) { writeOriginal(layer) }.takeIf { (layer.original?.waiting ?: 0) > 0 },
+                                MoreItem(R.string.original_leave, Icons.Rounded.LinkOff) { display(OriginalActions.LEAVE, buildJsonObject { put("layer", layer.name) }) }.takeIf { layer.original != null },
+                            ) + listOf(
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
                                 MoreItem(R.string.layer_copy, Icons.Rounded.FileCopy) { copying = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },

@@ -169,6 +169,27 @@ One of them couldn't, and then none of them stay, so you are never left with hal
 - Importing makes a copy instead of opening the other person's file: that file may be in WeChat or the Downloads folder and can be cleared at any time. Once it is copied into the project, the data goes with the project, and backups, sync and export all treat it the same.
 - A file that does not say its coordinate system always asks, and never guesses for you: with a wrong guess the points land hundreds of kilometres away, or only a hundred metres off and looking fine, which is more dangerous than not importing at all.
 
+## Editing a file in place (GeoPackage, Shapefile)
+
+(Experimental: not tried on a phone yet)
+
+An import copies the data into the project and leaves the file alone. To have your changes written back into the file (when a computer and a phone take turns with one Shapefile, say), edit it in place:
+
+1. In the file manager, tap the `.gpkg` or `.shp` file and choose **Edit this file in place**.
+2. Read what it says, then tap **Open to edit**. Its layers are in the project now; the layers page says **of faults.shp**.
+3. Change them like any other layer: values, shapes, new features, deletions.
+4. Tap **Save** on the map. After the project, the file is written too, and the message says so.
+
+- Before the first time, a copy of the file as it was is kept beside it, with `original` in its name (`faults.original.shp`). This happens once; delete the copy yourself when you don't need it.
+- Only the features you changed are written; nothing else in the file changes. A Shapefile in GBK stays in GBK.
+- The file is never half written: a whole new one is made beside it, then takes its place at once. If the power goes, the file is either as before or as after.
+- If it couldn't be written, you are told why, and the layers page says how many changes are not in the file yet. Once that is put right, choose **Write into the original file** in the layer's ⋮ menu.
+- Nothing is written while another app has the file open, or when another app has changed it since you opened it, so as not to undo that. Export the layer as a new file then.
+- A field you add to the layer in the project isn't in the file: its values are in the project only.
+- Writing needs free space three times the size of the file.
+- To stop writing back, choose **Don't change the original any more** in the layer's ⋮ menu. It is then a layer like any other.
+- Shapefiles without their `.shx` or `.dbf`, zips, KML and other formats, and team projects can't be edited this way.
+
 ## Importing a table (Excel, CSV, DBF)
 
 Assay results, a list of boreholes and other tables without places can be in a project too, kept and synced with its layers.

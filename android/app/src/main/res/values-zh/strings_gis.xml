@@ -375,4 +375,35 @@
     </plurals>
     <string name="table_replace_none">「%1$s」这一列里没有找到「%2$s」。</string>
     <string name="table_replace_not_yours">团队里你不能改这个图层。要改的话找组长。</string>
+    <!-- 在原文件上改 -->
+    <string name="original_edit">在原文件上改</string>
+    <string name="original_about">「%1$s」里的图层会放进工程「%2$s」。在工程里改完、点了保存，就写进这个文件。</string>
+    <string name="original_about_copy">第一次写之前，会在旁边留一份现在的样子，名字里带「原件」。</string>
+    <string name="original_go">打开来改</string>
+    <string name="original_tied">连着 %1$s 了。在地图上改完点保存，就写进这个文件。</string>
+    <string name="original_of">连着 %1$s</string>
+    <plurals name="original_waiting">
+        <item quantity="other">有 %2$d 处改动还没写进 %1$s</item>
+    </plurals>
+    <string name="original_write">写进原文件</string>
+    <string name="original_leave">以后不写进原文件了</string>
+    <string name="original_written">已保存，也写进了 %1$s。</string>
+    <string name="original_not_written">工程里保存好了，但没写进 %1$s。%2$s</string>
+    <plurals name="original_short">
+        <item quantity="other">有 %1$d 个值在那个文件里放不下，写进去的不完整。</item>
+    </plurals>
+    <string name="original_without">那个文件里没有字段「%1$s」，这些值只在工程里有。</string>
+    <string name="original_format">只有 GeoPackage（.gpkg）和 Shapefile（.shp）能在原文件上改。这个文件请用「导入到工程」。</string>
+    <string name="original_project">这是一个同勘工程，不是数据文件。请当成工程打开。</string>
+    <string name="original_team">团队工程里的图层不写进别的文件。要文件的话，用「导出」。</string>
+    <string name="original_twice">这个工程里已经有图层连着这个文件了。</string>
+    <string name="original_gone">文件不在原来的地方了。要是挪走或改了名，先放回去，再在图层的 ⋮ 里点「写进原文件」。</string>
+    <string name="original_incomplete">这个 Shapefile 缺 .shx 或 .dbf。把它的几个文件放在同一个文件夹里，名字要一样。</string>
+    <string name="original_in_use">别的应用正开着这个文件。先在那边关掉，再在图层的 ⋮ 里点「写进原文件」。</string>
+    <string name="original_changed">这个文件后来被别的应用改过。怕盖掉那边的改动，没有写。要留住你的改动，把这个图层导出成一个新文件。</string>
+    <string name="original_in_use_now">别的应用正开着这个文件，先在那边关掉。</string>
+    <string name="original_no_place">它所在的文件夹现在写不进东西。在存储卡或 U 盘上的，重新插好，再在图层的 ⋮ 里点「写进原文件」；或者把图层导出成一个新文件。</string>
+    <string name="original_no_place_now">它所在的文件夹写不进东西。把文件复制到 GeoCrew 文件夹里，再在那里打开来改。</string>
+    <string name="original_no_room">手机快满了：写的时候要用到文件三倍大小的地方。清出一些空间，再在图层的 ⋮ 里点「写进原文件」。</string>
+    <string name="original_swapped">这个文件的坐标是北坐标在前，不能在原文件上改。请用「导入到工程」。</string>
 </resources>

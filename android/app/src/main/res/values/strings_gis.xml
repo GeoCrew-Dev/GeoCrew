@@ -397,4 +397,37 @@
     </plurals>
     <string name="table_replace_none">“%2$s” is nowhere in the column %1$s.</string>
     <string name="table_replace_not_yours">You may not change this layer in the team. Ask the leader.</string>
+    <!-- A file changed in its place -->
+    <string name="original_edit">Edit this file in place</string>
+    <string name="original_about">The layers of “%1$s” go into the project “%2$s”. What you change there and save is written into this file.</string>
+    <string name="original_about_copy">Before the first time, a copy of the file as it is now is kept beside it, with “original” in its name.</string>
+    <string name="original_go">Open to edit</string>
+    <string name="original_tied">Tied to %1$s. What you change and save on the map is written into it.</string>
+    <string name="original_of">of %1$s</string>
+    <plurals name="original_waiting">
+        <item quantity="one">%2$d change not in %1$s yet</item>
+        <item quantity="other">%2$d changes not in %1$s yet</item>
+    </plurals>
+    <string name="original_write">Write into the original file</string>
+    <string name="original_leave">Don\'t change the original any more</string>
+    <string name="original_written">Saved, in %1$s too.</string>
+    <string name="original_not_written">Saved in the project, but not in %1$s. %2$s</string>
+    <plurals name="original_short">
+        <item quantity="one">%1$d value did not fit there and was cut.</item>
+        <item quantity="other">%1$d values did not fit there and were cut.</item>
+    </plurals>
+    <string name="original_without">It has no field %1$s: those values are in the project only.</string>
+    <string name="original_format">Only GeoPackage (.gpkg) and Shapefile (.shp) files can be edited in place. Import this one instead.</string>
+    <string name="original_project">This is a GeoCrew project, not a data file. Open it as a project.</string>
+    <string name="original_team">In a team project nothing is written into files. Export the layer instead.</string>
+    <string name="original_twice">A layer of this project is tied to this file already.</string>
+    <string name="original_gone">The file is not where it was. If it was moved or renamed, put it back, then choose “Write into the original file” in the layer\'s ⋮ menu.</string>
+    <string name="original_incomplete">The Shapefile lacks its .shx or .dbf file. Put all its files in one folder, with the same name.</string>
+    <string name="original_in_use">Another app has the file open. Close it there, then choose “Write into the original file” in the layer\'s ⋮ menu.</string>
+    <string name="original_changed">Another app has changed the file since. So as not to undo that, nothing was written. Export this layer as a new file to keep your changes.</string>
+    <string name="original_in_use_now">Another app has the file open. Close it there first.</string>
+    <string name="original_no_place">Nothing can be written into its folder now. If it is on a card or a USB stick, plug that in again, then choose “Write into the original file” in the layer\'s ⋮ menu; or export the layer as a new file.</string>
+    <string name="original_no_place_now">Nothing can be written into its folder. Copy the file into the GeoCrew folder and edit it there.</string>
+    <string name="original_no_room">The phone is nearly full: writing needs three times the size of the file. Free some space, then choose “Write into the original file” in the layer\'s ⋮ menu.</string>
+    <string name="original_swapped">This file has its northings first, and can\'t be edited in place. Import it instead.</string>
 </resources>

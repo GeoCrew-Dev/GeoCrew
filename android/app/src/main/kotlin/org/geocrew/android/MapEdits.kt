@@ -5,6 +5,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChildActions
+import org.geocrew.storage.OriginalActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.FormActions
 import org.geocrew.storage.SyncActions
@@ -44,19 +46,27 @@ class MapEditTexts(
     val moved: String,
     val changeLayer: String,
     val saved: String,
+    /** What layer.original.write did, in words, and whether all is well; null for nothing. */
+    val written: (JsonObject) -> Pair<String, Boolean>? = { null },
+    val language: String = "en",
 )
 
 @Composable
-fun mapEditTexts() = MapEditTexts(
-    me = stringResource(R.string.conflict_me),
-    outside = stringResource(R.string.position_outside),
-    added = stringResource(R.string.place_added),
-    addedHidden = stringResource(R.string.place_added_hidden),
-    changedHidden = stringResource(R.string.changed_hidden),
-    moved = stringResource(R.string.moved),
-    changeLayer = stringResource(R.string.change_layer),
-    saved = stringResource(R.string.saved),
-)
+fun mapEditTexts(): MapEditTexts {
+    val context = LocalContext.current
+    return MapEditTexts(
+        me = stringResource(R.string.conflict_me),
+        outside = stringResource(R.string.position_outside),
+        added = stringResource(R.string.place_added),
+        addedHidden = stringResource(R.string.place_added_hidden),
+        changedHidden = stringResource(R.string.changed_hidden),
+        moved = stringResource(R.string.moved),
+        changeLayer = stringResource(R.string.change_layer),
+        saved = stringResource(R.string.saved),
+        written = { output -> writtenText(context.resources, output) },
+        language = AppLanguage.speaking(context),
+    )
+}
 
 /**
  * What the map does to the project: each change goes through an action
@@ -452,8 +462,24 @@ internal class MapEdits(
         make(ChildActions.CREATE, buildJsonObject { put("layer", layer); put("name", name); put("kind", kind); put("language", language) })
     }
 
+    /**
+     * Writes what was just saved into the files of the user's that layers are of (ADR 0005): what came of it, in words,
+     * and whether all is well; null when no layer is of a file, or nothing in one changed.
+     */
+    suspend fun writeOriginals(): Pair<String, Boolean>? {
+        if (data.layers.none { OriginalInfo.of(it) != null }) return null
+        val done = invoke(OriginalActions.WRITE, buildJsonObject { put("language", words.language) })
+        reload()
+        return if (done is Outcome.Done) words.written(done.output.jsonObject) else texts.of(done) to false
+    }
+
     fun save() = once {
         if (!act(Editing.SAVE_ALL, NONE)) return@once
+        writeOriginals()?.let { (said, all) ->
+            snackbar.currentSnackbarData?.dismiss()
+            scope.launch { if (all) snackbar.showSnackbar(said, duration = SnackbarDuration.Long) else data.failure = said }
+            return@once
+        }
         // An online project's edits go to the team at once (ADR 0018): what reaches it no longer stays on the phone.
         if (team.online) {
             team.afterSave = true

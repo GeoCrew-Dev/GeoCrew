@@ -699,7 +699,8 @@ fun MapScreen(
         open, draw,
         // What is kept of it goes first: once the project is closed there is nobody to do it, and it would be asked about again.
         onDrop = { scope.launch { graph.invoke(DraftActions.DROP); requestLeave() } },
-        onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
+        // What a file of the user's did not take is said first; leaving again closes: all is saved here.
+        onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) edits.writeOriginals().let { said -> if (said == null || said.second) close() else data.failure = said.first } } },
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )
     AiSheets(graph, open, onRan = { edits.show(it) })

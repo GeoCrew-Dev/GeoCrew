@@ -80,8 +80,8 @@ import org.maplibre.android.style.sources.GeoJsonSource
  */
 internal class Unplaced(val layers: List<String>, val x: Double?, val y: Double?, val guess: CrsGuess, val shapes: List<DoubleArray>)
 
-/** An import that waits for the user to say where [groups] lie, one after the other: [places], what was said of the first of them so far. */
-internal data class Placing(val path: String, val into: String, val layers: List<String>?, val groups: List<Unplaced>, val near: Pair<Double, Double>?, val places: List<Pair<String, Boolean>> = emptyList()) {
+/** An import that waits for the user to say where [groups] lie, one after the other: [places], what was said of the first of them so far; [inPlace] when the file itself is to be changed. */
+internal data class Placing(val path: String, val into: String, val layers: List<String>?, val groups: List<Unplaced>, val near: Pair<Double, Double>?, val places: List<Pair<String, Boolean>> = emptyList(), val inPlace: Boolean = false) {
     /** What was said, by layer, as layer.import takes it. */
     fun byLayer(): Map<String, JsonObject> = groups.zip(places).flatMap { (group, said) -> group.layers.map { it to buildJsonObject { put("srs", said.first); put("swapped", said.second) } } }.toMap()
 }

@@ -88,6 +88,7 @@ import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
+import org.geocrew.storage.OriginalActions
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
 
@@ -132,6 +133,9 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     var borrowed by remember { mutableStateOf<String?>(null) }
     // The file to add to a project while the user picks which.
     var pickingFor by remember { mutableStateOf<FileEntry?>(null) }
+    // Whether that file is to be changed where it is; and one the user is told so of before it is, with the project.
+    var inPlace by remember { mutableStateOf(false) }
+    var tying by remember { mutableStateOf<Pair<FileEntry, String>?>(null) }
     // The file to add to a new project while the user names it, and the names that are taken.
     var newFor by remember { mutableStateOf<Pair<FileEntry, List<String>>?>(null) }
     LaunchedEffect(Unit) {
@@ -160,6 +164,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     )
     val addedText = stringResource(R.string.files_added_to)
     val importedText = stringResource(R.string.files_imported_to)
+    val tiedText = stringResource(R.string.original_tied)
+    val swappedText = stringResource(R.string.original_swapped)
     val openText = stringResource(R.string.files_open)
     // A file of several layers, while the user picks which to import: its path and its layers as file.probe gives them.
     var importing by remember { mutableStateOf<Pair<String, List<JsonObject>>?>(null) }
@@ -328,6 +334,21 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         finish(into, outcome, importedText)
     }
 
+    // Ties the layers of the file at [path] to it in [into], open now: what is changed in them is written there (ADR 0005). [srs] is
+    // what the user said of one that does not say its CRS, asked for when it turns out so.
+    suspend fun editInPlace(path: String, into: String, srs: String? = null) {
+        val outcome = stoppable(OriginalActions.OPEN, buildJsonObject { put("path", path); srs?.let { put("srs", it) } }) ?: return giveBack()
+        if (srs == null && (outcome as? Outcome.Failed)?.code == ImportActions.NO_CRS) {
+            val looked = graph.invoke(ImportActions.LOOK, buildJsonObject { put("path", path) })
+            val (groups, near) = (looked as? Outcome.Done)?.let { unplacedOf(it.output.jsonObject) } ?: (emptyList<Unplaced>() to null)
+            if (groups.size == 1) {
+                placing = Placing(path, into, null, groups, near, inPlace = true)
+                return
+            }
+        }
+        finish(into, outcome, tiedText.format(File(path).name).replace("%", "%%"))
+    }
+
     // Imports [layers] of [read] (all, when null), having asked where those lie that do not say it: once for those that look alike.
     suspend fun placeAndImport(path: String, into: String, read: List<JsonObject>, layers: List<String>? = null) {
         fun nameOf(l: JsonObject) = (l["name"] as? JsonPrimitive)?.contentOrNull
@@ -371,7 +392,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         when (val opened = open()) {
             is Outcome.Done -> {
                 borrowed = name
-                addFile(entry, name)
+                if (inPlace) tying = entry to name else addFile(entry, name)
             }
             else -> failure = texts.of(opened)
         }
@@ -587,7 +608,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     packing?.let { (work, action) ->
         val title = when (action) {
             FileActions.ZIP -> R.string.files_zipping
-            ImportActions.IMPORT -> R.string.files_importing
+            ImportActions.IMPORT, OriginalActions.OPEN -> R.string.files_importing
             else -> R.string.files_unzipping
         }
         PackingDialog(stringResource(title), work, progress)
@@ -637,8 +658,15 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             onAdd = {
                 chosen = null
                 val into = project
+                inPlace = false
                 if (into != null) scope.launch { addFile(entry, into) } else pickingFor = entry
             },
+            onEdit = if (entry.folder || !changedInPlace(entry.name)) null else ({
+                chosen = null
+                val into = project
+                inPlace = true
+                if (into != null) tying = entry to into else pickingFor = entry
+            }),
             onDelete = {
                 chosen = null
                 deleting = listOf(entry)
@@ -731,12 +759,34 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                     placing = said
                 } else {
                     placing = null
-                    scope.launch { importFile(p.path, p.into, p.layers, said.byLayer()) }
+                    scope.launch {
+                        if (!p.inPlace) {
+                            importFile(p.path, p.into, p.layers, said.byLayer())
+                        } else if (swapped) {
+                            giveBack()
+                            failure = swappedText
+                        } else {
+                            editInPlace(p.path, p.into, srs)
+                        }
+                    }
                 }
             },
             onDismiss = {
                 placing = null
                 scope.launch { giveBack() }
+            },
+        )
+    }
+    tying?.let { (entry, into) ->
+        EditInPlaceDialog(
+            entry.name, into,
+            onDismiss = {
+                tying = null
+                scope.launch { giveBack() }
+            },
+            onOpen = {
+                tying = null
+                scope.launch { editInPlace(entry.path, into) }
             },
         )
     }

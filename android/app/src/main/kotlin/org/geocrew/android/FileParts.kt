@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
@@ -146,7 +147,7 @@ internal class FileTexts(
     val tooLarge: String,
     val packing: String,
     val changed: String,
-    /** What is wrong with a file of tables, by layer.import's code. */
+    /** What is wrong with a file of tables, or one to be changed in its place, by the action's code. */
     val tables: Map<String, String>,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
@@ -177,7 +178,7 @@ internal fun tableFailures(): Map<String, String> = mapOf(
     ImportActions.TABLE_TOO_BIG to stringResource(R.string.table_too_big, MOST_ROWS),
     ImportActions.OLD_EXCEL to stringResource(R.string.table_old_excel),
     ImportActions.LOCKED to stringResource(R.string.table_locked),
-)
+) + ORIGINAL_REFUSALS.mapValues { stringResource(it.value) }
 
 /**
  * While [work] zips, unzips or imports: [title] says which, with which of
@@ -350,6 +351,8 @@ internal fun FileSheet(
     onUnzip: () -> Unit,
     addLabel: String? = null,
     onAdd: () -> Unit = {},
+    // To change it where it is, for a file of a kind that is.
+    onEdit: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -378,6 +381,7 @@ internal fun FileSheet(
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
                 )
             }
+            if (onEdit != null) item(R.string.original_edit, Icons.Rounded.EditNote, onEdit)
             item(R.string.files_open, if (entry.folder) Icons.Rounded.FolderOpen else Icons.AutoMirrored.Rounded.OpenInNew, onOpen)
             item(R.string.files_pick, Icons.Rounded.CheckCircleOutline, onPick)
             if (!entry.folder) item(R.string.share, Icons.Rounded.Share, onShare)
