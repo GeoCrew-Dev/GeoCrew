@@ -60,10 +60,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -171,7 +171,7 @@ private fun HoldForHelp(onHelp: () -> Unit) {
             shape = CircleShape,
             color = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
-            modifier = Modifier.size(172.dp).semantics {
+            modifier = Modifier.size(172.dp).clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
                 // A screen reader's double tap and hold; a double tap alone does not call everyone out.
