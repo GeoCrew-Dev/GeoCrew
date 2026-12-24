@@ -111,8 +111,8 @@ import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.FormActions
 
-/** A field of a layer, as layer.features describes it. */
-data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null, val rule: FieldRule? = null, val ruleBroken: Boolean = false) {
+/** A field of a layer, as layer.features describes it; [number] for a record number that tells whose a record is (ADR 0026), which nobody types. */
+data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null, val rule: FieldRule? = null, val ruleBroken: Boolean = false, val number: Boolean = false) {
     /** The field as the edit buffer checks values against it. */
     fun field(): Field = Field(name, FieldType.of(type), range, options)
 }
@@ -193,11 +193,15 @@ fun FeatureForm(
     onTyped: ((FormDraft.Typed?) -> Unit)? = null,
     // What of these values, and of the position when it changed, is not as the layer's fields ask ([FieldRule]).
     check: (suspend (values: JsonObject, position: Position?) -> List<RuleBreak>)? = null,
+    // A record under a feature (ADR 0026), not a feature of the map; and for a feature the records under it, how many go with it.
+    record: Boolean = false,
+    records: (@Composable () -> Unit)? = null,
+    recordCount: Int = 0,
 ) {
     val onlineText = stringResource(R.string.online_no_hand_out)
     // What is deleted: a point, or with [area] a line (false) or an area (true).
-    val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
-    val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
+    val deleteText = stringResource(if (record) R.string.records_delete else when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
+    val deleteTitle = stringResource(if (record) R.string.records_delete_title else when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
     val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
     // As it opened: what the user has not touched is left without a word. Then what was typed before.
@@ -489,6 +493,7 @@ fun FeatureForm(
                         }
                         FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field }, said = said(field.name)?.text() ?: overtakenText(field.name, before, overtaken, texts))
                     }
+                    records?.invoke()
                     if (attachments != null) {
                         FormHeader(stringResource(R.string.attachments))
                         AttachmentStrip(
@@ -727,7 +732,10 @@ fun FeatureForm(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Rounded.DeleteOutline, null) },
             title = { Text(deleteTitle) },
-            text = { Text(stringResource(R.string.feature_delete_body)) },
+            text = {
+                val undone = stringResource(R.string.feature_delete_body)
+                Text(if (recordCount == 0) undone else pluralStringResource(R.plurals.records_go_too, recordCount, recordCount) + "\n" + undone)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -851,7 +859,7 @@ internal fun FieldPicker(field: FormField, text: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun FormHeader(text: String) {
+internal fun FormHeader(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,

@@ -296,4 +296,26 @@
     <string name="ai_action_layer_field_rule">设字段的默认值和检查</string>
     <string name="ai_action_form_defaults">新要素自动填的值</string>
     <string name="ai_action_form_check">检查一个要素</string>
+    <string name="ai_action_child_create">建一张子记录表</string>
+    <string name="ai_action_child_list">看一个要素的子记录</string>
+    <string name="ai_action_child_add">加一条子记录</string>
+    <string name="ai_action_feature_delete_whole">删除要素和它的子记录</string>
+    <string name="records_title">下面的记录</string>
+    <string name="records_about">一个地方量了几条产状、取了几个样，一条一条记在这里。</string>
+    <string name="records_count">%1$s：%2$d 条</string>
+    <string name="records_empty">（没有填）</string>
+    <string name="records_add">加一条%1$s</string>
+    <string name="records_new_kind">新的一类记录</string>
+    <string name="records_attitude">产状</string>
+    <string name="records_sample">样品</string>
+    <string name="records_bed">分层</string>
+    <string name="records_note">记事</string>
+    <string name="records_name">名称</string>
+    <string name="records_kind_about">这个图层的每个要素下面都能记，条数不限。它们单独存成一张表，图层列表里能看到，也能在那里加字段。</string>
+    <string name="records_make">新建</string>
+    <string name="records_delete">删除这条记录</string>
+    <string name="records_delete_title">删除这条记录？</string>
+    <plurals name="records_go_too">
+        <item quantity="other">下面的 %1$d 条记录也会一起删掉。</item>
+    </plurals>
 </resources>

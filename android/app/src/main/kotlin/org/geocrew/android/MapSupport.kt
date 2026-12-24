@@ -192,8 +192,12 @@ internal fun formFields(collection: JsonObject?): List<FormField> = collection?.
         (f["options"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
         FieldRule.of(f["rule"]),
         f["rule_broken"] == JsonPrimitive(true),
+        f["number_of"] != null,
     )
 }
+
+/** [formFields] without the record numbers, which nobody types. */
+internal fun shownFields(collection: JsonObject?): List<FormField> = formFields(collection).filterNot { it.number }
 
 /** A point feature's longitude and latitude, or null when it is not a point (a line, an area, no geometry). */
 internal fun coordinatesOf(feature: JsonObject): Pair<Double, Double>? {

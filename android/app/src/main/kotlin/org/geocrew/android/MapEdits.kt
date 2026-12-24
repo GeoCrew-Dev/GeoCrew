@@ -26,6 +26,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.PointNumbers
+import org.geocrew.storage.ChildActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.FormActions
 import org.geocrew.storage.SyncActions
@@ -405,8 +406,32 @@ internal class MapEdits(
         if (attachments != null) act(Editing.ATTACHMENTS, buildJsonObject { put("layer", layer); put("fid", fid); put("attachments", JsonArray(attachments)) })
     }
 
+    /** Feature [fid] goes, and the records under it with it: one step to undo. */
     fun delete(layer: String, fid: Long) = once {
-        if (startEditing(layer)) act(Editing.DELETE, buildJsonObject { put("layer", layer); put("fid", fid) })
+        val under = records(layer, fid).filter { it.rows.isNotEmpty() }
+        if (!startEditing(layer) || under.any { !startEditing(it.name) }) return@once
+        if (under.isEmpty()) {
+            act(Editing.DELETE, buildJsonObject { put("layer", layer); put("fid", fid) })
+        } else {
+            act(ChildActions.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { add(fid) } })
+        }
+    }
+
+    /** The records under feature [fid] of [layer] (ADR 0026), a table each; none for a layer that has no such tables. */
+    suspend fun records(layer: String, fid: Long): List<RecordTable> {
+        val listed = invoke(ChildActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) })
+        return (listed as? Outcome.Done)?.output?.jsonObject?.let(::recordTables).orEmpty()
+    }
+
+    /** A record with [values] in [table], for feature [fid] of [layer]. */
+    fun addRecord(layer: String, fid: Long, table: String, values: JsonObject) = once {
+        if (!startEditing(layer) || !startEditing(table)) return@once
+        act(ChildActions.ADD, buildJsonObject { put("layer", layer); put("fid", fid); put("table", table); put("values", values) })
+    }
+
+    /** A table [name] of records of a [kind] under [layer]. */
+    fun makeRecords(layer: String, name: String, kind: String, language: String) = once {
+        make(ChildActions.CREATE, buildJsonObject { put("layer", layer); put("name", name); put("kind", kind); put("language", language) })
     }
 
     fun save() = once {

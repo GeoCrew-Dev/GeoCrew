@@ -34,6 +34,7 @@ import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.ChildActions
 import org.geocrew.storage.DraftActions
 import org.geocrew.storage.CoordinateTool
 import org.geocrew.storage.FormActions
@@ -245,6 +246,7 @@ class AppGraph(private val app: Application) {
         CalculateActions(ws).actions.forEach(registry::register)
         DraftActions(ws).actions.forEach(registry::register)
         FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)
+        ChildActions(ws).actions.forEach(registry::register)
         StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)

@@ -921,10 +921,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     }
 
     // Fields as actions give them: each its name, its type, its range or options when it has them, and its rule in the
-    // form ([FieldRule]), with rule_broken when an expression in that names a field the layer has not.
+    // form ([FieldRule]), with rule_broken when an expression in that names a field the layer has not; a record number says so.
     private fun fieldsJson(project: Project, layer: String, fields: List<Field>): List<JsonObject> {
         val rules = Forms.rules(project, layer)
+        // The record numbers that tell which rows of a table are whose (ADR 0026) are not for people to write.
+        val numbers = project.data(Children::all).flatMap { listOf(it.child to it.link, it.parent to it.key) }.filter { it.first == layer }.map { it.second }.toSet()
         return fields.map { f ->
+            if (f.name in numbers) return@map JsonObject(fieldJson(f) + ("number_of" to JsonPrimitive("record")))
             val rule = rules[f.name] ?: return@map fieldJson(f)
             val broken = rule.expressions.any { LayerFilters.missing(project, layer, it) != null }
             JsonObject(fieldJson(f) + ("rule" to rule.json()) + if (broken) mapOf("rule_broken" to JsonPrimitive(true)) else emptyMap())
@@ -936,6 +939,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         put("type", f.type.name.lowercase())
         f.range?.let { put("range", it.toJson()) }
         f.options?.let { put("options", JsonArray(it.map(::JsonPrimitive))) }
+    }
+
+    /** [change] of the project's layers and of [layer]'s fields, with nothing unsaved: the project as it is then, or why not. */
+    internal fun changingLayers(project: Project, layer: String, change: () -> Unit): ActionResult {
+        unsaved()?.let { return it }
+        val ended = changeFields(project, layer, change)
+        return ActionResult.Done(about(), endsUndo = ended)
     }
 
     // A change to [layer]'s fields: every layer stops being edited, with nothing unsaved, and the project's file is

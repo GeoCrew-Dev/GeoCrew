@@ -262,7 +262,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         filterBroken = collection["filter_broken"] == JsonPrimitive(true)
         total = countIn(collection)
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
-        val read = formFields(collection)
+        val read = shownFields(collection)
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
         fields = listOf(FormField(FID, "integer64")) + read
         rows = collection["features"]?.jsonArray.orEmpty().mapNotNull { f ->

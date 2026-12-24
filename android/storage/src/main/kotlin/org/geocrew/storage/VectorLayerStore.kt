@@ -35,12 +35,15 @@ import org.geocrew.nativelib.VectorDataset
  * follows random writes: both or neither for GeoPackage and Shapefile.
  */
 class VectorLayerStore internal constructor(
-    private val dataset: VectorDataset,
+    // Asked for each time: a project opens its file anew under a layer being edited when it makes a table (Project.relearn).
+    private val from: () -> VectorDataset,
     private val layer: String,
     private val layerId: String?,
     private val changes: Changes?,
 ) : LayerStore {
-    constructor(dataset: VectorDataset, layer: String, layerId: String? = null) : this(dataset, layer, layerId, null)
+    constructor(dataset: VectorDataset, layer: String, layerId: String? = null) : this({ dataset }, layer, layerId, null)
+
+    private val dataset: VectorDataset get() = from()
 
     private val info = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject
 

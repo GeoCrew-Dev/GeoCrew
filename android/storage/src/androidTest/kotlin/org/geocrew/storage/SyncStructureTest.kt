@@ -622,6 +622,39 @@ class SyncStructureTest {
         assertEquals(emptyMap(), workspace.current!!.forms)
     }
 
+    /** Records under a point (ADR 0026): the table goes to the team saying whose it is, the first record writes the point's id in the team on it; one a teammate made comes in as one. */
+    @Test
+    fun recordsGoToTheTeamAndATeammatesTableComesIn() {
+        shared("一对多")
+        ChildActions(workspace).actions.forEach(registry::register)
+        output(run(SyncActions.NOW))
+        output(run(ChildActions.CREATE, """{"layer": "野外点", "name": "产状", "kind": "attitude", "language": "zh"}"""))
+        output(run(SyncActions.NOW))
+        val child = workspace.current!!.layers.single { it.name == "产状" }.id
+        val point = workspace.current!!.rowId(layerId, feature("野外点", "D001").fid)!!
+        assertEquals("None", server.layers.getValue(child).geometryType)
+        val said = server.layers.getValue(child).form!!.getValue("value").jsonObject.getValue("child_of").jsonObject
+        assertEquals(listOf(layerId, ids("产状").getValue("所属记录号"), ids().getValue("记录号")), listOf("layer", "field", "key").map { said.text(it) })
+        for (l in listOf("野外点", "产状")) output(run(Editing.START, """{"layer": "$l"}"""))
+        output(run(ChildActions.ADD, """{"layer": "野外点", "fid": ${feature("野外点", "D001").fid}, "table": "产状", "values": {"倾向": 135}}"""))
+        output(run(Editing.SAVE_ALL))
+        output(run(SyncActions.NOW))
+        assertEquals(listOf(point), sent(said.text("key")))
+        assertEquals(listOf(point), sent(said.text("field")))
+
+        val (theirs, link, note) = List(3) { java.util.UUID.randomUUID().toString() }
+        server.layers[theirs] = Layer(theirs, "None", "EPSG:4490", mutableListOf(field(note, "记事", "string"), field(link, "所属", "string")))
+        server.ask(theirs, Json.parseToJsonElement("""{"child_of": {"layer": "$layerId", "field": "$link", "key": "${said.text("key")}"}}"""), "m2")
+        output(run(SyncActions.NOW))
+        val come = workspace.current!!.layers.single { it.id == theirs }
+        assertEquals(NO_SHAPES, come.geometry)
+        assertEquals(setOf("产状", come.name), output(run(ChildActions.LIST, """{"layer": "野外点"}""")).getValue("tables").jsonArray.map { it.jsonObject.text("table") }.toSet())
+        // It takes rows at once, though the file was open when it came.
+        for (l in listOf("野外点", come.name)) output(run(Editing.START, """{"layer": "$l"}"""))
+        output(run(ChildActions.ADD, """{"layer": "野外点", "fid": ${feature("野外点", "D001").fid}, "table": "${come.name}", "values": {"记事": "下雨"}}"""))
+        output(run(Editing.SAVE_ALL))
+    }
+
     // A layer the team took, the answer lost, drawn otherwise before the next sync: the team hears how.
     @Test
     fun aStyleSetBeforeALayersArrivalIsHeardOfGoes() {

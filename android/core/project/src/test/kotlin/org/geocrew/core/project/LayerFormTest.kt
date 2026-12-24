@@ -56,4 +56,21 @@ class LayerFormTest {
         val form = json("""{"order": 1, "fields": {"a": {"required": true}, "b": {"unique": true}}}""")
         assertEquals(json("""{"order": 1, "fields": {"x": {"required": true}}}"""), LayerForm.moved(form, mapOf("a" to "x")))
     }
+
+    /** Whose records they are is told by ids, beside the rules; a field that takes the team's id takes it there too. */
+    @Test
+    fun whoseRecordsTheyAre() {
+        val rules = json("""{"fields": {"dip": {"required": true}, "of": {"hint": 1}}}""")
+        val form = LayerForm.withParent(rules, ChildOf("points", "of", "id"))
+        assertEquals(ChildOf("points", "of", "id"), LayerForm.childOf(form))
+        assertEquals(rules["fields"], form["fields"])
+        assertNull(LayerForm.childOf(rules))
+        assertNull(LayerForm.childOf(json("""{"child_of": {"layer": "points", "field": ""}}""")))
+
+        assertEquals(ChildOf("points", "of", "ID"), LayerForm.childOf(LayerForm.readdressed(form, "beds", "points", "id", "ID")))
+        val own = LayerForm.readdressed(form, "beds", "beds", "of", "OF")
+        assertEquals(ChildOf("points", "OF", "id"), LayerForm.childOf(own))
+        assertEquals(json("""{"dip": {"required": true}, "OF": {"hint": 1}}"""), own["fields"])
+        assertEquals(form, LayerForm.readdressed(form, "beds", "lines", "id", "ID"))
+    }
 }

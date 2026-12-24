@@ -100,4 +100,34 @@ object LayerForm {
         val fields = (form["fields"] as? JsonObject).orEmpty().mapNotNull { (id, rule) -> to[id]?.let { it to rule } }.toMap()
         return JsonObject(form.filterKeys { it != "fields" } + if (fields.isEmpty()) emptyMap() else mapOf("fields" to JsonObject(fields)))
     }
+
+    /** Whose rows those of the layer with [form] are ([ChildOf]); null for a layer of its own. */
+    fun childOf(form: JsonObject?): ChildOf? {
+        val o = form?.get(CHILD_OF) as? JsonObject ?: return null
+        fun text(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
+        return ChildOf(text("layer") ?: return null, text("field") ?: return null, text("key") ?: return null)
+    }
+
+    fun withParent(form: JsonObject?, parent: ChildOf): JsonObject =
+        JsonObject(form.orEmpty() + (CHILD_OF to JsonObject(mapOf("layer" to parent.layer, "field" to parent.field, "key" to parent.key).mapValues { JsonPrimitive(it.value) })))
+
+    /** [form], that of layer [own], with field [from] of layer [of] going by the id [to]: two members made one field, and it has the team's id now. */
+    fun readdressed(form: JsonObject, own: String, of: String, from: String, to: String): JsonObject {
+        var now = form
+        if (own == of) (form["fields"] as? JsonObject)?.get(from)?.let { rule ->
+            now = JsonObject(now + ("fields" to JsonObject((form["fields"] as JsonObject) - from + (to to rule))))
+        }
+        val parent = childOf(form) ?: return now
+        val moved = parent.copy(field = if (own == of && parent.field == from) to else parent.field, key = if (parent.layer == of && parent.key == from) to else parent.key)
+        return if (moved == parent) now else withParent(now, moved)
+    }
+
+    private const val CHILD_OF = "child_of"
 }
+
+/**
+ * That a layer's rows are records of the features of another (ADR 0026): of
+ * layer [layer], each of the one whose field [key] has what its own field
+ * [field] has. All three are ids.
+ */
+data class ChildOf(val layer: String, val field: String, val key: String)

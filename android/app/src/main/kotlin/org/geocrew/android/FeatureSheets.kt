@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.storage.Crs
+import org.geocrew.storage.NO_SHAPES
 
 /**
  * What adding a feature to the map or working on one opens: the layer it goes
@@ -169,7 +170,7 @@ private fun FeatureForms(
         FeatureForm(
             handOut = !team.online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
-            fields = formFields(data.collections[d.layer]),
+            fields = shownFields(data.collections[d.layer]),
             properties = given ?: return@let,
             coordinates = null,
             check = { values, _ -> edits.breaks(d.layer, null, values, shape, Crs.LONGITUDE_LATITUDE) },
@@ -194,7 +195,7 @@ private fun FeatureForms(
         FeatureForm(
             handOut = !team.online,
             title = stringResource(R.string.place_new_point_in, d.layer),
-            fields = formFields(data.collections[d.layer]),
+            fields = shownFields(data.collections[d.layer]),
             properties = d.values,
             check = { values, at -> edits.breaks(d.layer, null, values, point(at?.let { it.x to it.y } ?: (d.longitude to d.latitude)), at?.srs ?: Crs.LONGITUDE_LATITUDE) },
             coordinates = d.longitude to d.latitude,
@@ -230,11 +231,18 @@ private fun FeatureForms(
                 },
                 fid,
             )
+            // A table's own rows have none under them. Read again as the layers change, by what they say of that.
+            val table = data.layers.firstOrNull { it.text("name") == layer }?.text("geometry") == NO_SHAPES
+            val under by produceState(emptyList<RecordTable>(), layer, fid, data.collections.values.map { it.text("revision") }) { value = if (table) emptyList() else edits.records(layer, fid) }
             FeatureForm(
                 handOut = !team.online,
                 title = title,
-                fields = formFields(collection),
-                properties = properties,
+                fields = shownFields(collection),
+                // Without the record number: the first record gives the feature one, and what is typed here must stay.
+                properties = JsonObject(properties - formFields(collection).filter { it.number }.map { it.name }.toSet()),
+                record = table,
+                records = if (table) null else ({ Records(layer, fid, under, data, edits) }),
+                recordCount = under.sumOf { it.rows.size },
                 check = { values, at -> edits.breaks(layer, fid, values, at?.let { point(it.x to it.y) }, at?.srs ?: Crs.LONGITUDE_LATITUDE) },
                 coordinates = coordinatesOf(feature),
                 isNew = false,

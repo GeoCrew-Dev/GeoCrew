@@ -438,7 +438,7 @@ fun LayersScreen(
                     layer.copy(
                         count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
                         filtered = described["filtered"]?.jsonPrimitive?.intOrNull,
-                        fields = formFields(described),
+                        fields = shownFields(described),
                         unsent = described["unsent"] == JsonPrimitive(true),
                         modified = described["modified"] == JsonPrimitive(true),
                         tooBig = described["too_big"] == JsonPrimitive(true),

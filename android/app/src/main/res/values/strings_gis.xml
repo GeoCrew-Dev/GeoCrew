@@ -311,4 +311,27 @@
     <string name="ai_action_layer_field_rule">Set a field\'s default and checks</string>
     <string name="ai_action_form_defaults">Values for a new feature</string>
     <string name="ai_action_form_check">Check a feature</string>
+    <string name="ai_action_child_create">Make a table of records</string>
+    <string name="ai_action_child_list">Read the records of a feature</string>
+    <string name="ai_action_child_add">Add a record</string>
+    <string name="ai_action_feature_delete_whole">Delete features with their records</string>
+    <string name="records_title">Records under it</string>
+    <string name="records_about">Several readings or samples at one place go here, each on its own.</string>
+    <string name="records_count">%1$s: %2$d</string>
+    <string name="records_empty">(nothing filled in)</string>
+    <string name="records_add">Add to %1$s</string>
+    <string name="records_new_kind">New kind of records</string>
+    <string name="records_attitude">Attitudes</string>
+    <string name="records_sample">Samples</string>
+    <string name="records_bed">Beds</string>
+    <string name="records_note">Notes</string>
+    <string name="records_name">Name</string>
+    <string name="records_kind_about">Every feature of this layer can then have as many as you like. They are kept in a table of their own, which is in the layer list. Fields can be added there.</string>
+    <string name="records_make">Create</string>
+    <string name="records_delete">Delete record</string>
+    <string name="records_delete_title">Delete this record?</string>
+    <plurals name="records_go_too">
+        <item quantity="one">%1$d record under it is deleted too.</item>
+        <item quantity="other">%1$d records under it are deleted too.</item>
+    </plurals>
 </resources>
