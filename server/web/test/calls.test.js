@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ago, answerOf, dues, helpFor, lateFor, ordered, withCalls, wrongDue } from '../src/calls.js'
+import { ago, answerOf, dues, helpFor, joined, lateFor, ordered, withCalls, wrongDue } from '../src/calls.js'
 
 const call = (id, author, more = {}, seq = 1) => ({ id, seq, author, call: { kind: 'help', ended_at: null, answers: [], ...more } })
 
@@ -63,4 +63,18 @@ test('a time to be back by is ahead, within seven days', () => {
   assert.equal(wrongDue(now, now), 'duePast')
   assert.equal(wrongDue(now + 7 * 86400e3 + 1, now), 'dueFar')
   assert.equal(wrongDue(now + 60e3, now), null)
+})
+
+test('an answer to this page that comes after the news of what happened since takes nothing back', () => {
+  const a = (member, state, minute) => ({ member, state, at: at(minute) })
+  const older = call('h', 'li', { answers: [a('me', 'seen', 0)], place: { lon: 1, lat: 1, at: at(-3) }, late_at: null }, 5)
+  const newer = call('h', 'li', { answers: [a('me', 'coming', 2), a('zhao', 'coming', 1)], place: { lon: 2, lat: 2, at: at(1) }, late_at: at(1), ended_at: at(3), ended_by: 'li' }, 5)
+  for (const both of [joined(older, newer), joined(newer, older)]) {
+    assert.deepEqual(both.call.answers.map((x) => [x.member, x.state]), [['zhao', 'coming'], ['me', 'coming']])
+    assert.deepEqual([both.call.place.lon, both.call.late_at, both.call.ended_at, both.call.ended_by], [2, at(1), at(3), 'li'])
+  }
+  const [r1, r2] = [roll('r', 'li', ['me', 'zhao'], 5, 1), roll('r', 'li', ['zhao'], 5, 1, { answers: [a('me', 'here', 1)] })]
+  for (const both of [joined(r1, r2), joined(r2, r1)]) assert.deepEqual([both.call.waiting, both.call.answers.length], [['zhao'], 1])
+  // A place found later than the call was made: not taken back by one without.
+  assert.equal(joined(newer, call('h', 'li', { place: null })).call.place.lon, 2)
 })

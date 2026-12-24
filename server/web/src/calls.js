@@ -1,10 +1,37 @@
 // Calls for help, roll calls and outings (protocol v1 11.6): messages of the lobby that carry a `call`. Pure.
 
+// One call as two messages tell it, whichever is older: the answer to a request of this page's may come after the news of
+// what happened since, and nothing in a message says which is which. Everything in a call only ever goes forward: a
+// member's later answer takes the place of the one before, what is late stays late, what is over stays over.
+export function joined(a, b) {
+  if (!a) return b
+  const answers = new Map(a.call.answers.map((x) => [x.member, x]))
+  for (const x of b.call.answers) {
+    const was = answers.get(x.member)
+    if (!was || Date.parse(x.at) > Date.parse(was.at) || (x.at === was.at && was.state === 'seen')) answers.set(x.member, x)
+  }
+  const time = (p) => (p ? Date.parse(p.at ?? 0) || 0 : -1)
+  const text = Date.parse(b.edited_at ?? 0) >= Date.parse(a.edited_at ?? 0) ? b : a
+  const over = b.call.ended_at ? b.call : a.call
+  return {
+    ...text,
+    call: {
+      ...b.call,
+      answers: [...answers.values()].sort((x, y) => Date.parse(x.at) - Date.parse(y.at)),
+      ...(b.call.waiting && { waiting: b.call.waiting.filter((m) => !a.call.waiting || a.call.waiting.includes(m)) }),
+      place: time(a.call.place) > time(b.call.place) ? a.call.place : b.call.place,
+      late_at: b.call.late_at ?? a.call.late_at,
+      ended_at: over.ended_at,
+      ended_by: over.ended_by,
+    },
+  }
+}
+
 // [known] by id with [messages] put in; one whose message was deleted goes.
 export function withCalls(known, messages) {
   const out = { ...known }
   for (const m of messages) {
-    if (m.call) out[m.id] = m
+    if (m.call) out[m.id] = joined(out[m.id], m)
     else if (m.deleted) delete out[m.id]
   }
   return out
