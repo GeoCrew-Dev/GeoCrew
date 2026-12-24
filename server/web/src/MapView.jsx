@@ -13,8 +13,9 @@ maplibregl.setWorkerUrl(workerUrl)
 export const FRESH_MS = 10000
 
 // The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
-// layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the map comes to.
-export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom }) {
+// layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the
+// map comes to. With [onPlace], the next click gives a place instead of picking a row.
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace }) {
   const box = useRef(null)
   const map = useRef(null)
   const drawing = useRef(null)
@@ -23,7 +24,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
   const [ready, setReady] = useState(false)
   // Asked for when they happen: the map outlives the functions it was made with.
   const heard = useRef({})
-  heard.current = { onPick, onZoom }
+  heard.current = { onPick, onZoom, onPlace }
 
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches
@@ -43,12 +44,13 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       setReady(true)
     })
     m.on('click', (e) => {
+      if (heard.current.onPlace) return heard.current.onPlace(e.lngLat.wrap())
       const row = drawing.current?.rowAt(e.point) ?? null
       heard.current.onPick(row)
       // On a narrow page the row's card covers the lower half of the map: what was picked moves above it.
       if (row && innerWidth <= 720) m.easeTo({ center: e.lngLat, offset: [0, -box.current.clientHeight / 4] })
     })
-    m.on('mousemove', (e) => (m.getCanvas().style.cursor = drawing.current?.rowAt(e.point) ? 'pointer' : ''))
+    m.on('mousemove', (e) => (m.getCanvas().style.cursor = heard.current.onPlace ? 'crosshair' : drawing.current?.rowAt(e.point) ? 'pointer' : ''))
     m.on('zoom', () => heard.current.onZoom(Math.floor(m.getZoom())))
     return () => m.remove()
   }, [])
@@ -95,6 +97,15 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     }
   }, [positions, names])
 
+  // A place from a message: marked until the map goes somewhere else.
+  useEffect(() => {
+    if (!focus?.place) return
+    const pin = new maplibregl.Marker({ color: '#d93025' }).setLngLat(focus.place).addTo(map.current)
+    pin.getElement().classList.add('pin')
+    map.current.easeTo({ center: focus.place, zoom: Math.max(map.current.getZoom(), 14) })
+    return () => pin.remove()
+  }, [focus])
+
   // Rows chosen in the table: shown on the map, all of them.
   useEffect(() => {
     const boxes = (focus?.rows ?? []).map((id) => {
@@ -103,7 +114,9 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       return l && drawable(l) ? boxOf(placeOf(l, r)) : null
     })
     const b = boxes.reduce(join, null)
-    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17 })
+    // Above the row's card on a narrow page, as after a click.
+    const offset = focus?.card && innerWidth <= 720 ? [0, -box.current.clientHeight / 4] : [0, 0]
+    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17, offset })
   }, [focus])
 
   return <div ref={box} class="map" />

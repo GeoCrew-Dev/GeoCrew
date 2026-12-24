@@ -1,6 +1,8 @@
 import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
+import { Chat } from './Chat.jsx'
+import { badge } from './chat.js'
 import { follow, members, pull } from './data.js'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
@@ -8,12 +10,14 @@ import { coloursOf, Legend, Swatch } from './Legend.jsx'
 import { FRESH_MS, MapView } from './MapView.jsx'
 import { crsName, drawable, offEarth } from './places.js'
 import { among, cellText, daysOf, filtering } from './rows.js'
+import { dropFiles } from './files.js'
 import { styleOf } from './style.js'
 import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
+import { useChat } from './useChat.js'
 
-// The console, read-only (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and
-// where teammates are, kept up to date over the realtime channel.
+// The console (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and where teammates
+// are, and the team's chat, kept up to date over the realtime channel.
 export function Console({ session, onSignedOut }) {
   const ws = session.workspace
   const team = useRef(emptyTeam())
@@ -38,6 +42,17 @@ export function Console({ session, onSignedOut }) {
   const known = useRef({})
   const [workspace, setWorkspace] = useState(null)
   const [note, setNote] = useState('')
+  const chat = useChat(ws, session.member)
+  const [talking, setTalking] = useState(false)
+  const [channel, setChannel] = useState(null)
+  const [placing, setPlacing] = useState(false)
+  const [attached, setAttached] = useState(null)
+
+  useEffect(() => dropFiles, [ws])
+  useEffect(() => {
+    document.title = chat.unread ? `(${badge(chat.unread)}) ${t('title')}` : t('title')
+    return () => (document.title = t('title'))
+  }, [chat.unread])
 
   useEffect(() => {
     let pulling = null
@@ -74,6 +89,7 @@ export function Console({ session, onSignedOut }) {
     members(ws).then(setNames).catch(() => {})
     update(false)
     const stop = follow(ws, (m) => {
+      chat.live(m)
       switch (m.type) {
         case 'hello':
           setOnline(m.online || [])
@@ -153,12 +169,38 @@ export function Console({ session, onSignedOut }) {
     if (!on && table === id) setTable(null)
   }
 
+  // What a message carries, in a few words, and going there on the map.
+  const refName = (ref) => {
+    if (ref.kind === 'place') return `${t('place')} ${ref.lat.toFixed(5)}°, ${ref.lon.toFixed(5)}°`
+    const r = rows[ref.row]
+    const l = layers[ref.layer]
+    if (!r || r.deleted || !l) return t('feature')
+    const first = l.fields.map((f) => cellText(r.fields[f.id], f.type)).find(Boolean)
+    return first ? `${l.name} · ${first}` : l.name
+  }
+  const goToRef = (ref) => {
+    if (innerWidth <= 720) setTalking(false)
+    if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
+    if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
+    setNote('')
+    show(ref.layer, true)
+    setPicks([ref.row])
+    setCard(ref.row)
+    setFocus({ rows: [ref.row], card: true })
+  }
+
   return (
-    <div class="console">
+    <div class={`console${talking ? ' talking' : ''}${placing ? ' placing' : ''}`}>
       <header>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {note && <span class="warn">{note}</span>}
+        {chat.on && (
+          <button class="open-chat" aria-expanded={talking} onClick={() => setTalking(!talking)}>
+            {t('chat')}
+            {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
+          </button>
+        )}
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
       </header>
       <aside>
@@ -228,11 +270,20 @@ export function Console({ session, onSignedOut }) {
           setCard(id)
         }}
         onZoom={setZoom}
+        onPlace={placing ? (at) => {
+          setPlacing(false)
+          setAttached({ kind: 'place', lon: Number(at.lng.toFixed(6)), lat: Number(at.lat.toFixed(6)) })
+        } : null}
       />
       {cardRow && layers[cardRow.layer] && (
         <div class="card">
           <div class="card-head">
             <strong>{layers[cardRow.layer].name}</strong>
+            {chat.on && <button class="link" onClick={() => {
+              setAttached({ kind: 'feature', layer: cardRow.layer, row: cardRow.id })
+              setTalking(true)
+              if (innerWidth <= 720) setCard(null)
+            }}>{t('sendToChat')}</button>}
             <button class="link" onClick={() => setCard(null)}>{t('close')}</button>
           </div>
           <dl>
@@ -268,6 +319,25 @@ export function Console({ session, onSignedOut }) {
           onOpenRow={setCard}
           onLayer={openTable}
           onClose={() => setTable(null)}
+        />
+      )}
+      {talking && chat.on && (
+        <Chat
+          chat={chat}
+          names={names}
+          keep={chat.keep}
+          attached={attached}
+          onAttached={setAttached}
+          placing={placing}
+          onPlacing={setPlacing}
+          onRef={goToRef}
+          refName={refName}
+          channel={channel}
+          onChannel={setChannel}
+          onClose={() => {
+            setTalking(false)
+            setPlacing(false)
+          }}
         />
       )}
     </div>

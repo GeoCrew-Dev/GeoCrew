@@ -4,7 +4,7 @@
 
 Look at the team's data in a browser on a computer: a leader who stays behind sees what everyone has collected and where they are. Only team projects have it. How to sign in is in chapter 9, under "Looking at team data on a computer".
 
-For now the web page can only look, not change. Photos, conflicts and chat still have to be looked at on the phone.
+The web page shows the data and has the chat, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
 
 ## Map and layers
 
@@ -67,6 +67,25 @@ Click **Filter** on the left:
 The map and the tables follow together, and a layer then says "3 of 64". **Show all** ends it. Unticking a layer on the map closes its table as well.
 
 **Collected at** is the earliest time any of the row's fields was filled in; if every field has been changed since, it is the time of a change. Days are those of your computer's time zone.
+
+## Chat
+
+Click **Chat** at the top right: beside the map (over the whole page in a narrow window) are the lobby, the channels and the direct messages. The red number is what you have not read; the browser's tab shows it too. It is the same chat as on the phone (chapter 9, "Chat"), and what you read in one place counts as read in the other.
+
+- **Send**: type and press Enter; Shift and Enter starts a new line. **@** names a teammate.
+- **Files and photos**: click **File**, drag them in, or paste a screenshot, nine to a message at most. Click a photo to see it large.
+- **A place**: click **Location**, then a place on the map; it goes with your next message.
+- **A feature on the map**: click it on the map, then **Send to chat**.
+- **Voice**: click **Voice** and talk, then click again to stop and send, two minutes at most. Click one you received to hear it. The browser has to be allowed to use the microphone; some browsers cannot record a format that phones play, and the page says so.
+- **See it on the map**: click a place or a feature in a message and the map goes there.
+- **Reply, react, edit, delete**: click **⋯** beside a message. You can edit for 5 minutes after sending; a deleted message is gone for everyone, for good.
+- **Direct messages**: click **Message a teammate**. They are kept on the server: whoever runs it can read them.
+
+When a message does not go out, what you wrote stays, with the reason under it; send it again once connected, and it will not come twice. Making and changing channels is still done on the phone.
+
+In a team whose data may not stay on phones (chapter 9), files in the chat have no **Save** on the web page.
+
+Files and voice can be sent only from an address that starts with `https://`; that is the browsers' rule.
 
 ## Members
 

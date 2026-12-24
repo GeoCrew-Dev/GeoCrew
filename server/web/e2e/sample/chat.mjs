@@ -1,5 +1,6 @@
 // The team's chat (protocol v1 11): the lobby, a channel, a direct message, with a photo, a mention, a reply, a
-// reaction, a place and a feature.
+// reaction, a place, a feature, a voice message (voice.m4a: three seconds of a plain tone) and a file.
+import { readFile } from 'node:fs/promises'
 import { outcrop } from './picture.mjs'
 
 export async function chat(s) {
@@ -16,6 +17,10 @@ export async function chat(s) {
   const picture = outcrop(77, 960, 720)
   const thumb = outcrop(77, 320, 240)
   await say('photo', li, 'lobby', { files: [{ sha256: await li.upload(picture, 'image/png'), thumb: await li.upload(thumb, 'image/png'), type: 'image/png', size: picture.length, name: '断层.png' }] })
+  const voice = await readFile(new URL('./voice.m4a', import.meta.url))
+  await say('voice', zhao, 'lobby', { files: [{ sha256: await zhao.upload(voice, 'audio/mp4'), type: 'audio/mp4', size: voice.length, name: '语音.m4a', duration_ms: 3000 }] })
+  const plan = Buffer.from('点号,岩性\nD012,灰岩\n')
+  await say('plan', leader, 'lobby', { text: '今天的路线', files: [{ sha256: await leader.upload(plan, 'text/csv'), type: 'text/csv', size: plan.length, name: '路线 12-24.csv' }] })
   await say('here', zhao, 'lobby', { text: '车停在这里', ref: { kind: 'place', lon: 115.905, lat: 39.99 } })
   await leader.call('PUT', `/channels/lobby/messages/${s.id('message:photo')}/reactions/${encodeURIComponent('👍')}`)
   await say('bags', zhao, s.channels.samples, { text: '样品袋还剩 30 个' })
