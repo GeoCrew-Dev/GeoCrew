@@ -61,15 +61,20 @@ class FollowTest {
             while (true) {
                 val s = runCatching { l.accept() }.getOrNull() ?: break
                 open += s
-                val head = StringBuilder()
-                while (!head.endsWith("\r\n\r\n")) head.append(s.getInputStream().read().toChar())
-                val key = head.lines().first { it.startsWith("Sec-WebSocket-Key:") }.substringAfter(':').trim()
-                val accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()))
-                val hello = """{"type": "hello"}""".toByteArray()
-                s.getOutputStream().write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray() + byteArrayOf(0x81.toByte(), hello.size.toByte()) + hello)
-                s.getOutputStream().flush()
+                // One that hangs up in the middle of it, as at the end of a test, is no news.
+                runCatching { greet(s) }
             }
         }
+    }
+
+    private fun greet(s: Socket) {
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) head.append(s.getInputStream().read().also { check(it >= 0) }.toChar())
+        val key = head.lines().first { it.startsWith("Sec-WebSocket-Key:") }.substringAfter(':').trim()
+        val accept = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()))
+        val hello = """{"type": "hello"}""".toByteArray()
+        s.getOutputStream().write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray() + byteArrayOf(0x81.toByte(), hello.size.toByte()) + hello)
+        s.getOutputStream().flush()
     }
 
     // Follows the project while [then] runs with the types of the messages that come.
