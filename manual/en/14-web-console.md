@@ -176,6 +176,25 @@ Files and voice can be sent only from an address that starts with `https://`; th
 
 A green dot before a name means online. Teammates who share their position (chapter 9, "Sharing positions") are on the map with their names; without a new position for 5 minutes they turn grey, and the name says how old the position is: most likely they have no signal, or the phone is put away.
 
+## Managing the team
+
+Click **Manage** at the top. Anyone can look; what you can change depends on your permissions.
+
+**Members** shows everyone's roles. Click a role's name to give it or take it away.
+
+- **Make them leader**: only the leader can, and is an ordinary member after that.
+- **Remove from the team**: that person's phone and web page lose the team at once. What they collected stays; what they have not uploaded yet can no longer come, so have them sync first.
+
+**Roles**: a role is a set of permissions. Someone can have several, and what they allow adds up.
+
+- Everyone has **Member**, and only the leader can change it.
+- Click **New role**, give it a name such as "deputy" or "sampler", and tick what it may do; under each permission is what it is for.
+- A higher **Level** stands above. Whoever manages members or roles can only manage those below themselves, and give no more than they have; what they cannot give cannot be ticked.
+
+Phones that are online follow at once. When two people change the same role, the second to save is told, and does not overwrite the first.
+
+The kind of team and codes for moving to another phone are on the phone (chapter 9). Permissions of a single layer, devices and the record of changes are not on the web page yet.
+
 ## When you are done
 
 Click **Sign out**. The web page keeps none of the team's data on the computer, but until you sign out, anyone who opens the same address there is signed in as you.

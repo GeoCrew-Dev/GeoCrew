@@ -827,6 +827,67 @@ button:disabled {
   color: #1a1c1e;
   font-weight: 700;
 }
+.admin > :not(.card-head) {
+  max-width: 640px;
+}
+.admin .people {
+  margin: 12px 0;
+}
+.admin .people > li {
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.admin .people p {
+  margin: 0;
+}
+.admin .people b {
+  overflow-wrap: anywhere;
+}
+.admin .people .chips {
+  margin-top: 6px;
+}
+.admin li.pair > b {
+  flex: 1;
+}
+.admin li.pair > :not(b) {
+  flex: none;
+  width: auto;
+}
+.tag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 0.85rem;
+}
+.role {
+  margin-top: 12px;
+}
+.role fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.role legend {
+  padding: 8px 0 0;
+  font-weight: 600;
+}
+.role .perm {
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.role .perm p {
+  margin: 2px 0 0;
+}
+.role .perm label.pair {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.role .perm select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
 .review {
   gap: 8px;
 }

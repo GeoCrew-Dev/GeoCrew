@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Admin } from './Admin.jsx'
 import { api } from './api.js'
 import { Card, Conflict } from './Card.jsx'
 import { dues, helpFor, lateFor } from './calls.js'
@@ -98,6 +99,9 @@ export function Console({ session, onSignedOut }) {
     review.live(m)
   }
   const [counting, setCounting] = useState(false)
+  const [managing, setManaging] = useState(false)
+  // Counts the changes to members and roles.
+  const [people, setPeople] = useState(0)
   const [mayCount, setMayCount] = useState(false)
   const [channel, setChannel] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -184,6 +188,7 @@ export function Console({ session, onSignedOut }) {
           break
         case 'members_changed':
           members(ws).then(setNames).catch(() => {})
+          setPeople((n) => n + 1)
           break
         case 'presence':
           setOnline((o) => (m.online ? [...new Set([...o, m.member])] : o.filter((x) => x !== m.member)))
@@ -238,6 +243,7 @@ export function Console({ session, onSignedOut }) {
   const cardRow = card && rows[card] && !rows[card].deleted && rows[card]
   const openTable = (id) => {
     setCounting(false)
+    setManaging(false)
     setVisible((v) => ({ ...v, [id]: true }))
     setTable(id)
   }
@@ -257,6 +263,7 @@ export function Console({ session, onSignedOut }) {
   }
   const goToRef = (ref) => {
     setCounting(false)
+    setManaging(false)
     if (innerWidth <= 720) setSide(null)
     if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
     if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
@@ -279,10 +286,12 @@ export function Console({ session, onSignedOut }) {
     setEditing({ mode: 'shape', layer, row, id: row?.id ?? newId(), shape, past: [], corner: null })
     setVisible((v) => ({ ...v, [layer.id]: true }))
     setCounting(false)
+    setManaging(false)
   }
   const startFields = (layer, row) => {
     setEditing({ mode: 'fields', layer, row, id: row?.id ?? newId(), shape: null, past: [], corner: null })
     setCounting(false)
+    setManaging(false)
   }
   const startNew = (layer) => {
     setCard(null)
@@ -361,6 +370,7 @@ export function Console({ session, onSignedOut }) {
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
     setCounting(false)
+    setManaging(false)
     if (innerWidth <= 720) setSide(null)
     setAside((all) => [...all, m.id])
     setFocus({ place: [at.lon, at.lat] })
@@ -399,7 +409,7 @@ export function Console({ session, onSignedOut }) {
             {waiting > 0 && <span class="badge" aria-label={t(mayReview ? 'leftToReview' : 'returnedToMe', { n: waiting })}>{badge(waiting)}</span>}
           </button>
         )}
-        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => setCounting(!counting)}>{t('stats')}</button>}
+        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => { setManaging(false); setCounting(!counting) }}>{t('stats')}</button>}
         {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
@@ -411,6 +421,7 @@ export function Console({ session, onSignedOut }) {
             {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
           </button>
         )}
+        <button class="open-admin" aria-expanded={managing} onClick={() => { setCounting(false); setManaging(!managing) }}>{t('manage')}</button>
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
@@ -564,6 +575,7 @@ export function Console({ session, onSignedOut }) {
         />
       )}
       {counting && <Stats ws={ws} names={names} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
+      {managing && <Admin ws={ws} me={session.member} access={edits.access} stamp={people} onClose={() => setManaging(false)} />}
       {alarm && (alarm.call.kind === 'help' ? (
         <Help
           key={alarm.id}
