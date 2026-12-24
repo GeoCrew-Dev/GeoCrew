@@ -440,7 +440,6 @@
     <string name="track_discard_title">Discard this track?</string>
     <string name="track_empty">No track recorded</string>
     <string name="track_failed">Could not start recording</string>
-    <string name="track_other_project">“%1$s” is recording a track</string>
     <string name="track_save_title">Save track to which layer</string>
     <string name="track_new_in">New track · %1$s</string>
     <string name="layer_default_track">Tracks</string>

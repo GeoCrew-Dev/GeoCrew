@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -639,6 +640,35 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     }
     deleting?.let { entries ->
         val one = entries.singleOrNull()
+        // A track not ended yet goes into a project that would be gone: it is saved first, or goes too.
+        val walked = graph.tracks.track.collectAsState().value?.takeIf { t -> takesProjectOf(t, File(graph.root, ProjectFormat.PROJECTS), entries.map { it.path }) }
+        if (walked != null) {
+            AppDialog(
+                onDismissRequest = { deleting = null },
+                title = { Text(stringResource(R.string.files_delete_track_title, walked.projectName)) },
+                text = { Text(stringResource(R.string.files_delete_track, distanceText(walked.length))) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deleting = null
+                        graph.tracks.requestFinish()
+                        onOpenProject(walked.projectName)
+                    }) { Text(stringResource(R.string.files_track_first)) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            deleting = null
+                            picked = emptySet()
+                            actOn(FileActions.DELETE, entries.map { e -> buildJsonObject { put("path", e.path) } }) {
+                                if (!File(graph.root, "${ProjectFormat.PROJECTS}/${walked.projectName}/${walked.projectName}.gpkg").exists()) graph.tracks.discard()
+                            }
+                        }) { Text(stringResource(R.string.files_track_too), color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) }
+                    }
+                },
+            )
+            return@let
+        }
         AppDialog(
             onDismissRequest = { deleting = null },
             title = {

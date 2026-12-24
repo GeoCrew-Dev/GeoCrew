@@ -240,4 +240,16 @@
         <item quantity="one">%1$d without a fixed solution, not counted</item>
         <item quantity="other">%1$d without a fixed solution, not counted</item>
     </plurals>
+    <!-- Tracks. -->
+    <string name="track_file_name">Track_%1$s</string>
+    <string name="track_not_kept">The track was not saved: the phone may be full. Free some space, then tap Finish again. Everything recorded is still there</string>
+    <string name="track_other_project">“%1$s” has a track that is not finished</string>
+    <string name="track_other_project_body">Only one can be recorded at a time. This one, %1$s long, has not been finished. Tap Finish in that project to save it, or move it into this project and save it here.</string>
+    <string name="track_of_gone_project">“%1$s” is gone, and its track was never finished</string>
+    <string name="track_of_gone_project_body">The track, %1$s long, is still on the phone. Move it into this project and save it here, or discard it.</string>
+    <string name="track_take_over">Move into this project</string>
+    <string name="files_delete_track_title">A track in “%1$s” has not been finished</string>
+    <string name="files_delete_track">The track is %1$s long. Once the project is deleted there is nowhere to save it: save it first, or delete it too.</string>
+    <string name="files_track_first">Save the track first</string>
+    <string name="files_track_too">Delete the track too</string>
 </resources>

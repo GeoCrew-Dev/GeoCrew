@@ -426,7 +426,6 @@
     <string name="track_discard_title">丢弃这条轨迹？</string>
     <string name="track_empty">没有记录到轨迹</string>
     <string name="track_failed">轨迹记录没能开始</string>
-    <string name="track_other_project">「%1$s」正在记录轨迹</string>
     <string name="track_save_title">轨迹存到哪个图层</string>
     <string name="track_new_in">新轨迹 · %1$s</string>
     <string name="layer_default_track">轨迹</string>

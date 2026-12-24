@@ -73,6 +73,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.project.Templates
+import org.geocrew.core.project.tracks.RecordedTrack
+import org.geocrew.core.project.tracks.TrackSpot
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -82,9 +84,10 @@ import org.maplibre.android.style.sources.GeoJsonSource
 /**
  * A position recorded on a track: WGS84 degrees, taken as CGCS2000 (ADR 0015),
  * the height above the ellipsoid in metres and how far off it may be, when
- * known, and when it was taken.
+ * known, and when it was taken. [first] when it was the first after a pause:
+ * what lies between it and the one before was not recorded.
  */
-data class TrackPoint(val longitude: Double, val latitude: Double, val altitude: Double?, val accuracy: Float?, val time: Long)
+data class TrackPoint(val longitude: Double, val latitude: Double, val altitude: Double?, val accuracy: Float?, val time: Long, val first: Boolean = false)
 
 /**
  * A track being recorded, or paused: the project it goes into (its id, and its
@@ -101,7 +104,17 @@ data class Track(
     val length: Double,
     val recording: Boolean,
     val interrupted: Boolean = false,
-)
+) {
+    /** The track with the time and height of each point, called [name]: what is kept with its line (ADR 0004). */
+    fun recorded(name: String?): RecordedTrack {
+        val parts = ArrayList<ArrayList<TrackSpot>>()
+        for (p in points) {
+            if (parts.isEmpty() || p.first) parts.add(ArrayList())
+            parts.last().add(TrackSpot(p.longitude, p.latitude, p.altitude, p.accuracy?.toDouble(), p.time))
+        }
+        return RecordedTrack(name, parts)
+    }
+}
 
 /** The launch intent's extra that the notification's "end" sets: the map then asks where the track goes. */
 const val EXTRA_FINISH_TRACK = "org.geocrew.android.FINISH_TRACK"
@@ -140,6 +153,9 @@ interface TrackRecording {
 
     /** Ends the track without keeping it: no more points, and its file is gone. */
     fun discard()
+
+    /** Stops recording and has the track go into project [projectId] in place of its own, whose map then asks where; false when it cannot. */
+    fun handOver(projectId: String, projectName: String): Boolean
 }
 
 /**
@@ -155,6 +171,9 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
 
     // There while the user means the track to record: one there when the app starts was cut off. Made before the track is read.
     private val marker = File(context.noBackupFilesDir, "track.recording")
+
+    // Whether the next point is the first after a pause; the file says it with a line of its own.
+    private var broken = false
     private val state = MutableStateFlow(read())
     private val finish = MutableStateFlow(false)
 
@@ -173,6 +192,7 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         }
         if (written.isFailure) return false
         mark(true)
+        broken = false
         state.value = Track(projectId, projectName, now, emptyList(), 0.0, recording = true)
         if (!startService()) {
             discard()
@@ -194,7 +214,13 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         if (track.recording) return true
         mark(true)
         state.value = track.copy(recording = true, interrupted = false)
-        if (startService()) return true
+        if (startService()) {
+            if (track.points.isNotEmpty() && !broken) {
+                runCatching { file.appendText("$BREAK\n") }
+                broken = true
+            }
+            return true
+        }
         // As it was: cut off, or paused by the user.
         mark(track.interrupted)
         state.value = track
@@ -208,6 +234,31 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         mark(false)
         state.value = null
         finish.value = false
+    }
+
+    @Synchronized
+    override fun handOver(projectId: String, projectName: String): Boolean {
+        val track = state.value ?: return false
+        // Written anew beside the old one, which stays until the new one is whole.
+        val part = File(file.parentFile, "track.part")
+        val written = runCatching {
+            part.bufferedWriter().use { out ->
+                out.write("$HEADER,$projectId,${track.started},$projectName\n")
+                for (p in track.points) {
+                    if (p.first) out.write("$BREAK\n")
+                    out.write(line(p))
+                }
+            }
+            check(part.renameTo(file))
+        }
+        if (written.isFailure) {
+            part.delete()
+            return false
+        }
+        pause()
+        state.value = track.copy(projectId = projectId, projectName = projectName, recording = false, interrupted = false)
+        finish.value = true
+        return true
     }
 
     /** From the notification: the track stops recording, and the map asks where it goes ([finishing]). */
@@ -236,7 +287,8 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         val last = track.points.lastOrNull()
         val step = last?.let { distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
         if (last != null && step < maxOf(minStep(), (accuracy ?: 0f) / 2.0)) return
-        val point = TrackPoint(fix.longitude, fix.latitude, if (fix.hasAltitude()) fix.altitude else null, accuracy, fix.time)
+        val point = TrackPoint(fix.longitude, fix.latitude, if (fix.hasAltitude()) fix.altitude else null, accuracy, fix.time, first = broken)
+        broken = false
         // A point that cannot be written is still shown and saved with the track; only a crash would lose it.
         runCatching { file.appendText(line(point)) }
         state.value = track.copy(points = track.points + point, length = track.length + step)
@@ -276,7 +328,10 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         if (head.size < 4 || head[0] != HEADER) return null
         val started = head[2].toLongOrNull() ?: return null
         // A line cut short as the process died is left out.
-        val points = lines.drop(1).mapNotNull(::point)
+        val points = ArrayList<TrackPoint>()
+        for (line in lines.drop(1)) {
+            if (line == BREAK) broken = points.isNotEmpty() else point(line)?.let { points += it.copy(first = broken); broken = false }
+        }
         val length = points.zipWithNext { a, b -> distance(a.latitude, a.longitude, b.latitude, b.longitude) }.sum()
         return Track(head[1], head[3], started, points, length, recording = false, interrupted = marker.exists())
     }
@@ -300,6 +355,9 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
 
     private companion object {
         const val HEADER = "geocrew-track 1"
+
+        // A line between two points: the recording was paused there. Versions before this one skip it.
+        const val BREAK = "break"
 
         // A fix that may be further off than this is left out: under trees GNSS gives 20 to 50 metres.
         const val MAX_ACCURACY_M = 50f

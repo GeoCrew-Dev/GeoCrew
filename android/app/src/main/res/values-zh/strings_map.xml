@@ -226,4 +226,16 @@
     <plurals name="average_not_fixed">
         <item quantity="other">%1$d 次不是固定解，没有算</item>
     </plurals>
+    <!-- 轨迹。 -->
+    <string name="track_file_name">轨迹_%1$s</string>
+    <string name="track_not_kept">轨迹没有存：手机可能满了。腾出空间，再点「结束」。记下的都还在</string>
+    <string name="track_other_project">「%1$s」的轨迹还没有结束</string>
+    <string name="track_other_project_body">一次只能记一条。这条 %1$s，还没有结束。去那个工程里点「结束」存下来，或者挪到这个工程里存。</string>
+    <string name="track_of_gone_project">「%1$s」已经不在了，它的轨迹还没有结束</string>
+    <string name="track_of_gone_project_body">这条轨迹 %1$s，还在手机里。可以挪到这个工程里存，或者丢弃。</string>
+    <string name="track_take_over">挪到这个工程</string>
+    <string name="files_delete_track_title">「%1$s」里有一条轨迹还没有结束</string>
+    <string name="files_delete_track">这条轨迹 %1$s。工程删了就没有地方存它了，先去存好，或者连它一起删除。</string>
+    <string name="files_track_first">去存轨迹</string>
+    <string name="files_track_too">连轨迹一起删除</string>
 </resources>

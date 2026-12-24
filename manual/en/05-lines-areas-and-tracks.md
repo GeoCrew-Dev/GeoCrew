@@ -120,6 +120,13 @@ The notification also has **Pause** and **Finish**.
 3. In the form (**New track · layer name**) these fields are already filled in. Tap **Save**.
 4. Then tap **Save** at the top left of the map to write it into the project. A saved track can be undone.
 
+The time and height of each point are kept too: the line's form has a file **Track_date_time.gpx** under **Photos and files**.
+
+- Export the layer as GPX (chapter 8) and every point has its time and height, with a break where you paused; other track software reads it as it is.
+- For this one track alone, tap the GPX file to open it in another app or send it.
+- The heights are above the ellipsoid, not above sea level: in China the two are metres to tens of metres apart.
+- If you reshape the line afterwards, the points you left alone keep their times; those moved or added have none. If you remove the file, the times are gone.
+
 If no points were recorded, you see **No track recorded**.
 
 ### How points are recorded
@@ -131,13 +138,13 @@ If no points were recorded, you see **No track recorded**.
 
 ### Notes
 
-- **Only one track can be recorded at a time**, and it belongs to the project that was open when you started. It goes on recording when you leave that project. If you tap **Record track** in another project, you see **"project name" is recording a track**.
+- **Only one track can be recorded at a time**, and it belongs to the project that was open when you started. It goes on recording when you leave that project. If you tap **Record track** in another project, you are told whose track is not finished: finish it in that project, tap **Move into this project** to save it here, or **Discard** it.
+- **Deleting a project whose track is not finished**: when you delete the project's folder in **Files**, you are asked first: **Save the track first**, or **Delete the track too**. If the project was deleted some other way, tap **Record track** in any project to move that track in and save it, or to discard it.
 - **The system closed the app**: open GeoCrew again, the bar says **Track interrupted**, and tap **Continue** to go on recording. Android does not let location start again by itself in the background, so you need to tap.
 - **Notifications are turned off**: the bar says **Notifications are off. Tap to turn them on**. With notifications off, the system is more likely to stop the recording.
 - **GeoCrew does not ask for "Allow all the time" location**: it records with a foreground service, with an entry in the notification bar all the time, so "Allow only while using the app" is enough to record with the screen locked.
 - **Phones from Chinese brands**: some brands are strict about apps running in the background, and a long time with the screen off may still stop the recording. For each brand's background settings, see the last section of that brand's page in the install guide on the website. (To be checked: each brand's settings. For now this is not handled specially; see the to-do list.)
 - **Recording for a very long time**: while recording, GeoCrew keeps the phone from going fully to sleep, but for 16 hours at most, so that a track you forget to finish does not drain the battery. Whether a recording longer than 16 hours in one go stops with the screen off after that is still to be checked. Tapping **Pause** and then **Continue** starts the 16 hours again.
-- Tracks are only saved as lines for now, without the time and height of each point. (Coming later: tracks with times.)
 
 ## Common situations
 

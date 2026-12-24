@@ -688,7 +688,10 @@ fun MapScreen(
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(graph, open)
     TrackSheets(
-        saving, data, ownTrack, lines, handOut = !team.online,
+        saving, data,
+        there = { name -> projectThere(context, graph, name) },
+        onTakeOver = tracks::takeOver,
+        ownTrack, lines, handOut = !team.online,
         onCreate = { name ->
             adding.rememberNew = false // a track layer never becomes the layer points go into
             adds.createLayer(name, null, Templates.TRACK.id)
