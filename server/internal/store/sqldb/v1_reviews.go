@@ -236,25 +236,6 @@ func (v *V1) attachedSince(ctx context.Context, q querier, workspaceID string, s
 	return out, rows.Err()
 }
 
-// unreview makes row pending again if it was passed or returned: it, or an
-// attachment on it, has changed (protocol 15.1). What was said of it stays.
-func (p *push) unreview(ctx context.Context, row string) error {
-	var state string
-	err := p.tx.QueryRowContext(ctx, `SELECT state FROM v1_reviews WHERE workspace_id = ? AND row_id = ?`, p.ws.ID, row).Scan(&state)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && state == v1.ReviewPending {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	seq, err := nextReviewSeq(ctx, p.tx, p.ws.ID)
-	if err != nil {
-		return err
-	}
-	_, err = p.tx.ExecContext(ctx, `UPDATE v1_reviews SET state = ?, seq = ? WHERE workspace_id = ? AND row_id = ?`, v1.ReviewPending, seq, p.ws.ID, row)
-	return err
-}
-
 func (v *V1) Reviews(ctx context.Context, workspaceID, actor string, after int64, limit int) (v1.ReviewPage, error) {
 	if limit <= 0 {
 		limit = v1.DefaultReviewsPage

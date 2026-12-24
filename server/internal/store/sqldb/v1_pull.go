@@ -288,12 +288,18 @@ func (v *V1) ResolveConflict(ctx context.Context, workspaceID, actor, id, choose
 			return v1.Conflict{}, nil, err
 		}
 		p := push{v: v, tx: tx, ws: ws, acc: acc, layers: layers, actor: actor, clientNow: now, serverNow: now}
+		if err := p.readBefore(ctx, []v1.Change{ch}); err != nil {
+			return v1.Conflict{}, nil, err
+		}
 		r, err := p.one(ctx, ch)
 		if err != nil {
 			return v1.Conflict{}, nil, err
 		}
 		if r.Status != v1.Applied {
 			return c, &r, nil // refused: the conflict stays as it is
+		}
+		if err := p.write(ctx); err != nil {
+			return v1.Conflict{}, nil, err
 		}
 		res, seq = &r, r.Seq
 	} else if seq, err = nextSeq(ctx, tx, ws.ID); err != nil {
