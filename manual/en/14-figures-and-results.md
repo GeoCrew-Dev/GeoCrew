@@ -1,0 +1,73 @@
+# 14. Figures and results
+
+(All of this chapter is experimental and has not been checked on a phone yet.)
+
+Under **Menu** → **Analysis** on the map, below **Convert coordinates**, are three figures drawn straight from a layer's values: **Stereonet**, **Rose diagram** and **Statistics figures**.
+
+## What all three share
+
+1. Tap the figure's name to open its page. Pick the **Layer** first; with only one layer in the project it is picked already.
+2. A layer with fields that are plainly known (Dip direction, Dip, Trend, Plunge) is drawn at once; otherwise pick the fields yourself further down.
+3. Under the figure stand the numbers it comes to, then the choices of how it is drawn. The figure follows every change at once; the layer's data does not change. With the phone on its side the figure is on the left and the rest on the right.
+
+- **Which features**: with a filter on the layer, only those it shows, and the filter is written under the layer's name. Changes not saved yet count too.
+- **Only a few**: press and hold a row in the attribute table, pick more, then ⋮ → **Draw a stereonet**, **Draw a rose diagram** or **Draw statistics**. The page says "Only the 5 picked"; tap **The whole layer** for all of them.
+- **Values missing or wrong** are left out, and the page says how many and why.
+- **Saving**: tap **Save this figure** at the top right and choose a picture (PNG), a PDF or an SVG. It is saved on white, with the layer's name and the numbers under the figure, in the exports folder of the GeoCrew folder, and can be shared at once. An SVG can be worked on in a drawing program: text stays text and lines stay lines. A team project whose data may not leave the app (chapter 9) cannot save figures.
+- **Coming back**: after **Show on map** has taken you to the map, open the same figure again and what you had chosen is still there.
+
+## Stereonet
+
+Shows where attitudes gather, on the lower half of a sphere. Planes and lines (striae, hinges and others with a trend and a plunge) can share one figure.
+
+- **Tap a point** and its name and attitude come up below; **Show on map** goes to it. Points on top of each other are listed together.
+- **Draw** (any of these):
+  - **Poles of planes**: each plane as a point, the line at right angles to it. Best for many planes.
+  - **Planes as curves**: each plane as an arc.
+  - **Means**: the mean plane as a thick arc and a star; the mean of lines is a star too. The values are written below with the precision k (larger is tighter) and the 95% cone.
+  - **Fold axes**: the line the planes bend about, a dot in a ring. With only one limb measured there is none, and the page says so.
+  - **Net lines**: the net, every 10 degrees.
+- **Lines of equal density**: **Counted in 1% circles** gives the percentage of points within 1% of the area about each place; **Smoothed (Kamb)** draws smoother lines, counted in standard deviations above an even spread. Higher is tighter. They are drawn over all the points, whatever their colour.
+- **Projection**: **Equal area** for density, **Equal angle** for measuring angles.
+- **Colour by field**: by formation, say. Each value gets a colour and a shape, and its own mean and fold axis. With more than 8 values the 8 most common get colours and the rest become **Other**.
+- **Fields to use**: pick other fields. When the data holds strikes, not dip directions, switch on **This field holds the strike**: the dip is taken to the right of the strike, strike + 90°.
+
+## Rose diagram
+
+Shows which way directions gather. The longer a petal, the more lie that way; the red line is the mean.
+
+- **Directions of**:
+  - **Strikes of planes**, **Dip directions**: from the field of dip directions. Level planes have no strike and are left out.
+  - **A field of directions**: any field of bearings from 0 to 360, such as joint strikes or flow.
+  - **Lines as drawn**: each piece of each line of a line layer, such as faults or channels.
+- **One end or two**: **Two** for strikes and joints, whose ends are alike, which makes the figure the same both ways; **One** for flow or slip.
+- **Petals by**: for lines, their **Length** or the **Number of pieces**. A line tapped in with more points has more pieces, so length is usually right.
+- **Degrees to a petal**: 5°, 10° or 15°.
+- **Gathered**: 0 is every way alike, 1 all the same way. When it says "No direction stands out", the red line means little.
+- Tap a petal to see its share; **Mark these 12 on the map** rings them on the map.
+
+## Statistics figures
+
+Shows how the numbers in a field spread and which stand out: arsenic in soil, the flow of springs, the width of joints.
+
+- **Draw**:
+  - **Histogram**: how many in each step; **Width of the bars** changes the step. Tap a bar to mark what is in it on the map.
+  - **Cumulative probability**: the percentage at or below each number. Points on a straight line mean a normal distribution; a bend often means two sets of data mixed.
+  - **Box plot**: the box is the middle half, the line in it the median, the black diamond the mean, and points beyond the whiskers lie far off. **A box for each value of** gives one for each rock type, say.
+  - **Scatter plot**: one field across and one up, with their correlation below.
+- **Mean + 2 SD**: the red dashed line. Those above it are red; **Mark the 3 above on the map** goes to the map and rings them.
+- **Logarithms**: for values many times apart, as in geochemistry. The mean is then the geometric mean and the standard deviation is of the logarithms. Numbers of 0 or less have no logarithm and are left out.
+- Text such as `<0.05` is no number and is left out; the page says how many.
+
+## Marks on the map
+
+Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".
+
+- **Attribute table** opens the layer's table with these rows picked, at the top.
+- ✕ puts the marks away. They do not change the layer and are not synced to the team.
+
+## Where the sums come from
+
+- The projections, mean planes and densities were checked against the open-source mplstereonet; the mean of a rose diagram and the statistics against numpy and scipy.
+- **Smoothed** density is Kamb's (1959), smoothed as Vollmer (1995) does.
+- "No direction stands out" is Rayleigh's test at 5%.
