@@ -134,6 +134,7 @@ dependencies {
     implementation(files(nativeAar))
     implementation(project(":storage"))
     implementation(project(":core:files"))
+    implementation(project(":core:layers"))
     implementation(project(":core:style"))
     implementation(project(":core:sync"))
     implementation(project(":core:ai"))

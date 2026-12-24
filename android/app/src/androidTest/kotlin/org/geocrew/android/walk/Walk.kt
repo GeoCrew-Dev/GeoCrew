@@ -285,6 +285,28 @@ abstract class Walk {
         }
     }
 
+    /** Waits until nothing in [colour] is drawn at a place of the map, nor within [reach] pixels of it: what lay there is hidden, or under something else. */
+    fun goneFromMap(colour: String, longitude: Double, latitude: Double, reach: Int = 16) {
+        val wanted = Color.parseColor(colour)
+        mapSettled()
+        val end = System.nanoTime() + PATIENCE * 1_000_000_000L
+        while (true) {
+            val at = onScreen(longitude, latitude)
+            val screen = checkNotNull(Phone.automation.takeScreenshot()) { "no picture of the screen" }.let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+            val left = (-reach..reach).any { dy ->
+                (-reach..reach).any { dx ->
+                    val c = screen.getPixel((at.x.toInt() + dx).coerceIn(0, screen.width - 1), (at.y.toInt() + dy).coerceIn(0, screen.height - 1))
+                    maxOf(abs(Color.red(c) - Color.red(wanted)), abs(Color.green(c) - Color.green(wanted)), abs(Color.blue(c) - Color.blue(wanted))) <= 24
+                }
+            }
+            screen.recycle()
+            if (!left) return
+            if (System.nanoTime() > end) throw AssertionError("$colour is still on the map at $longitude, $latitude")
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(200)
+        }
+    }
+
     /** Waits until [met], for what the app does on its own time (reading a file, asking a server). */
     fun until(what: String, seconds: Int = PATIENCE, met: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000L

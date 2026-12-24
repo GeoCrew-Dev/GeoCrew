@@ -32,7 +32,13 @@ class MapProject {
     var projected by mutableStateOf<Map<String, String>>(emptyMap())
     var basemaps by mutableStateOf<List<BasemapInfo>>(emptyList())
 
-    /** The project's rasters, under its layers. */
+    /** The whole layer list, layers, rasters and basemaps, in its order. */
+    var tree by mutableStateOf<List<TopNode>>(emptyList())
+
+    /** What the map draws of it, from the top down. */
+    internal val stack: MapStack by derivedStateOf { MapStack.of(tree) }
+
+    /** The project's rasters. */
     var rasters by mutableStateOf<List<RasterInfo>>(emptyList())
 
     /** Whether there is a step to undo, and one to redo. */

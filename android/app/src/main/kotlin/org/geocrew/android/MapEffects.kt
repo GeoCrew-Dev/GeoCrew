@@ -96,7 +96,7 @@ internal fun MapSetup(
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
                 draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.stack.ids(*SNAP_LAYERS)) else null) ?: point.wrap()
                 }
                 return@addOnMapClickListener true
             }
@@ -108,9 +108,9 @@ internal fun MapSetup(
             val at = map.projection.toScreenLocation(point)
             val reach = 24 * density
             val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
-            val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
-                ?: map.queryRenderedFeatures(near, FEATURE_LINE, FEATURE_DASHES).firstOrNull()
-                ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
+            val hit = map.queryRenderedFeatures(near, *data.stack.ids(POINT_SOURCE)).firstOrNull()
+                ?: map.queryRenderedFeatures(near, *data.stack.ids(FEATURE_LINE, FEATURE_DASHES)).firstOrNull()
+                ?: map.queryRenderedFeatures(at, *data.stack.ids(FEATURE_FILL)).firstOrNull()
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false
             namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { onFeature(it, fid) } }
@@ -127,7 +127,7 @@ internal fun MapSetup(
             val bearing = Math.round(map.cameraPosition.bearing)
             if (bearing == labelBearing) return@addOnCameraMoveListener
             labelBearing = bearing
-            for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
+            for (id in data.stack.ids(*MapLabels.ZOOMS.map { labelLayer("$SHAPE_LABELS-line", it) }.toTypedArray())) map.style?.getLayer(id)?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
         }
         shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
         shown.wholeZoom = map.cameraPosition.zoom.toInt()
@@ -200,7 +200,7 @@ internal fun MapContents(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.stack.ids(*SNAP_LAYERS))
     }
 
     LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
@@ -216,7 +216,9 @@ internal fun MapContents(
         style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(drawing.toString())
     }
 
-    // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
+    // The files the project's rasters draw from, by their ids, once made ready.
+    var rasterFiles by remember { mutableStateOf<Map<String, java.io.File>>(emptyMap()) }
+    // The project's rasters. The files they draw (VRTs for some) are made ready off the main thread.
     LaunchedEffect(shown.styleLoads, data.rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
@@ -239,8 +241,7 @@ internal fun MapContents(
             if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
             data.rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
         }
-        // The style may have been replaced meanwhile; the next run shows them there.
-        if (mapView.awaitMap().style === style) showRasters(style, data.rasters, files, below = FEATURE_FILL)
+        rasterFiles = files
     }
 
     // The track as it grows; it goes when it is saved or thrown away.
@@ -288,9 +289,16 @@ internal fun MapContents(
         had += graph.ownMaps.list.map { it.kind }
         for (b in data.basemaps) if (b.visible && b.source.startsWith(MapSource.PREFIX) && had.add(b.source)) onNoBase(b.name, false)
     }
-    LaunchedEffect(shown.styleLoads, data.basemaps, bases, basemapOff) {
-        val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        showBases(style, data.basemaps.mapNotNull { b -> bases[b.source]?.let { Triple(it, b.visible && !basemapOff, b.opacity) } })
+    // The rasters and basemaps, and between them the vector layers that are under one, in the layer list's order.
+    LaunchedEffect(shown.styleLoads, data.stack, data.rasters, rasterFiles, data.basemaps, bases, basemapOff) {
+        val map = mapView.awaitMap()
+        val style = map.style ?: return@LaunchedEffect
+        showStack(
+            style, data.stack,
+            data.basemaps.mapNotNull { b -> bases[b.source]?.let { b.id to Triple(it, b.visible && !basemapOff, b.opacity) } }.toMap(),
+            data.rasters.mapNotNull { r -> rasterFiles[r.id]?.let { r.name to (r to it) } }.toMap(),
+            map.cameraPosition.bearing,
+        )
     }
 
     // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment
@@ -313,7 +321,7 @@ internal fun MapContents(
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     // Layers that show only closer in come and go as the map passes their zoom.
     val from = lastChange(data.layers, shown.wholeZoom)
-    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from) {
+    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from, data.stack) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
@@ -328,7 +336,7 @@ internal fun MapContents(
         val layers = atZoom(data.layers, from)
         mapPictures(layers, data.collections, team.editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts)
+        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts, data.stack)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)

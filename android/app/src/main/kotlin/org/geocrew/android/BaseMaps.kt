@@ -10,7 +10,6 @@ import org.geocrew.core.project.maps.TilePack
 import org.geocrew.core.project.maps.VectorStyle
 import org.geocrew.storage.TilePacks
 import org.geocrew.storage.fileVersion
-import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -18,6 +17,7 @@ import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.RasterSource
@@ -102,45 +102,23 @@ internal object BaseFiles {
 
 internal const val OWN_MAP = "own-map"
 
-/**
- * Has the map show [bases] under everything of the project's, the first at the
- * bottom, each shown or not and as opaque as said; no others. The tiles of one
- * are asked for anew only when it is another one, not when it is moved.
- */
-internal fun showBases(style: Style, bases: List<Triple<ShownBase, Boolean, Float>>) {
-    val wanted = bases.flatMap { (base, _, _) -> layerIds(base) }
-    val there = style.layers.map { it.id }.filter { it.startsWith(OWN_MAP) }
-    // In another order, or with one in between: all its layers go and come back in place; the sources, and so the tiles, stay.
-    val keep = there.filter { it in wanted }.takeIf { it == wanted }.orEmpty().toSet()
-    for (id in there) if (id !in keep) style.removeLayer(id)
-    val sources = bases.map { it.first.id }.toSet()
-    for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id !in sources }) style.removeSource(source)
-    var below = "bg"
-    for ((base, visible, opacity) in bases) {
-        if (style.getSource(base.id) == null) style.addSource(sourceOf(base))
-        val shown = PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
-        for ((i, id) in layerIds(base).withIndex()) {
-            val rule = base.rules?.get(i)
-            val layer = style.getLayer(id) ?: (if (rule == null) RasterLayer(id, base.id) else vectorLayer(id, base.id, rule, base.names)).also { style.addLayerAbove(it, below) }
-            below = id
-            layer.setProperties(
-                shown,
-                when (rule?.shape) {
-                    null -> PropertyFactory.rasterOpacity(opacity)
-                    VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
-                    VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
-                    VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
-                    VectorStyle.Shape.NAME -> PropertyFactory.iconOpacity(rule.opacity * opacity)
-                },
-            )
-        }
+/** The map's layers that draw [base], bottom first: the id of each, how it is made, and how it looks as opaque as [opacity]. */
+internal fun baseLayers(base: ShownBase, opacity: Float): List<Triple<String, () -> Layer, PropertyValue<*>>> = layerIds(base).mapIndexed { i, id ->
+    val rule = base.rules?.get(i)
+    val look = when (rule?.shape) {
+        null -> PropertyFactory.rasterOpacity(opacity)
+        VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
+        VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
+        VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
+        VectorStyle.Shape.NAME -> PropertyFactory.iconOpacity(rule.opacity * opacity)
     }
+    Triple(id, { if (rule == null) RasterLayer(id, base.id) else vectorLayer(id, base.id, rule, base.names) }, look)
 }
 
 /** The map's layers that draw [base], bottom first. */
 internal fun layerIds(base: ShownBase): List<String> = base.rules?.indices?.map { "${base.id}/$it" } ?: listOf(base.id)
 
-private fun sourceOf(base: ShownBase): Source {
+internal fun sourceOf(base: ShownBase): Source {
     val tiles = TileSet("2.2.0", *base.tiles.toTypedArray()).apply {
         setMinZoom(base.minZoom)
         setMaxZoom(base.maxZoom)

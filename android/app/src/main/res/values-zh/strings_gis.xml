@@ -172,4 +172,5 @@
     <string name="ai_action_style_copy">把样式复制给别的图层</string>
     <string name="ai_action_style_save">把样式存成文件</string>
     <string name="ai_action_style_use">换成文件里的样式</string>
+    <string name="basemap_row">底图</string>
 </resources>

@@ -252,7 +252,6 @@
     <string name="layer_opacity">Opacity %1$d%%</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="basemap_section">Basemaps</string>
     <string name="basemap_img">Tianditu imagery</string>
     <string name="basemap_vec">Tianditu map</string>
     <string name="basemap_ter">Tianditu terrain</string>
@@ -558,7 +557,6 @@
         <item quantity="one">%d feature</item>
         <item quantity="other">%d features</item>
     </plurals>
-    <string name="raster_section">Rasters</string>
     <string name="raster_missing">File not found</string>
     <string name="raster_remove">Remove</string>
     <string name="raster_remove_title">Remove “%1$s” from the project?</string>

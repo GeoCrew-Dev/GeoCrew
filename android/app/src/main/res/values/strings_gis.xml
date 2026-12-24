@@ -181,4 +181,5 @@
     <string name="ai_action_style_copy">Copy the style to other layers</string>
     <string name="ai_action_style_save">Save the style to a file</string>
     <string name="ai_action_style_use">Use a style from a file</string>
+    <string name="basemap_row">Basemap</string>
 </resources>

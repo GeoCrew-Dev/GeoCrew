@@ -8,14 +8,12 @@ A layer holds one kind of feature, such as "field points", "routes" or "sample p
 
 On the map, tap **Layers** in the toolbar, or tap **Layers** in the **Menu**.
 
-<!-- Screenshot: the Layers page, with a few folded layers, a group and the Basemaps section -->
+<!-- Screenshot: the Layers page, with a few folded layers, a group, a raster and two basemaps -->
 
 From top to bottom the page has:
 
-1. **Vector layers**: the project's point, line and area layers, and groups.
-2. **Rasters**: imagery, DEMs and the like you added (if any).
-3. **Basemaps**: the basemaps this project uses, those higher in the list on top.
-4. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
+1. **Layers**: point, line and area layers, groups, the rasters you added (imagery, DEMs and the like) and the basemaps are all in one list, those higher up drawn over those below. Until you change the order, vector layers are on top, rasters under them and basemaps at the bottom. A basemap says **Basemap** under its name.
+2. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
 
 With no layers yet, it says **No layers**.
 
@@ -40,12 +38,15 @@ A layer higher in the list is drawn on top. There are two ways to change the ord
 - Hold the handle at the left of the row and drag up or down; it is saved when you let go. Hold it at the top or bottom of the list for a moment and the list scrolls by itself, faster the longer you hold.
 - Tap **Move up** or **Move down** in the ⋮ menu.
 
+Rasters and basemaps drag just the same: drag imagery above some layers and it covers them; drag an area layer under half-transparent imagery and the imagery is drawn over it. When you can't see a layer, first check whether an opaque raster or basemap is above it.
+
 Dragging only swaps places within one level: between top-level layers and groups, or between layers in the same group. A layer can't be dragged into another group; use **Move to group** in the ⋮ menu to move it in or out of a group.
 
 - When you drag a group, it folds first and its layers go with it; it unfolds again in its new place when you let go.
-- Rows in the **Rasters** and **Basemaps** sections have no handle and can't be dragged: rasters are always drawn under the vector layers, and basemaps at the very bottom.
+- A raster can go in a group too, and is hidden with it. Basemaps stay at the top level, and a layer group of points, lines and areas takes only its own parts.
+- Conflict marks, tracks, measurements and your own position are always on top; no raster covers them.
 
-Where new and imported layers go: while nobody has changed the order in the project yet, new layers go at the end (in the order they were made). After the order has been changed once, new layers go at the top, as in QGIS. With **Ungroup**, the group's layers go back where the group was, in their old order.
+Where new and imported layers go: while nobody has changed the order in the project yet, new layers go after the other vector layers (in the order they were made). After the order has been changed once, new layers go at the top, as in QGIS. A new raster goes above the other rasters or, with none, above the basemaps. With **Ungroup**, the group's layers go back where the group was, in their old order.
 
 ## A layer's ⋮ menu
 
@@ -327,11 +328,11 @@ Some things to know:
 
 ## Raster layers
 
-Each raster in the **Rasters** section can be shown or hidden and has an opacity. Its ⋮ has:
+Each raster can be shown or hidden and has an opacity. Its ⋮ has:
 
 - **Zoom to layer**;
 - **Grey**, **Hillshade** and **Relief**: three ways to show height data;
-- **Move up**, **Move down**: change the order of rasters, the upper one covering the lower. A newly added raster goes at the top;
+- **Move up**, **Move down**, **Move to group**: as for a layer; it can go above vector layers;
 - **Make it faster zoomed out**: only for a very big raster without smaller copies; such a raster says **slow zoomed out** under its name;
 - **Remove**: removes it from the project; the file is not deleted.
 
@@ -374,9 +375,9 @@ For adding rasters, see chapter 8.
 
 ## Basemaps
 
-The **Basemaps** section lists the basemaps this project uses; those higher in the list are drawn on top. A project where nothing was changed has two rows, **Tianditu labels** and the imagery. Each can be shown or hidden and has its own opacity. Tap ⋮ for:
+The basemaps this project uses are in the list too; those higher up are drawn on top. A project where nothing was changed has two rows, **Tianditu labels** and **Tianditu imagery**. Each can be shown or hidden and has its own opacity. Tap ⋮ for:
 
-- **Move up** and **Move down**: change the order.
+- **Move up** and **Move down**: change the order; it can go above rasters and layers too, to have transparent place names over your imagery for example.
 - **Remove**: take it off this project. The basemap itself stays on the phone; add it again from **Menu** → **Map** → **Basemap**.
 
 One marked **(not on this phone)** was added on another phone, or was deleted from this phone's list of basemaps, and does not show. To add one more, see "Several basemaps at once" in chapter 3.

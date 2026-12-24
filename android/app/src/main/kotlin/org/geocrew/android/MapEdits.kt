@@ -192,7 +192,9 @@ internal class MapEdits(
         data.groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
         // What an earlier version kept in the settings goes into the project first, so that no other map flashes up.
         val id = about.text("id")
-        data.basemaps = listedBasemaps(id?.let { adopt(it) } ?: about)
+        val latest = id?.let { adopt(it) } ?: about
+        data.basemaps = listedBasemaps(latest)
+        data.tree = listedTree(latest)
         data.rasters = listedRasters(about)
         val kinds = HashMap<String, String>()
         for (l in data.layers) {
@@ -209,7 +211,10 @@ internal class MapEdits(
     /** Changes the project's basemaps by [action]; only they are read again. */
     suspend fun basemaps(action: String, params: JsonObject) {
         when (val done = invoke(action, params)) {
-            is Outcome.Done -> data.basemaps = listedBasemaps(done.output.jsonObject)
+            is Outcome.Done -> {
+                data.basemaps = listedBasemaps(done.output.jsonObject)
+                data.tree = listedTree(done.output.jsonObject)
+            }
             else -> data.failure = texts.of(done)
         }
     }
