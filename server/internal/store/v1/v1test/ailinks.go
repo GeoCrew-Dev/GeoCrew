@@ -270,6 +270,27 @@ func aiRows(t *testing.T, open Opener) {
 	}
 	photo(uuid(60), ofA, "露头.jpg")
 	photo(uuid(61), back, "别的.jpg")
+	// How many each sees: the deleted one and the photos are not counted.
+	if err := s.SetLayerOverride(ctx, ws, l, layerA, perm.Base, map[string]perm.Level{perm.ViewRows: perm.Own}); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range map[string]int{l: 3, a: 2, b: 1} {
+		if n, err := s.CountRows(ctx, ws, who); err != nil || len(n) != 1 || n[layerA] != want {
+			t.Errorf("count: %v %v, want %d", err, n, want)
+		}
+	}
+	if err := s.SetLayerOverride(ctx, ws, l, layerA, perm.Base, map[string]perm.Level{perm.ViewLayer: perm.None}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.CountRows(ctx, ws, a); err != nil || len(n) != 0 {
+		t.Errorf("a layer they do not see: %v %v", err, n)
+	}
+	if _, err := s.CountRows(ctx, ws, "nobody"); !errors.Is(err, store.ErrForbidden) {
+		t.Errorf("nobody: %v", err)
+	}
+	if err := s.SetLayerOverride(ctx, ws, l, layerA, perm.Base, nil); err != nil {
+		t.Fatal(err)
+	}
 	if files, err := s.RowFiles(ctx, ws, ofA); err != nil || len(files) != 1 || files[0].Name != "露头.jpg" || files[0].Type != "image/jpeg" {
 		t.Errorf("files: %v %+v", err, files)
 	}

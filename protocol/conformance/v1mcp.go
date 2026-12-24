@@ -223,7 +223,7 @@ func (s *suite) v1MCPChecks() []check {
 			}
 			return nil
 		}},
-		{section: "v1 §18.2 §18.4", name: "MCP 写操作：默认关，组长打开、链接也要了才能派任务；重来一次不派第二个；关掉马上只能读", v1: true, run: func() error {
+		{section: "v1 §18.2 §18.4", name: "MCP 写操作：默认关，组长打开、链接也要了才能派任务；重来一次不派第二个，取消了的能重新派；关掉马上只能读", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err
 			}
@@ -270,6 +270,29 @@ func (s *suite) v1MCPChecks() []check {
 			}
 			if first.Before || !again.Before || first.Task.ID == "" || first.Task.ID != again.Task.ID {
 				return fmt.Errorf("同一个任务重来应返回原来的：%+v %+v", first, again)
+			}
+			gone, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, "/tasks/"+first.Task.ID), s.v1.leader, map[string]any{"cancelled": true, "base_version": 1}, nil)
+			if err != nil {
+				return err
+			}
+			if gone.status != http.StatusOK {
+				return expect(gone, http.StatusOK, "")
+			}
+			var anew struct {
+				Before bool `json:"given_before"`
+				Task   struct {
+					ID string `json:"id"`
+				} `json:"task"`
+			}
+			if wrong, err := call(writes, "give_task", task, &anew); err != nil || wrong != "" {
+				return fmt.Errorf("取消以后再派：%s %w", wrong, err)
+			}
+			if anew.Before || anew.Task.ID == first.Task.ID {
+				return fmt.Errorf("取消了的任务再派一次，应是新的：%+v", anew)
+			}
+			late := map[string]any{"text": "一致性检查", "to": []string{team.LinkOf}, "lon": 114.2, "lat": 30.7, "due": "2020-01-01"}
+			if wrong, err := call(writes, "give_task", late, nil); err != nil || wrong == "" {
+				return fmt.Errorf("截止时间已经过去的任务应不收：%w", err)
 			}
 			if err := turn(s.v1.leader, false, http.StatusOK); err != nil {
 				return err

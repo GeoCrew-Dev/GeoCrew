@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/geodesy"
 )
 
 func shape(t *testing.T, s string) Shape {
@@ -168,5 +170,39 @@ func TestParse(t *testing.T) {
 	a, _ = parse("倾角=0")
 	if a.Wants(point, true, made, func(string) json.RawMessage { return json.RawMessage("null") }) {
 		t.Error("nothing is 0")
+	}
+}
+
+// The distances are from PROJ and GeographicLib: the nearest of 400000 places
+// along each edge, taken from the layer's coordinates one by one.
+func TestMetresFrom(t *testing.T) {
+	const mine = `[[114,34],[114.1,34],[114.1,34.1],[114,34.1],[114,34]]`
+	for _, c := range []struct {
+		name, crs, g string
+		lon, lat     float64
+		want         float64
+	}{
+		{"a fault 38 km long, from its middle", "EPSG:4547", `{"type":"LineString","coordinates":[[500000,3765000],[538000,3765000]]}`, 114.2, 34.0, 1320.519},
+		{"in degrees", "EPSG:4490", `{"type":"LineString","coordinates":[[114,34],[114.4115,34]]}`, 114.2, 34.003, 332.767},
+		{"it turns a corner", "EPSG:4547", `{"type":"LineString","coordinates":[[519160,3397700,12],[519160,3407700,9],[529160,3407700,8]]}`, 114.25, 30.75, 4415.773},
+		{"a line across the country", "EPSG:4490", `{"type":"LineString","coordinates":[[100,30],[110,40]]}`, 105, 35.2, 14082.03},
+		{"in the area", "EPSG:4490", `{"type":"Polygon","coordinates":[` + mine + `]}`, 114.05, 34.05, 0},
+		{"on its corner", "EPSG:4490", `{"type":"Polygon","coordinates":[` + mine + `]}`, 114, 34, 0},
+		// 0.01 degrees of latitude at 34 N are 1109.2 m.
+		{"in its hole", "EPSG:4490", `{"type":"Polygon","coordinates":[` + mine + `,[[114.02,34.04],[114.08,34.04],[114.08,34.08],[114.02,34.08],[114.02,34.04]]]}`, 114.05, 34.05, 1109.2},
+		{"in the second area", "EPSG:4490", `{"type":"MultiPolygon","coordinates":[[[[10,10],[11,10],[11,11],[10,10]]],[` + mine + `]]}`, 114.05, 34.05, 0},
+		{"under it", "EPSG:4490", `{"type":"Polygon","coordinates":[` + mine + `]}`, 114.05, 33.99, 1109.2},
+		// No line between the points.
+		{"points on either side", "EPSG:4490", `{"type":"MultiPoint","coordinates":[[114.05,33.99],[114.05,34.02]]}`, 114.05, 34, 1109.2},
+		{"over the 180th meridian", "EPSG:4326", `{"type":"Point","coordinates":[-179.99,0]}`, 179.99, 0, 2226.39},
+		{"one corner off the earth", "EPSG:4490", `{"type":"LineString","coordinates":[[114.05,33.99],[114,3000],[114,20]]}`, 114.05, 34, 1109.2},
+	} {
+		got, ok := shape(t, c.g).MetresFrom(geodesy.Degrees(c.crs), c.lon, c.lat)
+		if !ok || math.Abs(got-c.want) > 0.1+c.want*1e-5 {
+			t.Errorf("%s: %v %v, want %v", c.name, got, ok, c.want)
+		}
+	}
+	if got, ok := shape(t, `{"type":"Point","coordinates":[1,3000]}`).MetresFrom(geodesy.Degrees("EPSG:4490"), 1, 1); ok {
+		t.Errorf("a point off the earth: %v", got)
 	}
 }

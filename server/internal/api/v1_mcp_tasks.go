@@ -82,8 +82,7 @@ func (t mcpTeam) listTasks() mcp.Tool {
 					return nil, err
 				}
 				for _, task := range page.Tasks {
-					over := task.CancelledAt != nil || !slices.ContainsFunc(task.Assignees, func(a v1.TaskAssignee) bool { return a.State != v1.TaskDone })
-					if over && !a.All && (a.State != v1.TaskDone || task.CancelledAt != nil) {
+					if isOver(task) && !a.All && (a.State != v1.TaskDone || task.CancelledAt != nil) {
 						continue
 					}
 					if (who != "" || a.State != "") && !slices.ContainsFunc(task.Assignees, func(x v1.TaskAssignee) bool {
@@ -112,6 +111,11 @@ func (t mcpTeam) listTasks() mcp.Tool {
 		}}
 }
 
+// isOver is true of a task that was cancelled, or that everyone has done.
+func isOver(task v1.Task) bool {
+	return task.CancelledAt != nil || !slices.ContainsFunc(task.Assignees, func(a v1.TaskAssignee) bool { return a.State != v1.TaskDone })
+}
+
 // taskWindow is how long the same task again is the one already given: AI
 // tools try again when an answer is slow.
 const taskWindow = time.Hour
@@ -121,7 +125,7 @@ func (t mcpTeam) giveTask() mcp.Tool {
 		Description: "Gives members of the team a task, in the name of the maker of this link; they are told on their phones at once. Show the user the exact text, people, place and due time first and call this only after they say yes. The place is a feature, or lon and lat.",
 		InputSchema: schema(`"text":{"type":"string","maxLength":2000},"to":{"type":"array","items":{"type":"string"},"minItems":1,"description":"nicknames"},`+
 			`"feature":{"type":"string","description":"id of the feature it is about"},"lon":{"type":"number"},"lat":{"type":"number"},`+
-			`"due":{"type":"string","description":"a day (its end, in tz) or a time such as 2026-12-24T18:00:00+08:00"},`+tzSchema, "text", "to"),
+			`"due":{"type":"string","description":"a day (its end, in tz) or a time such as 2026-12-24T18:00:00+08:00; not in the past, list_layers says what day it is"},`+tzSchema, "text", "to"),
 		Call: t.give}
 }
 
@@ -171,17 +175,31 @@ func (t mcpTeam) give(ctx context.Context, raw json.RawMessage) (any, error) {
 			}
 			due = day.AddDate(0, 0, 1).Add(-time.Minute)
 		}
+		if now := time.Now(); due.Before(now) {
+			return nil, mcp.BadArgs("due %s is in the past: it is now %s. Work the day out again and ask the user", a.Due, now.In(zone.Zone).Format("Monday 2006-01-02 15:04 -07:00"))
+		}
 		in.Due = &due
 	}
 	// The same task has the same id within an hour of the clock; one given in
-	// the hour before counts as long as it is not older than that.
+	// the hour before counts as long as it is not older than that. One that is
+	// over since is not in the way: the next has an id of its own.
 	hour := time.Now().Unix() / int64(taskWindow/time.Second)
-	if old, err := t.s.V1.Task(ctx, t.ws, t.me.ID, taskID(t.me.ID, in, hour-1)); err == nil && time.Since(old.At) < taskWindow {
-		return map[string]any{"given_before": true, "task": t.taskOut(old, people)}, nil
-	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
+	for _, h := range []int64{hour - 1, hour} {
+		for again := 0; ; again++ {
+			id := taskID(t.me.ID, in, h, again)
+			old, err := t.s.V1.Task(ctx, t.ws, t.me.ID, id)
+			if errors.Is(err, store.ErrNotFound) {
+				in.ID = id // the first free one of this hour, once the loop is done
+				break
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !isOver(old) && time.Since(old.At) < taskWindow {
+				return map[string]any{"given_before": true, "task": t.taskOut(old, people)}, nil
+			}
+		}
 	}
-	in.ID = taskID(t.me.ID, in, hour)
 	task, made, err := t.s.V1.CreateTask(ctx, t.ws, t.me.ID, in)
 	var cannot v1.CannotSeeError
 	switch {
@@ -212,14 +230,16 @@ func (t mcpTeam) give(ctx context.Context, raw json.RawMessage) (any, error) {
 	return map[string]any{"given_before": !made, "task": t.taskOut(task, people)}, nil
 }
 
-func taskID(by string, in v1.TaskInput, hour int64) string {
+// taskID is the id of a task given in an hour of the clock; again counts the
+// same ones in that hour that were over before.
+func taskID(by string, in v1.TaskInput, hour int64, again int) string {
 	to := slices.Clone(in.Assignees)
 	slices.Sort(to)
 	due := ""
 	if in.Due != nil {
 		due = in.Due.UTC().Format(time.RFC3339)
 	}
-	b, _ := json.Marshal([]any{by, in.Text, slices.Compact(to), in.Ref, in.Geometry, due, hour})
+	b, _ := json.Marshal([]any{by, in.Text, slices.Compact(to), in.Ref, in.Geometry, due, hour, again})
 	sum := sha256.Sum256(b)
 	return "ai-" + hex.EncodeToString(sum[:16])
 }

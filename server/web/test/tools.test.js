@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { areaIn, crosses, lengthIn, pathLength, ringArea, wayTo } from '../src/measure.js'
 import { within } from '../src/near.js'
-import { fileName, geoJsonOf, mayTake, namesOf, tableOf, taken } from '../src/take.js'
+import { fileName, geoJsonOf, mayTake, namesOf, tableOf, taken, takesAllSeen } from '../src/take.js'
 
 const data = (name) => JSON.parse(readFileSync(new URL(`data/${name}.json`, import.meta.url), 'utf8'))
 
@@ -74,6 +74,10 @@ test('who may take what out: all, their own, or nothing', () => {
   assert.equal(mayTake(access(true, 'all'), 'another'), 'none')
   assert.equal(mayTake(null, 'l'), 'none')
   assert.equal(mayTake({ leader: true }, 'l'), 'all')
+  // What they see is only theirs: nothing is kept from them, however little keep_rows says.
+  const sees = (view, keep) => ({ permissions: { export_data: true }, layers: { l: { view_rows: view, keep_rows: keep } } })
+  assert.deepEqual([['all', 'all'], ['all', 'own'], ['own', 'own'], ['own', 'team'], ['own', 'none']].map((x) => takesAllSeen(sees(...x), 'l')), [true, false, true, true, false])
+  assert.equal(takesAllSeen(null, 'l'), false)
   assert.deepEqual(taken(access(true, 'team'), 'l', [{ owner: 'me' }, { owner: 'you' }], 'me'), [{ owner: 'me' }])
 })
 

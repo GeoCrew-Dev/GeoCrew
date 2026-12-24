@@ -103,6 +103,7 @@ test('an AI tool is let in: it reads with its link, gives a task once the leader
   await admin.getByLabel(words('aiLinkName'), { exact: true }).fill('办公室的电脑')
   await admin.getByLabel(words('aiLinkDays')).selectOption('30')
   await button('aiLinkMake').click()
+  await expect(admin).toContainText(words('aiLinkCert'))
   const header = await admin.getByLabel(words('aiLinkHeader'), { exact: true }).inputValue()
   const address = await admin.getByLabel(words('aiLinkAddress'), { exact: true }).inputValue()
   expect(new URL(address).origin).toBe(new URL(baseURL).origin)

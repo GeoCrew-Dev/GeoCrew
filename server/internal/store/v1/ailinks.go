@@ -85,6 +85,9 @@ type AIRows interface {
 	// deleted ones left out, and returns whose those are. A layer that is not
 	// there, or not theirs to see, is store.ErrNotFound.
 	TakeRows(ctx context.Context, workspaceID, actor, layer string, fn func(Row) error) (perm.Level, error)
+	// CountRows is how many rows of each layer actor sees, by layer; those of
+	// a layer without any are not there.
+	CountRows(ctx context.Context, workspaceID, actor string) (map[string]int, error)
 	// RowFiles are the files on a row.
 	RowFiles(ctx context.Context, workspaceID, row string) ([]RowFile, error)
 	// RowReview is where a row stands; nil when its layer is not under review.

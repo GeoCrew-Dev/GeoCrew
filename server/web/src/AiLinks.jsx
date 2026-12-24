@@ -109,6 +109,7 @@ function Made({ made, onDone }) {
       {row('aiLinkAddress', location.origin + made.path)}
       {row('aiLinkHeader', `Authorization: Bearer ${made.token}`)}
       <p class="warn small">{t('aiLinkOnce')}</p>
+      <p class="muted small">{t('aiLinkCert')}</p>
       <div class="actions"><button type="button" onClick={onDone}>{t('done')}</button></div>
     </div>
   )

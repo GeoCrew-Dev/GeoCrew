@@ -3,7 +3,7 @@ import { api } from './api.js'
 import { Bars, colourOf, Columns, MOST_COLOURS } from './Charts.jsx'
 import { whyNot } from './Chat.jsx'
 import { LANG, t } from './i18n.js'
-import { mayTake } from './take.js'
+import { takesAllSeen } from './take.js'
 import { columnsOver, csvOf, inOrder, rangeOf, stacked, sumBy, valueKey } from './stats.js'
 
 const RANGES = [['7', 'week'], ['30', 'month30'], ['all', 'allDays']]
@@ -79,8 +79,8 @@ export function Stats({ ws, names, access, layers, styles, stamp, onClose }) {
     [...sums].filter(([, s]) => value(s) > 0).sort((a, b) => value(b[1]) - value(a[1])).map(([key, s]) => ({ key, text: text(key), value: value(s), shown: shown(s), title: `${text(key)}: ${shown(s)}` }))
   const more = (n) => t('showAll', { n })
 
-  // By the values of a field, the file has what is in the rows: only for who may take them all (protocol v1 4.9, as 18.3).
-  const barred = byField && mayTake(access, layer) !== 'all'
+  // By the values of a field, the file has what is in the rows: only for who may take all they see (protocol v1 4.9, as 18.3).
+  const barred = byField && !takesAllSeen(access, layer)
   const save = () => {
     const head = [t('dayWord'), t('collectedBy'), t('layerWord'), ...(byField ? [fieldName] : []), t('rowsWord'), t('kmWord')]
     const file = csvOf([head, ...cells.map((c) => [c.day, nameOf(c.member), layerName(c.layer), ...(byField ? [c.other || c.value === null ? valueName(valueKey(c)) : typeof c.value === 'number' ? c.value : valueName(valueKey(c))] : []), c.rows, c.metres === undefined ? null : Number((c.metres / 1000).toFixed(4))])])

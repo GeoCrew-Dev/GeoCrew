@@ -10,6 +10,9 @@ export function mayTake(access, id) {
   return { all: 'all', team: 'own', own: 'own' }[access.layers?.[id]?.keep_rows] ?? 'none'
 }
 
+// Whether what a member sees of a layer is all theirs to take: everything, or their own when they see no one else's.
+export const takesAllSeen = (access, id) => mayTake(access, id) === 'all' || (mayTake(access, id) === 'own' && access.layers[id].view_rows === 'own')
+
 export const taken = (access, id, rows, me) => ({ all: rows, own: rows.filter((r) => r.owner === me), none: [] })[mayTake(access, id)]
 
 // The names fields go by in a file, by id: as they are, and told apart where two are called the same or as one of [more].

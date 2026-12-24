@@ -255,6 +255,7 @@ Phones that are online follow at once. When two people change the same role, the
 **AI tools** (experimental): an AI chat app or editor on a computer that speaks MCP can ask about the team's data, such as who collected the most this week, or which fault points dip more than 60 degrees.
 
 - Give the link a name, choose how many days it works, and click **Make**. Put the **Address** and the **Header** into the AI tool, as a remote (Streamable HTTP) MCP server. The header is the key and is shown only once; if it is lost, **End** the link and make another.
+- If it cannot connect and says the certificate is not trusted, the server uses a certificate it made itself (it does so by default), which most AI tools refuse. The key is not wrong, and making another link does not help. Ask whoever runs the server to put a proper certificate on it; the server's README says how.
 - It sees what you may both see and export; where that is not everything, the AI tool is told so. Of photos it gets the names only, of chats and positions nothing.
 - **What it asks for goes to the model service behind that tool**: do not connect it to classified data.
 - It can only read, until the leader ticks **Let AI tools give tasks**. Then those who ticked **May give tasks** for their link, and may give tasks themselves, can have it do so in their name. Every one is in the record.

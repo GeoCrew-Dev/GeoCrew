@@ -205,6 +205,35 @@ func (v *V1) UseAILink(ctx context.Context, workspaceID, token string) (v1.AILin
 
 const takePage = 2000
 
+// CountRows implements v1.AIRows.
+func (v *V1) CountRows(ctx context.Context, workspaceID, actor string) (map[string]int, error) {
+	acc, err := v.Access(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !isMember(acc, actor) {
+		return nil, store.ErrForbidden
+	}
+	rows, err := v.d.db.QueryContext(ctx, `SELECT layer_id, owner, COUNT(*) FROM v1_rows
+		WHERE workspace_id = ? AND (deleted = '' OR deleted LIKE ?) GROUP BY layer_id, owner`, workspaceID, `%"value":false%`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var layer, owner string
+		var n int
+		if err := rows.Scan(&layer, &owner, &n); err != nil {
+			return nil, err
+		}
+		if layer != v1.TableAttachments && acc.CanSeeRow(actor, layer, owner) {
+			out[layer] += n
+		}
+	}
+	return out, rows.Err()
+}
+
 func (v *V1) TakeRows(ctx context.Context, workspaceID, actor, layer string, fn func(v1.Row) error) (perm.Level, error) {
 	acc, err := v.Access(ctx, workspaceID)
 	if err != nil {

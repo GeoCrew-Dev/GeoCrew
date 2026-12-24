@@ -12,6 +12,7 @@ import (
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/geodesy"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/mcp"
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/ogc"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/perm"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
@@ -153,7 +154,7 @@ func round(n float64, digits int) float64 {
 
 func (t mcpTeam) findFeatures() mcp.Tool {
 	return mcp.Tool{Name: "find_features", Title: "查要素",
-		Description: "Features of one layer that meet every condition, with their values, who collected them and when, and where they are (lon, lat; the first point of a line or area). The newest first, or the nearest with near. matched is how many there are in all: page with offset. Long text is cut; get_feature gives all of it. For counts use statistics.",
+		Description: "Features of one layer that meet every condition, with their values, who collected them and when, and where they are (lon, lat; the first point of a line or area). The newest first, or the nearest with near, which counts to the nearest part of a line or area and is 0 metres inside an area. matched is how many there are in all: page with offset. Long text is cut; get_feature gives all of it. For counts use statistics.",
 		InputSchema: schema(`"layer":{"type":"string"},`+
 			`"where":{"type":"array","description":"all must hold; numbers written as text compare as numbers","items":{"type":"object","properties":{"field":{"type":"string"},"is":{"type":"string","enum":["=","!=","<","<=",">",">=","contains","empty","not_empty"]},"value":{"type":["string","number","boolean"]}},"required":["field","is"]}},`+
 			`"text":{"type":"string","description":"found in any field"},"person":{"type":"string","description":"nickname of who collected it"},`+
@@ -180,7 +181,7 @@ func (t mcpTeam) find(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, _, err := t.layer(ctx, a.Layer)
+	l, acc, err := t.layer(ctx, a.Layer)
 	if err != nil {
 		return nil, err
 	}
@@ -264,10 +265,11 @@ func (t mcpTeam) find(ctx context.Context, raw json.RawMessage) (any, error) {
 		h := found{row: r}
 		h.lon, h.lat, h.placed = placeOf(r.Fields["geom"].Value, place)
 		if a.Near != nil {
-			if !h.placed {
+			g, ok := ogc.ParseShape(r.Fields["geom"].Value)
+			if !ok {
 				return nil
 			}
-			if h.metres = geodesy.Distance(a.Near.Lon, a.Near.Lat, h.lon, h.lat); h.metres > a.Near.Metres {
+			if h.metres, ok = g.MetresFrom(place, a.Near.Lon, a.Near.Lat); !ok || !(h.metres <= a.Near.Metres) {
 				return nil
 			}
 		}
@@ -296,7 +298,7 @@ func (t mcpTeam) find(ctx context.Context, raw json.RawMessage) (any, error) {
 		features = append(features, out)
 	}
 	res := map[string]any{"layer": layerName(l), "matched": matched, "features": features}
-	if why := limited(whose); why != "" {
+	if why := t.limited(acc, l.ID, whose); why != "" {
 		res["limited"] = why
 	}
 	if l.GeometryType != "None" && place == nil {
@@ -343,7 +345,7 @@ func (t mcpTeam) getFeature() mcp.Tool {
 				return nil, err
 			}
 			if whose := v1.Takes(acc, t.me.ID, l.ID); whose == perm.None || whose == perm.Own && r.Owner != t.me.ID {
-				return nil, mcp.BadArgs("this feature is not given: %s", limited(whose))
+				return nil, mcp.BadArgs("this feature is not given: %s", t.limited(acc, l.ID, whose))
 			}
 			people, err := t.people(ctx)
 			if err != nil {
