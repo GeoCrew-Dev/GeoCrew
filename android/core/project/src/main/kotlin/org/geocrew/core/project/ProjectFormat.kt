@@ -86,6 +86,16 @@ object ProjectFormat {
         "(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, path TEXT NOT NULL, added TEXT NOT NULL, info TEXT NOT NULL)"
 
     /**
+     * The maps shown under the layers (ADR 0015, 0017): which each is (a
+     * source, as Basemaps in storage has it: never an address or a key) and
+     * its name. Their places and display are in the display table, as
+     * basemap:<id>. Like the display kept on this phone and not synced; made
+     * when they are first changed.
+     */
+    const val BASEMAPS_TABLE = "geocrew_basemaps"
+    const val BASEMAPS_SCHEMA = "CREATE TABLE IF NOT EXISTS $BASEMAPS_TABLE (id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL)"
+
+    /**
      * Saved map views, by name: where the map looked (WGS84 / CGCS2000), how far
      * in and how turned. Made when the first one is saved.
      */

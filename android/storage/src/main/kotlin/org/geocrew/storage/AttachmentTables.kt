@@ -52,25 +52,33 @@ internal object AttachmentTables {
     fun of(dataset: VectorDataset, layerId: String, fid: Long): List<Attachment> {
         val map = mapping(layerId)
         if (!exists(dataset, map)) return emptyList()
+        return rows(dataset, "SELECT $COLUMNS FROM ${id(map)} m JOIN $TABLE a ON a.id = m.related_id WHERE m.base_id = $fid ORDER BY m.position").mapNotNull(::attachment)
+    }
+
+    /** Every attachment in the layer whose id is [layerId], with its feature's fid, by feature and in their order; only those of MIME type [type], when given. */
+    fun all(dataset: VectorDataset, layerId: String, type: String? = null): List<Pair<Long, Attachment>> {
+        val map = mapping(layerId)
+        if (!exists(dataset, map)) return emptyList()
         return rows(
             dataset,
-            "SELECT a.uuid AS uuid, a.file AS file, a.thumb AS thumb, a.type AS type, a.size AS size, a.name AS name, a.meta AS meta " +
-                "FROM ${id(map)} m JOIN $TABLE a ON a.id = m.related_id WHERE m.base_id = $fid ORDER BY m.position",
-        ).mapNotNull { row ->
-            // A row that is no attachment (written by another program) is left out, not the whole list.
-            runCatching {
-                Attachment(
-                    id = row["uuid"].orEmpty(),
-                    file = row["file"].orEmpty(),
-                    type = row["type"].orEmpty(),
-                    size = row["size"]?.toLongOrNull() ?: 0,
-                    name = row["name"].orEmpty(),
-                    thumb = row["thumb"],
-                    meta = row["meta"]?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() },
-                )
-            }.getOrNull()
-        }
+            "SELECT (m.base_id + 0) AS holder, $COLUMNS FROM ${id(map)} m JOIN $TABLE a ON a.id = m.related_id" + (type?.let { " WHERE a.type = ${quote(it)}" } ?: "") + " ORDER BY m.base_id, m.position",
+        ).mapNotNull { row -> row["holder"]?.toDoubleOrNull()?.toLong()?.let { fid -> attachment(row)?.let { fid to it } } }
     }
+
+    // A row that is no attachment (written by another program) is left out, not the whole list.
+    private fun attachment(row: Map<String, String?>): Attachment? = runCatching {
+        Attachment(
+            id = row["uuid"].orEmpty(),
+            file = row["file"].orEmpty(),
+            type = row["type"].orEmpty(),
+            size = row["size"]?.toLongOrNull() ?: 0,
+            name = row["name"].orEmpty(),
+            thumb = row["thumb"],
+            meta = row["meta"]?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() },
+        )
+    }.getOrNull()
+
+    private const val COLUMNS = "a.uuid AS uuid, a.file AS file, a.thumb AS thumb, a.type AS type, a.size AS size, a.name AS name, a.meta AS meta"
 
     /** Gives feature [fid] of [layer] (whose id is [layerId]) these [attachments] and no others; rows it no longer has go. */
     fun set(dataset: VectorDataset, layer: String, layerId: String, fid: Long, attachments: List<Attachment>) {

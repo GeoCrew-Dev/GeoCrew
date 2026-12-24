@@ -8,6 +8,12 @@
     <!-- Points where the user stands (GNSS). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- An outside GNSS receiver over Bluetooth (ADR 0025): one paired in the phone's settings is spoken to; the app looks
+         for none itself. SCAN is only for ending another app's search, which breaks connections, and never tells a place. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <!-- Photos for features, taken in the app (ADR 0011); a phone without a camera still installs it. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -25,6 +31,13 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Whether the network counts the data: nightly builds come down at once only on one that does not. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- The phone's own voice says when the user strays from a line being followed; without this the app cannot see that there is one. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <!-- largeHeap: a project's layers are held whole while it is open, and an imported one may have tens of thousands of features. -->
     <application

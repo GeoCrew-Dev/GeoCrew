@@ -25,7 +25,7 @@ import org.geocrew.core.edit.Attachment
  * project's attachment folder first ([IMPORT]); what that gives, feature.add
  * and feature.attachments.set take, so attachments are edited, undone and saved
  * with their features. [LIST] gives a feature's attachments as edited, with
- * where their files are. The AI, plugins and MCP only import files in the
+ * where their files are; [ALL] those of whole layers. The AI, plugins and MCP only import files in the
  * GeoCrew folder ([geocrew], ADR 0011).
  */
 class AttachmentActions(private val workspace: Workspace, private val geocrew: File) {
@@ -73,6 +73,34 @@ class AttachmentActions(private val workspace: Workspace, private val geocrew: F
                 },
             )
         },
+        AttachmentAction(
+            ALL, "Attachments of layers",
+            "Every attachment of the features of [layer], or of all layers when it is not given, as edited: each with its layer, its feature's fid and the path of its file; missing when that is not here. " +
+                "Only those of MIME type [type] when given: application/gpx+xml are recorded tracks, with a time for each spot",
+            Risk.VIEW, ALL_PARAMS, """{"type": "application/gpx+xml"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@AttachmentAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val named = p.text("layer")
+            val layers = project.layers.filter { named == null || it.name == named }
+            if (named != null && layers.isEmpty()) return@AttachmentAction ActionResult.Failed(NOT_FOUND, "there is no layer $named")
+            val type = p.text("type")
+            ActionResult.Done(
+                buildJsonObject {
+                    putJsonArray("attachments") {
+                        for (layer in layers) {
+                            val edited = workspace.editing.changedAttachments(layer.name)
+                            val all = project.data { AttachmentTables.all(it, layer.id, type) }.filter { it.first !in edited } +
+                                edited.flatMap { (fid, list) -> list.filter { type == null || it.type == type }.map { fid to it } }
+                            for ((fid, a) in all) addJsonObject {
+                                put("layer", layer.name)
+                                put("fid", fid)
+                                describe(project.attachments, a)
+                            }
+                        }
+                    }
+                },
+            )
+        },
     )
 
     private fun kotlinx.serialization.json.JsonObjectBuilder.describe(folder: File, a: Attachment) {
@@ -108,6 +136,7 @@ class AttachmentActions(private val workspace: Workspace, private val geocrew: F
     companion object {
         const val IMPORT = "attachment.import"
         const val LIST = "feature.attachments"
+        const val ALL = "layer.attachments"
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), no such file. */
         const val NO_PROJECT = "no_project"
@@ -120,6 +149,7 @@ class AttachmentActions(private val workspace: Workspace, private val geocrew: F
             """{"type": "object", "additionalProperties": false, "required": ["path"],
                 "properties": {"path": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string"}}}""",
         )
+        private val ALL_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"layer": {"type": "string"}, "type": {"type": "string"}}}""")
         private val LIST_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "fid"],
                 "properties": {"layer": {"type": "string"}, "fid": {"type": "integer"}}}""",

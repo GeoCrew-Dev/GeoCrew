@@ -54,6 +54,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     /** [jpeg], a picture of online project [name]'s map as it was left, kept sealed for its card; the file goes. */
     fun keepCardPicture(name: String, jpeg: File) = projects.keepCardPicture(name, jpeg)
 
+    /** What the project with [id], once called [was], is called now; null when it is gone. It reads the projects' files. */
+    fun named(id: String, was: String): String? = projects.named(id, was)
+
     /** The open project, if any. Read it inside an action, while no other runs. */
     var current: Project? = null
         private set
@@ -93,6 +96,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     internal fun projectIds(): Map<String, String> = projects.list().mapNotNull { name ->
         (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
     }.toMap()
+
+    /** The id project [name] was given when made, which stays when it is renamed or moved; null when there is no such project, or it cannot be read. */
+    fun projectId(name: String): String? = current?.takeIf { it.name == name }?.id ?: projects.idOf(name)
 
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
@@ -598,7 +604,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
-            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers (img: imagery, cia: its annotation) and sets its opacity",
+            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers, by its id as project.current lists it (img: Tianditu's imagery, cia: its labels, until they are changed), and sets its opacity",
             Risk.EDIT, BASEMAP_PARAMS, """{"basemap": "img", "opacity": 0.6}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -1066,11 +1072,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
         }
         putJsonArray("basemaps") {
-            for ((id, display) in project.basemaps) {
+            // The one at the bottom first, as they are drawn.
+            for (basemap in project.basemaps.list.reversed()) {
                 addJsonObject {
-                    put("id", id)
-                    put("visible", display.visible)
-                    put("opacity", display.opacity)
+                    put("id", basemap.id)
+                    put("source", basemap.source)
+                    put("name", basemap.name)
+                    put("visible", basemap.visible)
+                    put("opacity", basemap.opacity)
                 }
             }
         }
@@ -1265,7 +1274,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val BASEMAP_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["basemap"],
-                "properties": {"basemap": {"enum": ["img", "cia"]}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
+                "properties": {"basemap": {"type": "string"}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
         )
         private val GROUP_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],

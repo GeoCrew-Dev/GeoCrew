@@ -282,15 +282,15 @@
     <string name="own_map_url_hint">Such as https://…/{z}/{x}/{y}.png: {z} is the zoom, {x} and {y} the column and row</string>
     <string name="own_map_not_https">It has to begin with https://</string>
     <string name="own_map_no_places">The address needs {z}, {x} and {y}</string>
-    <string name="own_map_other_places">Only z, x, y, -y and s may be in braces (bbox-epsg-3857 for WMS). Where a key goes, put your key itself</string>
+    <string name="own_map_other_places">Only z, x, y, -y, s and key may be in braces (bbox-epsg-3857 for WMS). Where a key goes, you can put your key itself too</string>
     <string name="own_map_no_server">This is not a web address. Check it</string>
     <string name="own_map_zoom">Highest zoom</string>
     <string name="own_map_zoom_range">From 1 to 22</string>
     <string name="own_map_credit">Credit</string>
     <string name="own_map_credit_hint">Shown at the bottom right of the map, worded as the provider asks</string>
-    <string name="own_map_about">Kept on this phone only, not synced to your team. Check that the provider allows this use. Some maps of China are shifted and will be hundreds of metres off your points; GeoCrew does not correct that.</string>
+    <string name="own_map_about">Kept on this phone only, not synced to your team. Check that the provider allows this use. Some maps of China are shifted and will be hundreds of metres off your points; once added, you can have your points shifted with it, under Basemap.</string>
     <string name="own_map_remove">Delete the basemap %1$s?</string>
-    <string name="own_map_remove_body">Only the address is deleted; nothing in your projects changes. Projects that use it go back to Tianditu imagery.</string>
+    <string name="own_map_remove_body">Only the address is deleted; your projects\' data stays. Other projects that use it no longer show it.</string>
     <string name="basemap_cia">Tianditu labels</string>
     <string name="my_position">My position</string>
     <string name="position_accuracy">Accuracy ±%1$s m</string>
@@ -440,7 +440,6 @@
     <string name="track_discard_title">Discard this track?</string>
     <string name="track_empty">No track recorded</string>
     <string name="track_failed">Could not start recording</string>
-    <string name="track_other_project">“%1$s” is recording a track</string>
     <string name="track_save_title">Save track to which layer</string>
     <string name="track_new_in">New track · %1$s</string>
     <string name="layer_default_track">Tracks</string>

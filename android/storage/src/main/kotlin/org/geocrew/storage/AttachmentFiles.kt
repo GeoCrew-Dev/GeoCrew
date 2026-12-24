@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import org.geocrew.core.project.tracks.TrackGpx
 
 /**
  * A project's attachment files (ADR 0004): each in the attachment folder named
@@ -28,7 +29,7 @@ internal object AttachmentFiles {
         "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/heic" to "heic", "image/heif" to "heif", "image/gif" to "gif",
         "video/mp4" to "mp4", "video/3gpp" to "3gp", "video/webm" to "webm",
         "audio/mp4" to "m4a", "audio/aac" to "aac", "audio/mpeg" to "mp3", "audio/ogg" to "ogg", "audio/wav" to "wav", "audio/amr" to "amr",
-        "application/pdf" to "pdf", "text/plain" to "txt",
+        "application/pdf" to "pdf", "text/plain" to "txt", TrackGpx.TYPE to "gpx",
     )
 
     /** The type a file called [name] most likely has, by its extension. */
@@ -39,7 +40,11 @@ internal object AttachmentFiles {
     }
 
     /** Where the file with hash [hash] and type [type] is kept in [folder]. */
-    fun fileOf(folder: File, hash: String, type: String): File = File(folder, hash + (EXTENSIONS[type]?.let { ".$it" } ?: ""))
+    fun fileOf(folder: File, hash: String, type: String): File {
+        val file = File(folder, hash + (EXTENSIONS[type]?.let { ".$it" } ?: ""))
+        // One kept by a version that did not know its type's extension has none.
+        return if (type == TrackGpx.TYPE && !file.exists()) File(folder, hash).takeIf { it.exists() } ?: file else file
+    }
 
     /** Copies [source] into [folder] under its hash, with a thumbnail for a photo or a video. Files that were not there before join [made]. */
     fun store(folder: File, source: File, type: String, made: MutableList<File>? = null): Stored {

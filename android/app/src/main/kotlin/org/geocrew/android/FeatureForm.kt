@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.Manifest
-import android.hardware.GeomagneticField
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,7 +36,9 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -90,7 +91,6 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -101,8 +101,11 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
+import org.geocrew.core.project.PositionField
+import org.geocrew.core.project.PositionNote
 
 /** A field of a layer, as layer.features describes it. */
 data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null) {
@@ -138,9 +141,11 @@ private const val DEGREES_CRS = "EPSG:4490"
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
  * changed; [onDelete] deletes it and [onMove] moves it to another layer;
- * [onShare] sends it into the team's chat, [onWay] shows the way there.
+ * [onShare] sends it into the team's chat, [onWay] shows the way there, [onWalk] leads along it.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
- * the position can come from the phone's GNSS.
+ * the position can come from the phone's GNSS. The fields a layer has for how
+ * a point was found ([PositionField]) are then filled in, and emptied again
+ * when the coordinates are changed by hand.
  *
  * With [attachments] (the feature's, as feature.attachments gives them) the
  * form shows its photos and files, takes more through [importFile] and lets
@@ -166,10 +171,16 @@ fun FeatureForm(
     onReshape: (() -> Unit)? = null,
     // The way to it, for a point already there.
     onWay: (() -> Unit)? = null,
+    // To be led along it, for a line already there.
+    onWalk: (() -> Unit)? = null,
+    // A recorded track's times and heights, looked at.
+    onTrack: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
+    // The position a new point is at, when it was put where the phone or the receiver was.
+    fix: Fix? = null,
     area: Boolean? = null,
     attachments: List<JsonObject>? = null,
     importFile: (suspend (Uri) -> JsonObject?)? = null,
@@ -182,8 +193,15 @@ fun FeatureForm(
     val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
     val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
-    val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
-    val start = remember(coordinates) { coordinates?.let { degrees(it.first) to degrees(it.second) } }
+    val context = LocalContext.current
+    val note = remember(properties, fields) { PositionNote(PositionField.found(fields.map { it.field() }), original) }
+    val texts = remember(properties) {
+        mutableStateMapOf<String, String>().apply {
+            putAll(original)
+            fix?.let { note.found(positionValues(context, it), this) }
+        }
+    }
+    val start = remember(coordinates) { coordinates?.let { degrees(it.first, fix) to degrees(it.second, fix) } }
     var longitude by remember(coordinates) { mutableStateOf(start?.first.orEmpty()) }
     var latitude by remember(coordinates) { mutableStateOf(start?.second.orEmpty()) }
     val problems = fields.associate { it.name to valueProblem(it, texts[it.name].orEmpty()) }
@@ -214,7 +232,8 @@ fun FeatureForm(
     // A date or date-and-time field whose value is being chosen.
     var picking by remember { mutableStateOf<FormField?>(null) }
     var locating by remember { mutableStateOf(false) }
-    var accuracy by remember { mutableStateOf<Float?>(null) }
+    var averaging by remember { mutableStateOf(false) }
+    var accuracy by remember { mutableStateOf(fix?.accuracy) }
     val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let(::addAll) } }
     var adding by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<JsonObject?>(null) }
@@ -223,7 +242,6 @@ fun FeatureForm(
     var fetching by remember { mutableStateOf(false) }
     var fetchProblem by remember { mutableStateOf<String?>(null) }
     var addFailed by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val openText = stringResource(R.string.attachment_open_with)
     val attitude = remember(fields) { attitudeFields(fields) }
     var measuring by remember { mutableStateOf(false) }
@@ -234,7 +252,7 @@ fun FeatureForm(
         val lon = Degrees.parse(longitude, Degrees.Axis.LONGITUDE) ?: coordinates?.first
         val lat = Degrees.parse(latitude, Degrees.Axis.LATITUDE) ?: coordinates?.second
         val (x, y) = if (lon != null && lat != null) lon to lat else lastLocation(context, 600_000)?.let { it.longitude to it.latitude } ?: return null
-        return GeomagneticField(y.toFloat(), x.toFloat(), 0f, System.currentTimeMillis()).declination
+        return declinationAt(x, y)
     }
     var shooting by remember { mutableStateOf(false) }
     var cameraDenied by remember { mutableStateOf(false) }
@@ -272,20 +290,32 @@ fun FeatureForm(
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { attach(it) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { attach(it) }
 
+    suspend fun take(found: Fix) {
+        accuracy = found.accuracy
+        longitude = degrees(found.longitude, found)
+        latitude = degrees(found.latitude, found)
+        if (byXY && crs != null) crs.convert(DEGREES_CRS, crs.srs, found.longitude, found.latitude)?.let { (x, y) -> easting = metres(x); northing = metres(y) }
+        note.found(positionValues(context, found), texts)
+    }
+
     // The phone's position goes into the fields shown: longitude and latitude, or X and Y converted.
     fun useMyPosition() {
         val find = locate ?: return
         if (locating) return
         locating = true
         scope.launch {
-            val fix = find()
+            val found = find()
             locating = false
-            if (fix == null) return@launch
-            accuracy = fix.accuracy
-            longitude = degrees(round7(fix.longitude))
-            latitude = degrees(round7(fix.latitude))
-            if (byXY && crs != null) crs.convert(DEGREES_CRS, crs.srs, fix.longitude, fix.latitude)?.let { (x, y) -> easting = metres(x); northing = metres(y) }
+            found?.let { take(it) }
         }
+    }
+
+    // The coordinates are typed: how far off the position was is no longer theirs.
+    fun byHand() {
+        accuracy = null
+        // Typed back to what they were, they are the point's own again.
+        val back = !isNew && if (byXY) startXY?.let { easting == it.first && northing == it.second } == true else start != null && longitude == start.first && latitude == start.second
+        note.byHand(texts, back)
     }
 
     // Switching shows the same spot in the other system, when what is typed is a position.
@@ -342,6 +372,7 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }
@@ -365,6 +396,10 @@ fun FeatureForm(
                                 modifier = Modifier.weight(1f),
                             )
                             if (locate != null) {
+                                // Without leave to ask the phone where it is, that is asked for first.
+                                IconButton(onClick = { if (receiverOf(context) == null && !mayLocate(context)) useMyPosition() else averaging = true }, enabled = !locating) {
+                                    Icon(Icons.Rounded.Timer, stringResource(R.string.average_open), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                }
                                 TextButton(onClick = ::useMyPosition, enabled = !locating, modifier = Modifier.offset(x = 12.dp)) {
                                     if (locating) {
                                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -388,16 +423,16 @@ fun FeatureForm(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (byXY) {
-                                CoordinateField(northing, { northing = it }, stringResource(R.string.northing), northingProblem, Modifier.weight(1f))
-                                CoordinateField(easting, { easting = it }, stringResource(R.string.easting), eastingProblem, Modifier.weight(1f))
+                                CoordinateField(northing, { northing = it; byHand() }, stringResource(R.string.northing), northingProblem, Modifier.weight(1f))
+                                CoordinateField(easting, { easting = it; byHand() }, stringResource(R.string.easting), eastingProblem, Modifier.weight(1f))
                             } else {
-                                CoordinateField(longitude, { longitude = it }, stringResource(R.string.longitude), longitudeProblem, Modifier.weight(1f), degrees = true)
-                                CoordinateField(latitude, { latitude = it }, stringResource(R.string.latitude), latitudeProblem, Modifier.weight(1f), degrees = true)
+                                CoordinateField(longitude, { longitude = it; byHand() }, stringResource(R.string.longitude), longitudeProblem, Modifier.weight(1f), degrees = true)
+                                CoordinateField(latitude, { latitude = it; byHand() }, stringResource(R.string.latitude), latitudeProblem, Modifier.weight(1f), degrees = true)
                             }
                         }
                         accuracy?.let {
                             Text(
-                                stringResource(R.string.position_accuracy, String.format(Locale.ROOT, "%.1f", it)),
+                                stringResource(R.string.position_accuracy, accuracyText(it)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -481,12 +516,28 @@ fun FeatureForm(
                             onRemove = { files.remove(it) },
                         )
                     }
+                    if (onTrack != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onTrack, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Route, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.track_details))
+                        }
+                    }
                     if (onWay != null) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = onWay, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.way_button))
+                        }
+                    }
+                    if (onWalk != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onWalk, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.walk_button))
                         }
                     }
                     if (onReshape != null) {
@@ -628,6 +679,12 @@ fun FeatureForm(
             confirmButton = { TextButton(onClick = { addFailed = false }) { Text(stringResource(R.string.ok)) } },
             text = { Text(stringResource(R.string.attachment_failed)) },
         )
+    }
+    if (averaging) {
+        AverageDialog(onDismiss = { averaging = false }) { found ->
+            averaging = false
+            scope.launch { take(found) }
+        }
     }
     picking?.let { field ->
         FieldPicker(field, texts[field.name].orEmpty(), onDismiss = { picking = null }) {
@@ -810,8 +867,9 @@ internal fun numberProblem(text: String): Int? = when {
     else -> null
 }
 
-// Degrees as the user reads them: to the seventh decimal (about a centimetre), no trailing zeros.
-private fun degrees(value: Double): String = BigDecimal.valueOf(value).setScale(7, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+// Degrees as the user reads them: to the seventh decimal (about a centimetre), the ninth for a position as good as that ([Fix.fine]); no trailing zeros.
+private fun degrees(value: Double, of: Fix? = null): String =
+    BigDecimal.valueOf(value).setScale(if (of?.fine == true) 9 else 7, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 /** A value as a form keeps it: its text, empty for none. */
 internal fun fieldText(value: JsonElement?): String = (value as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull.orEmpty()

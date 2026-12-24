@@ -6,11 +6,17 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -29,12 +35,18 @@ internal class TrackSaving {
     var naming by mutableStateOf(false)
     var layer by mutableStateOf<String?>(null)
 
+    /** A track of another project, in the way of a new one: what to do about it is asked. */
+    var elsewhere by mutableStateOf<Track?>(null)
+
+    /** The layer and values of a track whose times and heights could not be kept: whether to go without them is asked. */
+    var timeless by mutableStateOf<Pair<String, JsonObject>?>(null)
+
     /** Whether to throw the track away is asked. */
     var discarding by mutableStateOf(false)
 }
 
 /** What recording a track says: it cannot start, it has no points to keep, another project's is being recorded. */
-internal class MapTrackTexts(val failed: String, val empty: String, val other: String)
+internal class MapTrackTexts(val failed: String, val empty: String, val notKept: String)
 
 /**
  * The GPS track on the map of [project]: starting, going on, ending and
@@ -42,7 +54,9 @@ internal class MapTrackTexts(val failed: String, val empty: String, val other: S
  * it can go into. [mayRecord] tells whether the phone can record now, and asks
  * or says why when not; [askNotifications] asks for the notification a
  * recording shows, false when there is no need; [askUnrestricted] asks once to
- * run in the background unrestricted.
+ * run in the background unrestricted. [keepFile] puts the times and heights of a
+ * track's points, as a file, into the project, and gives it as an attachment
+ * for the track's line; null when it cannot.
  */
 internal class MapTracks(
     private val recorder: TrackRecording,
@@ -58,6 +72,7 @@ internal class MapTracks(
     private val mayRecord: () -> Boolean,
     private val askNotifications: () -> Boolean,
     private val askUnrestricted: () -> Unit,
+    private val keepFile: suspend (Track) -> JsonObject?,
 ) {
     private fun start() {
         val id = data.id ?: return
@@ -77,15 +92,21 @@ internal class MapTracks(
         if (recorder.track.value?.recording == true) askUnrestricted()
     }
 
-    /** One track at a time: one going into another project is said, and stays. */
+    /** One track at a time: one of another project's stays until the user says what becomes of it. */
     fun request() {
         val other = recorder.track.value
         when {
-            other != null && other.projectId != data.id -> data.failure = texts.other.format(other.projectName)
+            other != null && other.projectId != data.id -> saving.elsewhere = other
             other != null -> Unit
             askNotifications() -> Unit
             else -> begin()
         }
+    }
+
+    /** The track of another project comes into this one, whose map then asks which layer it goes into ([mapTracks]). */
+    fun takeOver() {
+        val id = data.id ?: return
+        if (!recorder.handOver(id, project)) data.failure = texts.notKept
     }
 
     /** Ends the recording and asks where the track goes; until it is saved it stays, paused. */
@@ -100,10 +121,20 @@ internal class MapTracks(
         if (lines.isEmpty()) saving.naming = true else saving.picking = true
     }
 
-    /** The track as a line of [layer], like one drawn; once it is in, the recording is gone. */
-    fun save(layer: String, values: JsonObject) {
+    /**
+     * The track as a line of [layer], like one drawn, with its times and heights in a file kept with it, unless it is to go
+     * [without] them; when these cannot be kept, what to do is asked. Once the line is in, the recording is gone, and not before.
+     */
+    fun save(layer: String, values: JsonObject, without: Boolean = false) {
         val t = own ?: return
-        edits.addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { recorder.discard() }
+        scope.launch {
+            val file = if (without) null else keepFile(t)
+            if (file == null && !without) {
+                saving.timeless = layer to values
+                return@launch
+            }
+            edits.addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values, listOfNotNull(file)) { recorder.discard() }
+        }
     }
 
     /** A step of the track asked for as an action: as its buttons do it; null when done, else why not. */
@@ -155,7 +186,7 @@ internal fun mapTracks(
     val texts = MapTrackTexts(
         failed = stringResource(R.string.track_failed),
         empty = stringResource(R.string.track_empty),
-        other = stringResource(R.string.track_other_project),
+        notKept = stringResource(R.string.track_not_kept),
     )
     val locationOffText = stringResource(R.string.location_off)
 
@@ -182,6 +213,7 @@ internal fun mapTracks(
                 askUnrestricted(context)
             }
         },
+        keepFile = { keepTrackFile(context, graph, it) },
     )
 
     // The notification that a track records is asked for once; the track records either way.
@@ -210,11 +242,14 @@ internal fun mapTracks(
 internal fun TrackSheets(
     saving: TrackSaving,
     data: MapProject,
+    // What the track's project is called now; null when it is gone.
+    projectNow: suspend () -> String?,
+    onTakeOver: () -> Unit,
     own: Track?,
     lines: List<MapLayer>,
     handOut: Boolean,
     onCreate: (name: String) -> Unit,
-    onSave: (layer: String, values: JsonObject) -> Unit,
+    onSave: (layer: String, values: JsonObject, without: Boolean) -> Unit,
     onDiscard: () -> Unit,
 ) {
     if (saving.picking) {
@@ -260,11 +295,58 @@ internal fun TrackSheets(
                     saving.layer = null
                     // Its times are not entered in the form: they come with the track.
                     val times = values.filterKeys { k -> fields.firstOrNull { it.name == k }?.type == "datetime" }
-                    onSave(layer, JsonObject(times + entered))
+                    onSave(layer, JsonObject(times + entered), false)
                 },
                 onDelete = null,
             )
         }
+    }
+    saving.elsewhere?.let { other ->
+        val now by produceState<Pair<String?, Boolean>?>(null, other.projectId) { value = projectNow().let { it to (it == null) } }
+        val (found, gone) = now ?: return@let
+        val name = found ?: other.projectName
+        AppDialog(
+            onDismissRequest = { saving.elsewhere = null },
+            title = { Text(stringResource(if (gone) R.string.track_of_gone_project else R.string.track_other_project, name)) },
+            text = { Text(stringResource(if (gone) R.string.track_of_gone_project_body else R.string.track_other_project_body, distanceText(other.length))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    saving.elsewhere = null
+                    onTakeOver()
+                }) { Text(stringResource(R.string.track_take_over)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        saving.elsewhere = null
+                        saving.discarding = true
+                    }) { Text(stringResource(R.string.track_discard), color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { saving.elsewhere = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            },
+        )
+    }
+    saving.timeless?.let { (layer, values) ->
+        AppDialog(
+            onDismissRequest = { saving.timeless = null },
+            title = { Text(stringResource(R.string.track_timeless)) },
+            text = { Text(stringResource(R.string.track_timeless_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    saving.timeless = null
+                    onSave(layer, values, false)
+                }) { Text(stringResource(R.string.track_try_again)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        saving.timeless = null
+                        onSave(layer, values, true)
+                    }) { Text(stringResource(R.string.track_line_only)) }
+                    TextButton(onClick = { saving.timeless = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            },
+        )
     }
     if (saving.discarding) {
         DiscardTrackDialog(

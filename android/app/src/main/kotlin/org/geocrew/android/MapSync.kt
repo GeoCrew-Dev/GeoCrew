@@ -30,7 +30,6 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.style.sources.GeoJsonSource
 
 /** What a sync asked for from the map says. */
 internal class MapSyncTexts(
@@ -242,7 +241,7 @@ internal fun TeamLive(
     LaunchedEffect(styleLoads, team.teammates.toMap()) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         while (true) {
-            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(team.teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
+            style.draw(TEAM_SOURCE, teamGeoJson(team.teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
             delay(60_000)
         }
     }

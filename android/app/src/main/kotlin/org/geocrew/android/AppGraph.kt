@@ -31,7 +31,9 @@ import org.geocrew.core.files.PackWatch
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.CoordinateTool
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -85,10 +87,31 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+
+    /** The sample project, and what a newcomer tried on it. */
+    val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
 
     /** The map's view tools as actions, reaching the map while it shows. */
     val mapActions = MapActions()
+
+    /** The maps the user added on this phone, to show under the layers (ADR 0015). */
+    val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
+
+    private val receiverActions by lazy { ReceiverActions({ receiver }, android.os.SystemClock::elapsedRealtimeNanos) }
+
+    /** The outside GNSS receiver positions come from while the user has it so. */
+    val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
+
+    /** How map services are asked what they offer; a test has its own answer in its place. */
+    @Volatile
+    var mapNet: MapNet = OnlineMaps()
+
+    /** The maps above as actions. */
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = { mapNet }, files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
+
+    /** The maps above handed to teammates as a file, and taken from one. */
+    private val mapListActions by lazy { MapListActions(ownMaps, { root }) { ownMaps.allKeys() + listOfNotNull(TiandituKey.read(app)) } }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
@@ -107,6 +130,25 @@ class AppGraph(private val app: Application) {
 
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
+
+    /** Leads the user along a line, whichever page shows. */
+    internal val walker by lazy { LineWalker(app, settings) }
+
+    /** Photos on their way to becoming points, until they are in or the user gives them up. */
+    internal var photoPoints by mutableStateOf<PhotoPoints?>(null)
+
+    /** The place names on the phone, and the map's search in them and in the project. */
+    internal val placeNames by lazy { PlaceNames({ root }, File(app.noBackupFilesDir, "places")) }
+    internal val search = SearchState()
+
+    /** The contours drawn over the map of what it shows. */
+    internal val contours = MapContours()
+
+    /** A walk through the app has files of its own here, in place of the system's picker. */
+    internal var placePicker: (() -> List<android.net.Uri>)? = null
+
+    /** A walk through the app has photos of its own here, in place of the system's picker. */
+    internal var photoPicker: (() -> List<android.net.Uri>)? = null
 
     /** A web console login the phone was asked for by its QR code, until a team project takes it. */
     var webLink by mutableStateOf<WebLink?>(null)
@@ -189,6 +231,15 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        mapSourceActions.actions.forEach(registry::register)
+        mapListActions.actions.forEach(registry::register)
+        receiverActions.actions.forEach(registry::register)
+        PhotoActions { root }.actions.forEach(registry::register)
+        PlaceActions(placeNames).actions.forEach(registry::register)
+        SkyActions().actions.forEach(registry::register)
+        // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
+        org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
+        registry.register(CoordinateTool)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
@@ -203,6 +254,7 @@ class AppGraph(private val app: Application) {
         FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
             .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
+        BasemapActions(ws).actions.forEach(registry::register)
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
@@ -259,7 +311,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params)
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
         }
 
     /**
@@ -307,6 +359,9 @@ class AppGraph(private val app: Application) {
     fun keepCardPicture(project: String, jpeg: File) {
         workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
     }
+
+    /** The id of [project], by which it is known under another name too; null for none that can be read. Blocking. */
+    fun projectId(project: String): String? = workspace?.projectId(project)
 
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true

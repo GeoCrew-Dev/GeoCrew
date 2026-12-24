@@ -65,7 +65,7 @@ Go to open ground and wait a while; indoors, in gorges and in thick woods it is 
 Most likely location has not been allowed yet: on the home screen tap **Settings** → **Permissions**, tap **Allow** next to **Location**, and choose "Precise". If tapping **Allow** shows no box either, you turned it down twice before, and Android no longer asks: in the phone's settings go to apps → GeoCrew → permissions → location, choose "Allow only while using the app", and turn on "Use precise location" (menu names differ between brands; see each brand's install guide on the website). See chapter 1, "Things to watch".
 
 **Coordinates do not match another app.**
-First check that both use the same coordinate system (CGCS2000, WGS84, Xi'an 80 …). GeoCrew keeps true coordinates, with no GCJ-02 style shifting. Use **Convert coordinates** to see them in another system. Conversions between Xi'an 80, Beijing 54 and 2000 are estimates, with limited accuracy. See chapter 3.
+First check that both use the same coordinate system (CGCS2000, WGS84, Xi'an 80 …). GeoCrew keeps true coordinates, not shifted ones (GCJ-02). When an online basemap you added is some hundred metres off your points, it is probably shifted: see "A basemap that does not fit your points" in chapter 3. Use **Convert coordinates** to see them in another system. Conversions between Xi'an 80, Beijing 54 and 2000 are estimates, with limited accuracy. See chapter 3.
 
 **The compass or the dip direction is wrong.**
 Move away from iron, magnets and vehicles, calibrate by waving the phone in a figure of eight, and measure again. When it says **This phone has no compass**, you can only fill them in by hand. See chapter 4.

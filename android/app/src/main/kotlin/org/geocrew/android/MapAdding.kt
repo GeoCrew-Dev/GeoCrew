@@ -48,7 +48,7 @@ internal class MapAdding(
     fun startPlacing(layer: String) {
         draw.drawing = null
         adding.target = layer
-        adding.accuracy = null // a fix from before is not where the crosshair is now
+        adding.fix = null // one from before is not where the crosshair is now
         measuring.stop() // one tool at a time: placing ends a measurement
         adding.placing = true
         scope.launch { draw.center = crosshair() }
@@ -176,7 +176,9 @@ internal class MapAdding(
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
-        adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
+        val fix = adding.fix?.takeIf { it.at(at.longitude, at.latitude) }
+        // Where the phone or the receiver was, as it was given, not as the map gives it back.
+        adding.draft = Draft(layer, fix?.longitude ?: round7(at.longitude), fix?.latitude ?: round7(at.latitude), JsonObject(values), fix)
     }
 }
 

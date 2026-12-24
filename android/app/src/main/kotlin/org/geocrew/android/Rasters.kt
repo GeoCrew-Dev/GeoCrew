@@ -243,7 +243,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
  * show an old one.
  */
 object RasterTiles : Interceptor {
-    private const val HOST = "geocrew.tiles"
+    internal const val HOST = "geocrew.tiles"
 
     /** The client MapLibre makes all its requests with: one for the app, answering raster tiles itself. */
     val client: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(CONNECT_S, TimeUnit.SECONDS).addInterceptor(this).build() }
@@ -307,8 +307,10 @@ object RasterTiles : Interceptor {
             .body((png ?: ByteArray(0)).toResponseBody("image/png".toMediaType()))
             .build()
         return try {
-            // raster/<id>/<version>/<z>/<x>/<y>.png
+            // raster/<id>/<version>/<z>/<x>/<y>.png, or map/ for one made from an online service's
             val parts = request.url.pathSegments
+            if (parts.firstOrNull() == MadeTiles.PATH || parts.firstOrNull() == MadeTiles.MOVED) return MadeTiles.answer(request, parts)
+            if (parts.firstOrNull() == BaseFiles.PATH) return BaseFiles.tile(parts).let { if (it == null) answer(204) else answer(200, it) }
             val file = drawn[parts.getOrNull(1)] ?: return answer(404)
             val z = parts.getOrNull(3)?.toIntOrNull() ?: return answer(404)
             val x = parts.getOrNull(4)?.toIntOrNull() ?: return answer(404)
@@ -428,7 +430,7 @@ object RasterTiles : Interceptor {
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where
 // a tile's pixel is as fine as its own (MapLibre stretches those beyond); 0 to 22 without a pixel size.
-private fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
+internal fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
     val pixel = (raster.info["pixel"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.minOrNull()
     val extent = raster.extent
     if (pixel == null || pixel <= 0 || extent == null) return 0f to 22f
@@ -449,7 +451,7 @@ private fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
  * listed go. A raster shown already only has its display changed.
  */
 fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File>, below: String) {
-    val wanted = rasters.filter { files.containsKey(it.id) }.map { it to "$RASTER_PREFIX${it.id}-${RasterTiles.version(files.getValue(it.id))}" }
+    val wanted = rasters.filter { files.containsKey(it.id) }.map { it to "$RASTER_PREFIX${it.id}-${RasterTiles.version(files.getValue(it.id))}" + if (MapShift.on) "-" + MadeTiles.MOVED else "" }
     val keep = wanted.map { it.second }.toSet()
     for (layer in style.layers.filter { it.id.startsWith(RASTER_PREFIX) && it.id !in keep }) {
         style.removeLayer(layer)
@@ -476,8 +478,9 @@ fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File
             val file = files.getValue(raster.id)
             RasterTiles.draw(raster.id, file)
             val (min, max) = zoomsOf(raster)
-            val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
-                raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
+            val from = RasterTiles.url(raster.id, RasterTiles.version(file))
+            val tiles = TileSet("2.2.0", if (MapShift.on) MadeTiles.over(listOf(from), 256, fromSouth = false) else from).apply {
+                raster.extent.let { if (MapShift.on) MadeTiles.wider(it) else it }?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
                 setMinZoom(min)
                 setMaxZoom(max)
             }

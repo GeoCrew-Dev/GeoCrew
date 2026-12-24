@@ -55,6 +55,14 @@
 
 2026-12-23 再补充：`core:files` 还放读 zip 的 `ZipReader` 和认国标编码的 `Gbk`，文件管理器和 `storage`（导入 KMZ、压缩包里的 Shapefile）都用它们，所以 `storage` 也依赖这个模块。不用系统的 `ZipFile`，是因为安卓 14 起它查重名时把文件名一律当 UTF-8 读，国标编码的不同名字会变成同一个，整个 zip 就被拒绝。
 
+2026-12-24 补充（duet 第六路）：`app` 也加仪器测试，叫"界面走查"：像用户一样从打开应用开始，按界面上的字一步步点，每一步截一张全屏的图，由改界面的人（或 AI）看过才算做完。
+
+- **依赖**：`androidx.compose.ui:ui-test-junit4`（Apache-2.0，版本跟着 Compose 的 BOM），只在 `androidTest` 里用，不随应用发布。它带进来的 Espresso 用约束提到 3.7.0，旧的在安卓 16 上一跑就停。`ui-test-manifest` 也许可用，但是走查打开的是真的 `MainActivity`，用不着，没有加。
+- **写在哪**：`android/app/src/androidTest/kotlin/org/geocrew/android/walk/`，公用的在这一层，走查按主题放在下面的文件夹里，写法见 `Walk.kt`。只在模拟器上跑，因为它会删光工程、改系统设置。
+- **四种样子**：中文深色、中文最大字体（安卓 16 上跑），英文浅色、英文横屏（安卓 12 上跑）。安卓 13 才能单独设应用的语言，安卓 12 的模拟器本来就是英文，这样分，每台模拟器只跑两遍。
+- **CI**：在设备测试的任务里，`storage` 的跑完接着跑（`android/scripts/device-tests.sh`）。每个安卓版本开两台模拟器，用 AndroidJUnitRunner 自带的分片（`numShards`、`shardIndex`）各跑一半：走查越加越多，一台跑不完。截图存成产物 `walk-screenshots-api-31-1`、`-31-2`、`-36-1`、`-36-2`，走查失败时也存，失败那一刻的画面叫 `FAILED`。模拟器用 `pixel_5` 的外形：默认那种屏幕最多只能放大到 320 dp 宽，比现在的手机都窄。
+- **不比对像素**：截图给人看，不和存好的图逐点比较。不同安卓版本、不同动态取色都会差几个点，比对只会让人学会忽略它；会出错的地方在走查里直接写成"应该看到什么"。
+
 ## 相关
 
 - [ADR 0002](0002-android-baseline.md)

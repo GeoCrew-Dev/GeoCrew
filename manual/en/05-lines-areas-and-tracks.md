@@ -120,6 +120,15 @@ The notification also has **Pause** and **Finish**.
 3. In the form (**New track · layer name**) these fields are already filled in. Tap **Save**.
 4. Then tap **Save** at the top left of the map to write it into the project. A saved track can be undone.
 
+The time and height of each point are kept too: the line's form has a file **Track_date_time.gpx** under **Photos and files**.
+
+- Tap **Track details and replay** for its length, how long it was recorded, how long you were moving and how fast, the climb, and when you stopped (a minute and a half or more within 15 m counts as a stop, or within up to 30 m where the position is less sure). The position jumps about while you stand still and makes the track longer and longer, so **Walked (stops left out)** is given beside the length, and the speed goes by it. **Replay on the map** sends an orange dot along the track again, with the time then, the distance, the height and the speed above it; drag the slider, pause, or tap **×60** to change how fast.
+- Export the layer as GPX (chapter 8) and every point has its time and height, with a break where you paused; other track software reads it as it is.
+- If the phone is full and the times and heights cannot be saved, you are asked: free some space and try again, or save only the line. A line alone shows no times later and cannot be replayed.
+- For this one track alone, tap the GPX file to open it in another app or send it.
+- The heights are above the ellipsoid, not above sea level: in China the two are metres to tens of metres apart.
+- If you reshape the line afterwards, the points you left alone keep their times; those moved or added have none. If you remove the file, the times are gone.
+
 If no points were recorded, you see **No track recorded**.
 
 ### How points are recorded
@@ -131,13 +140,29 @@ If no points were recorded, you see **No track recorded**.
 
 ### Notes
 
-- **Only one track can be recorded at a time**, and it belongs to the project that was open when you started. It goes on recording when you leave that project. If you tap **Record track** in another project, you see **"project name" is recording a track**.
+- **Only one track can be recorded at a time**, and it belongs to the project that was open when you started. It goes on recording when you leave that project. If you tap **Record track** in another project, you are told whose track is not finished: finish it in that project, tap **Move into this project** to save it here, or **Discard** it.
+- **Deleting a project whose track is not finished**: when you delete the project's folder in **Files**, you are asked first: **Save the track first**, or **Delete the track too**. If the project was deleted some other way, tap **Record track** in any project to move that track in and save it, or to discard it.
 - **The system closed the app**: open GeoCrew again, the bar says **Track interrupted**, and tap **Continue** to go on recording. Android does not let location start again by itself in the background, so you need to tap.
 - **Notifications are turned off**: the bar says **Notifications are off. Tap to turn them on**. With notifications off, the system is more likely to stop the recording.
 - **GeoCrew does not ask for "Allow all the time" location**: it records with a foreground service, with an entry in the notification bar all the time, so "Allow only while using the app" is enough to record with the screen locked.
 - **Phones from Chinese brands**: some brands are strict about apps running in the background, and a long time with the screen off may still stop the recording. For each brand's background settings, see the last section of that brand's page in the install guide on the website. (To be checked: each brand's settings. For now this is not handled specially; see the to-do list.)
 - **Recording for a very long time**: while recording, GeoCrew keeps the phone from going fully to sleep, but for 16 hours at most, so that a track you forget to finish does not drain the battery. Whether a recording longer than 16 hours in one go stops with the screen off after that is still to be checked. Tapping **Pause** and then **Continue** starts the 16 hours again.
-- Tracks are only saved as lines for now, without the time and height of each point. (Coming later: tracks with times.)
+
+## Following a line
+
+A route drawn beforehand, a track somebody else walked, a survey line: the phone can lead you along it. Open the line and tap **Follow this line** in its form.
+
+1. Choose which end to start from: how far you are from each is written there.
+2. Choose how far off is too far: 20, 30, 50 or 100 m.
+3. Tap **Start**. The line turns thick and green on the map; in the panel above it an arrow points the way, with how far it still is, how far you have come and how far off the line you are.
+
+When you stray, the panel turns red and says how far off you are and which way to go, and a line on the map leads back. The phone buzzes (with a notification) and says so aloud, and again after a minute if you are still away. It also tells you when you are back on the line and when you reach its end.
+
+- **To be told with the screen locked, tap Record track first**: a phone does not let an app that records no track go on taking positions once it is locked. The panel says so while no track is being recorded.
+- Tap the loudspeaker on the panel to have it only buzz. A phone with no English voice beeps instead.
+- Tap **Go the other way** to turn round, and **×** to stop. The line itself is not changed.
+- What the position itself may be off does not count as straying: with an error of 15 m, you are 30 m off at 45 m from the line. With an error over 50 m nothing is said, and the panel says so. With GeoCrew’s notifications off the phone does not buzz; the panel says that too, tap it to turn them on.
+- On a line that goes out and back the same way, or crosses itself, you are followed on from where you were, not from the other stretch.
 
 ## Common situations
 

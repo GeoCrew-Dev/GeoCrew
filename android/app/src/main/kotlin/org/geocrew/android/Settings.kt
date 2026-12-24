@@ -126,6 +126,33 @@ class AppSettings(context: Context) {
         prefs.edit { putInt(TRACK_STEP, metres) }
     }
 
+    /** How far off a line being walked is too far, in metres (one of [WALK_LIMITS]). */
+    var walkLimit by mutableStateOf(prefs.getInt(WALK_LIMIT, DEFAULT_WALK_LIMIT).takeIf { it in WALK_LIMITS } ?: DEFAULT_WALK_LIMIT)
+        private set
+
+    fun changeWalkLimit(metres: Int) {
+        walkLimit = metres
+        prefs.edit { putInt(WALK_LIMIT, metres) }
+    }
+
+    /** Whether straying from such a line is said aloud, and not only by buzzing. */
+    var walkAloud by mutableStateOf(prefs.getBoolean(WALK_ALOUD, true))
+        private set
+
+    fun changeWalkAloud(on: Boolean) {
+        walkAloud = on
+        prefs.edit { putBoolean(WALK_ALOUD, on) }
+    }
+
+    /** The first such walk has asked for notifications, by which the phone buzzes. */
+    var walkAsked by mutableStateOf(prefs.getBoolean(WALK_ASKED, false))
+        private set
+
+    fun markWalkAsked() {
+        walkAsked = true
+        prefs.edit { putBoolean(WALK_ASKED, true) }
+    }
+
     /** How near the crosshair or a tap a vertex or edge must be to be snapped to, in dp (one of [SNAP_REACHES]). */
     var snapReach by mutableStateOf(prefs.getInt(SNAP_REACH, DEFAULT_SNAP_REACH).takeIf { it in SNAP_REACHES } ?: DEFAULT_SNAP_REACH)
         private set
@@ -178,8 +205,12 @@ class AppSettings(context: Context) {
         get() = prefs.getString(LAST_SEVEN, null)?.split(';').orEmpty()
         set(texts) = prefs.edit { putString(LAST_SEVEN, texts.joinToString(";")) }
 
-    /** Which Tianditu map project [projectId] shows (img, vec or ter); imagery by default. */
-    fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
+    /** Which basemap an earlier version had project [projectId] show, from before projects said so themselves; null when it said nothing. */
+    fun earlierBasemap(projectId: String): String? = prefs.getString(BASEMAP_KIND + projectId, null)
+
+    fun forgetEarlierBasemap(projectId: String) {
+        prefs.edit { remove(BASEMAP_KIND + projectId) }
+    }
 
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
     fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
@@ -193,10 +224,6 @@ class AppSettings(context: Context) {
 
     fun showEditors(projectId: String, on: Boolean) {
         prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
-    }
-
-    fun setBasemapKind(projectId: String, kind: String) {
-        prefs.edit { putString(BASEMAP_KIND + projectId, kind) }
     }
 
     fun markLocationAsked() {
@@ -272,6 +299,10 @@ class AppSettings(context: Context) {
         const val FILES_ON_WIFI = "files_on_wifi"
         const val SNAP_REACH = "snap_reach_dp"
         const val TRACK_INTERVAL = "track_interval_s"
+        const val WALK_LIMIT = "walk_limit"
+        const val DEFAULT_WALK_LIMIT = 30
+        const val WALK_ALOUD = "walk_aloud"
+        const val WALK_ASKED = "walk_asked"
         const val TRACK_STEP = "track_step_m"
         const val RECENT_CRS = "recent_crs"
         const val RECENT_CRS_KEPT = 8

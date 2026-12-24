@@ -1,8 +1,11 @@
 package org.geocrew.android
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.ShareLocation
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import org.geocrew.core.project.maps.Credit as MapCredit
 import org.maplibre.android.geometry.LatLng
 
 /** The basemap's credit, readable on a dark basemap and on a light one: white, outlined in black, as a screenshot writes it. */
@@ -56,6 +62,18 @@ internal fun Credit(text: String, modifier: Modifier = Modifier) {
     Box(modifier) {
         Text(text, style = style.copy(drawStyle = outline), color = Color.Black, modifier = Modifier.clearAndSetSemantics {})
         Text(text, style = style, color = Color.White)
+    }
+}
+
+/** Who the basemap is by, each opening its page when it has one, and its provider's logo where its terms ask for it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MapCredits(credit: List<MapCredit>, byMapTiler: Boolean, modifier: Modifier = Modifier) {
+    if (credit.isEmpty()) return
+    val context = LocalContext.current
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (byMapTiler) MapTilerLogo(Modifier.size(width = 67.dp, height = 20.dp))
+        for (one in credit) Credit(one.text, one.link?.let { link -> Modifier.clickable { openPage(context, link) } } ?: Modifier)
     }
 }
 
@@ -110,8 +128,9 @@ fun MapToolPanels(
                 center = { draw.center },
                 onChangeLayer = { adding.picking = true },
                 locating = adding.locating,
-                accuracy = adding.accuracy,
+                accuracy = adding.fix?.takeIf { f -> draw.center?.let { f.at(it.longitude, it.latitude) } == true }?.accuracy,
                 onLocate = onLocate,
+                onAverage = { adding.averaging = true },
             )
         } else if (draw.drawing != null) {
             Spacer(Modifier.height(8.dp))
@@ -268,7 +287,7 @@ private fun Title(project: String, modified: Boolean, syncing: Boolean) {
 
 /** What to do while placing a point, and where the crosshair is. */
 @Composable
-private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () -> Unit, locating: Boolean, accuracy: Float?, onLocate: () -> Unit) {
+private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () -> Unit, locating: Boolean, accuracy: Float?, onLocate: () -> Unit, onAverage: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -299,11 +318,12 @@ private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () 
                             }
                         }
                     }
+                    IconButton(onClick = onAverage, enabled = !locating) { Icon(Icons.Rounded.Timer, stringResource(R.string.average_open)) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = onLocate, enabled = !locating) {
                             if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.MyLocation, stringResource(R.string.my_position))
                         }
-                        accuracy?.let { Text(String.format(Locale.ROOT, "±%.0f m", it), style = MaterialTheme.typography.labelSmall) }
+                        accuracy?.let { Text("±${accuracyText(it)} m", style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }

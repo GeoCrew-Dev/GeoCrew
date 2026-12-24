@@ -47,6 +47,21 @@ class ProjectsTest {
     }
 
     @Test
+    fun aProjectIsFoundByItsIdWhenItWasRenamed() {
+        val id = projects.create("北坡", emptyList(), "zh").use { it.id }
+        projects.create("南坡", emptyList(), "zh").use { }
+        assertEquals("北坡", projects.named(id, was = "北坡"))
+        val folder = File(root, "工程/北坡 2")
+        assertTrue(File(root, "工程/北坡").renameTo(folder) && File(folder, "北坡.gpkg").renameTo(File(folder, "北坡 2.gpkg")))
+        assertEquals("北坡 2", projects.named(id, was = "北坡"))
+        // Another one made under its old name since is not it.
+        projects.create("北坡", emptyList(), "zh").use { }
+        assertEquals("北坡 2", projects.named(id, was = "北坡"))
+        folder.deleteRecursively()
+        assertEquals(null, projects.named(id, was = "北坡"))
+    }
+
+    @Test
     fun aNewProjectHasTheLayoutAndTheTemplates() {
         projects.create("测区一号", listOf(Templates.FIELD_POINT), "zh").use { p ->
             assertEquals(listOf("野外点"), p.layers.map { it.name })

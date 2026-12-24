@@ -57,6 +57,35 @@ class AttachmentsTest {
     }
 
     @Test
+    fun aLayersAttachmentsAreListedAsEdited() {
+        run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
+        for (name in listOf("野外点", "别的")) {
+            run(Workspace.LAYER_CREATE, """{"name": "$name", "language": "zh"}""")
+            run(Editing.START, """{"layer": "$name"}""")
+        }
+        fun file(name: String, text: String) = File(context.cacheDir, name).apply { writeText(text) }.let { output(run(AttachmentActions.IMPORT, """{"path": "${it.path}"}""")) }
+        val (a, b, track) = Triple(file("a.txt", "a"), file("b.txt", "bb"), output(run(AttachmentActions.IMPORT, """{"path": "${file("t.gpx", "<gpx/>").getValue("path").jsonPrimitive.content}", "name": "t.gpx", "type": "application/gpx+xml"}""")))
+        fun listed(params: String = "{}") = output(run(AttachmentActions.ALL, params)).getValue("attachments").jsonArray.map { it.jsonObject }.map { o -> o.getValue("layer").jsonPrimitive.content + " " + o.getValue("name").jsonPrimitive.content }
+        assertEquals(emptyList(), listed())
+        output(run(Editing.ADD_SEVERAL, """{"layer": "野外点", "features": [{"properties": {"点名": "D001"}, "attachments": [$a]}, {"properties": {"点名": "D002"}, "attachments": [$b, $track]}, {"properties": {"点名": "D003"}}]}"""))
+        run(Editing.ADD, """{"layer": "别的", "attachments": [$a]}""")
+        val all = listOf("野外点 a.txt", "野外点 b.txt", "野外点 t.gpx", "别的 a.txt")
+        assertEquals(all, listed(), "not saved yet")
+        assertIs<Outcome.Done>(run(Editing.SAVE_ALL))
+        assertEquals(all, listed())
+        assertEquals(listOf("野外点 t.gpx"), listed("""{"type": "application/gpx+xml"}"""))
+        assertEquals(listOf("别的 a.txt"), listed("""{"layer": "别的"}"""))
+        assertEquals("not_found", (run(AttachmentActions.ALL, """{"layer": "没有"}""") as Outcome.Failed).code)
+        // Taken off, and its feature deleted, before either is saved.
+        val fids = output(run(AttachmentActions.ALL, """{"layer": "野外点"}""")).getValue("attachments").jsonArray.map { it.jsonObject.getValue("fid").jsonPrimitive.long }.distinct()
+        run(Editing.ATTACHMENTS, """{"layer": "野外点", "fid": ${fids[0]}, "attachments": []}""")
+        run(Editing.DELETE, """{"layer": "野外点", "fid": ${fids[1]}}""")
+        assertEquals(listOf("别的 a.txt"), listed())
+        run(Editing.DISCARD_ALL)
+        assertEquals(all, listed())
+    }
+
+    @Test
     fun aPhotoIsKeptWithItsFeature() {
         run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

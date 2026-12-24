@@ -198,6 +198,11 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return stored + newOnes().mapNotNull { slots[it]?.added }
     }
 
+    /** The attachments of every feature whose are not as the store has them, by fid: those of new ones, changed ones, and none for deleted ones. */
+    fun changedAttachments(): Map<Long, List<Attachment>> = buildMap {
+        for ((fid, slot) in slots) if (slot.deleted) put(fid, emptyList()) else slot.attachments?.let { put(fid, it) }
+    }
+
     /** Adds a new feature, with [attachments] if any; fields left out of [properties] are null. */
     fun add(geometry: JsonObject?, properties: JsonObject = NO_VALUES, attachments: List<Attachment> = emptyList()): Edit {
         if (!store.capabilities.add) throw ReadOnlyLayer("this layer does not take new features")

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Badge
@@ -25,7 +26,9 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -38,6 +41,8 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.SquareFoot
@@ -66,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.files.manual.Help
 
 /**
  * A tool of the map: in the menu, under its [group] (a menu group's name;
@@ -77,9 +83,12 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     UNDO("undo", R.string.menu_edit, R.string.map_undo, Icons.AutoMirrored.Rounded.Undo),
     REDO("redo", R.string.menu_edit, R.string.map_redo, Icons.AutoMirrored.Rounded.Redo),
     ADD_FEATURE("add_feature", R.string.menu_edit, R.string.tool_add_feature, Icons.Rounded.AddCircleOutline),
+    PHOTOS("photos", R.string.menu_edit, R.string.photos_title, Icons.Rounded.AddAPhoto),
     CIRCLE("circle", R.string.menu_edit, R.string.tool_circle, Icons.Rounded.HighlightAlt),
     SNAP("snap", R.string.menu_edit, R.string.tool_snap, Icons.Rounded.FilterCenterFocus),
     SHOW_ALL("show_all", R.string.menu_map, R.string.tool_show_all, Icons.Rounded.ZoomOutMap),
+    CONTOURS("contours", R.string.menu_map, R.string.contours, Icons.Rounded.Landscape),
+    SEARCH("search", R.string.menu_map, R.string.place_search, Icons.Rounded.Search),
     GO_TO("go_to", R.string.menu_map, R.string.tool_go_to, Icons.Rounded.NearMe),
     NORTH_UP("north_up", R.string.menu_map, R.string.tool_north_up, Icons.Rounded.Explore),
     BASEMAP("basemap", R.string.menu_map, R.string.tool_basemap, Icons.Rounded.Satellite),
@@ -98,6 +107,8 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     TRACK("track", R.string.menu_location, R.string.tool_track, Icons.Rounded.Route),
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
+    RECEIVER("receiver", R.string.menu_location, R.string.rtk_title, Icons.Rounded.Sensors),
+    SKY("sky", R.string.menu_location, R.string.sky_title, Icons.Rounded.LightMode),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
@@ -147,6 +158,7 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         TextButton(onClick = { onChange(MapTool.DEFAULT) }, enabled = tools != MapTool.DEFAULT) { Text(stringResource(R.string.toolbar_default)) }
+                        HelpButton(Help.TOOLBAR)
                     },
                 )
             },

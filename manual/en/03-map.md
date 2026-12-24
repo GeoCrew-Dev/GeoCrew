@@ -21,9 +21,9 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | Kind | Tools in it |
 |---|---|
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
-| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
+| **Map** | **Show all**, **Contours**, **Search**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
-| **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
+| **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver**, **Sun and declination** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
@@ -48,11 +48,70 @@ The key is kept only on this phone.
 1. In the **Menu**, tap **Map** → **Basemap**.
 2. Pick **Imagery**, **Map** or **Terrain**.
 
-Each basemap comes with labels (place names). The basemap you pick is remembered on the phone for each project.
+Each basemap comes with labels (place names). Each project keeps which basemaps it uses and how they lie over each other, in the project itself; this stays on this phone and is not synced to teammates.
 
 **Terrain** only goes down to level 14; **Imagery** and **Map** go to level 18. Zooming the terrain map past level 14 just enlarges the level-14 map, so it gets blurry and the place names don't get any denser; for detail, switch to **Imagery** or **Map**.
 
-Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
+### Several basemaps at once
+
+Basemaps can lie over each other, such as a see-through geological map over imagery (experimental).
+
+1. First pick the one at the bottom, such as **Imagery**.
+2. Open **Basemap** again and tap **Put it over the others** (the icon of sheets with a plus) to the right of another. Up to 10 at once.
+3. In the **Basemaps** section of the **Layers** page, lower the opacity of the one on top, and the one below shows through.
+
+Tapping a basemap's name uses only that one: the others are taken off. Showing, hiding, opacity, order and removing are all in the **Basemaps** section of the **Layers** page; see chapter 6.
+
+### Offline basemaps from files
+
+A basemap with no signal: put a map file in the phone's GeoCrew folder and use it as it is (experimental). MBTiles, PMTiles, GeoPackage (with tiles) and GeoTIFF files work. GeoCrew provides no map files; you bring your own.
+
+1. Copy the file into the GeoCrew folder, by cable or with a file manager; a folder inside it is fine too.
+2. In **Basemap**, tap **Offline basemap from a file**. It lists the files it finds. Choose one, change its name if you like, and tap **Save**.
+
+- The file is used where it is: not copied, and never changed. Don't move or rename it afterwards; the map tells you when it can't be found.
+- A big GeoTIFF is slow zoomed out. Make its pyramids on a computer first, or turn it into MBTiles.
+- Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries, with the names of places and roads. English names come first where the file has them, then the local ones.
+- To take one off, tap the bin beside it. That only takes it off the list; the file stays.
+
+### A basemap that does not fit your points (GCJ-02)
+
+Some online maps of China (Amap, Tencent and the like) have every place some hundred metres off on purpose, as the rules there ask: these shifted coordinates are called GCJ-02. On such a basemap your points lie beside the road. GeoCrew can draw them shifted along with it (experimental, off unless you turn it on):
+
+1. Use the basemap first, and make sure that it really does not fit: stand at a crossing and look at the blue dot, or compare with Tianditu's imagery.
+2. Tap **Map** → **Basemap** in the **Menu**, find **Points don't fit … : shift them with it** further down, and turn it on.
+
+- Points, lines, areas, tracks, contours, teammates and your own blue dot are then drawn where that map has them. Tianditu, imagery and DEMs shown with it are moved too. Offline basemaps of vector tiles cannot be moved, and do not fit it.
+- **Only the drawing is shifted.** What is saved, sent to your team and exported keeps its true coordinates, and a point placed on this map is turned back to its true place before it is saved. Forms and **Go to coordinates** always show true coordinates.
+- The switch goes with the basemap: with another one, or with this one hidden, everything is drawn where it truly is.
+- Leave it off for maps that fit already (Tianditu, MapTiler, your organisation's WMTS): they would be some hundred metres off.
+- The formula is one found in public, never officially published, so there is no official figure for how good it is. Baidu's maps use another one (BD-09), which is not supported yet.
+
+### MapTiler basemaps
+
+MapTiler has satellite, outdoor, topographic and street maps (experimental). You need a key of your own, from cloud.maptiler.com.
+
+1. In **Basemap**, tap **Add a MapTiler basemap**.
+2. Choose a map, type the key and tap **Save**. GeoCrew asks MapTiler whether the key is good, and adds the map only if it is; the map then changes to it.
+
+- The key is typed once: more MapTiler basemaps use the same one. To change it, tap the key to the right of the basemap. It is kept on this phone only: not synced, and not in the project file. While you type it shows as dots, so nobody sees it.
+- MapTiler's terms: a free account is for non-commercial use only; you may not trace its maps to make data for commercial use; and you may not keep pictures of them, so screenshots and the small pictures on the home page leave this basemap out.
+- Its credit and logo are at the bottom right of the map; tap one to open its web page.
+
+There are no Mapbox, Azure or Google maps, as their terms don't allow an app like GeoCrew to use them.
+
+### Choosing from a map service
+
+Map services of an institute or a province are often WMTS or WMS: one address with many layers (experimental).
+
+1. In **Basemap**, tap **Choose from a map service**.
+2. Fill in **Service address** and tap **Read layers**. The address begins with `https://`, such as `https://…/wmts` or `https://…/wms`. If it has a key, type the whole of it: the key is kept apart, on this phone.
+3. With many layers, type a few words in **Find a layer**. The grey ones can't be shown; under each it says why. Tap a layer.
+4. The name and the credit are filled in as the server gives them; change them if you like. Tap **Save**, and the map changes to it.
+
+- Tiles cut in longitude and latitude (WGS 84, CGCS2000), in the CGCS2000 Gauss-Krüger zones or in UTM show too: GeoCrew puts them where they belong on the map. Those in Xian 1980 or Beijing 1954 can't be shown yet.
+- Tianditu's longitude and latitude tiles (`https://t0.tianditu.gov.cn/img_c/wmts?tk=your key`) are added this way too.
+- A long list of layers takes a while to read; tap **Stop** if you don't want to wait.
 
 ### Adding a basemap of your own
 
@@ -61,12 +120,25 @@ If you have the tile address of another map service, you can add it (experimenta
 1. In **Basemap**, tap **Add a basemap of your own**.
 2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
 
-- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself.
-- A WMS server works too: put the whole address of its GetMap request, with `EPSG:3857` as the CRS, 256 as both `WIDTH` and `HEIGHT`, and `{bbox-epsg-3857}` after `BBOX=`.
-- Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
+- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself: GeoCrew keeps it apart from the address. Or write `{key}` there and type the key under **Key** below.
+- For a WMTS or WMS address, use **Choose from a map service** above instead.
+- Only Web Mercator tiles work here. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
-- It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.
-- To take it off, tap the bin beside it. Projects that use it go back to Tianditu imagery.
+- It is kept on this phone only: not synced, and not in the project file. A project only keeps which one it uses and its name; opened on another phone, the **Layers** page says **(not on this phone)**.
+- To delete it, tap the bin beside it. It is taken off the open project too, which goes back to Tianditu imagery if it had no other; other projects no longer show it.
+
+### Sending basemaps to teammates
+
+Basemaps you added yourself can be saved as a file that teammates add on their phones, without typing the address again (experimental). Keys are not written to the file.
+
+1. Under **Basemap**, tap **Send basemaps to teammates**, tick the ones to send, tap **Save as a file**, then **Share**.
+2. Your teammate taps **Add from a teammate's file** under **Basemap** and picks that file.
+3. Where it says **No key yet**, they tap it and fill in a key of their own.
+
+- Offline basemaps from files on your phone can't go along: send the file itself.
+- Any basemap with one of your keys in its name or address is left out, and you are told which. Some services hide the key in the middle of the address, where GeoCrew can't be sure: those are marked in red and not ticked. Tick one only after checking that it isn't a key.
+- A basemap your teammate already has is not added twice.
+- Tianditu needn't be sent: it's there once they fill in their own key.
 
 ### Map cache
 
@@ -114,7 +186,38 @@ In the **Menu**, tap **Location** → **Satellites** to see how well the phone i
 
 Right after location is turned on it takes a while, and the page says **Listening for satellites**. Indoors, between buildings or under trees, fewer satellites are used and the error is bigger. This page only shows; it doesn't record anything.
 
-(Later: external RTK receivers.)
+### External RTK receivers
+
+A phone by itself is metres off. For centimetres, use an external RTK receiver (experimental; not tried with a real receiver yet).
+
+First set it up in the receiver's own software: turn on NMEA output with GGA and GST, once a second.
+
+1. Turn the receiver on. For Bluetooth, pair it in the phone's Bluetooth settings first; for USB, plug in the cable.
+2. In the **Menu**, tap **Location** → **External receiver** and pick the receiver.
+3. Choose which datum its coordinates are in: the same as your correction account's. If you're not sure, ask whoever bought the account.
+4. Tap **Use its position**. The page shows whether the solution is fixed, float or single, how far off it may be, and how old the corrections are.
+
+- **While it's in use, points, tracks, the blue dot and the camera all use its position. If it disconnects there is no position; GeoCrew never quietly goes back to the phone's**, so you are never metres off without knowing. To use the phone, tap **Stop using it, use the phone**.
+- **Antenna height** is from the ground to the antenna, measured with a tape. It only affects heights; keep the pole upright.
+- **Only place points with a fixed solution**: until it's fixed, **My position** doesn't move the crosshair and says what the solution is now.
+- To keep each point's error, and whether it was a fixed solution, add **Position error and source** to the point layer; to be surer of a point, stand still for an average position. Both are in chapter 4.
+- While the receiver is in use, a small strip on the map says whether the solution is fixed, float or single, how far off it may be, and for how many seconds no corrections came. It turns red when the solution is not fixed, corrections are lost or the receiver is not connected. Tap it to open the receiver's page.
+- If a USB cable comes loose or Bluetooth is turned off for a while, it goes on by itself once that is put right.
+- **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone; with another server, port or user name it has to be typed again.
+- Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
+- Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
+
+### Sun and declination
+
+In the **Menu**, tap **Location** → **Sun and declination**. At the top, choose whether it is worked out for **My position** or the **Middle of the map**; the arrows change the date. No network is needed.
+
+- **Gets light, sunrise, sunset, gets dark**: at what time, and in which direction the sun comes up and goes down. By day it also says how long until sunset. This is for flat ground: in a valley the sun comes up later and goes down earlier. Times are good to about a minute.
+- **Where the sun is**: its direction and height now. Drag the slider for another time, to see which slope is in the shade at three in the afternoon, say. Without a compass, facing the sun tells you where north is.
+- **Magnetic declination**: how far a compass' north is from true north, east positive, west negative.
+- **Grid convergence**: how far the upright lines of a map's grid are from true north. Pick the 3° or the 6° zone, whichever your map uses.
+- **An azimuth read off a compass**: what to add or take off for the true azimuth, and to plot it on the map's grid. The other way about, an azimuth measured on the map and walked by the compass, is written below it. Leave it as it is if your compass is already set for declination.
+
+The declination is from the World Magnetic Model WMM2025, good until the end of 2029. It knows nothing of iron, magnetite and power lines near you. The whole app uses the same one: measured azimuths, attitudes and photo directions are turned to true north by it.
 
 ### Going to a point
 
@@ -128,6 +231,31 @@ To walk back to a point you placed before, or to one marked at the desk:
 4. Tap the cross on the right to stop.
 
 It points in a straight line and doesn't know about rivers, cliffs or walls, so watch your way. On a phone without a compass the arrow is drawn as on a map with north up. In a team project kept inside the app (such as a confidential one), only walking is offered: its coordinates aren't handed to other map apps.
+
+## Searching: place names, coordinates, bookmarks, features
+
+In the **Menu**, tap **Map** → **Search** (add it to the toolbar if you use it often). One box searches:
+
+- **Coordinates**: `34.48, 110.08`, `110.08 34.48` or `34°29′N 110°5′E`, longitude or latitude first. For projected coordinates, use **Go to coordinates**.
+- **Bookmarks** of this project, by name.
+- **Features in this project**: by name first, then by any other text of theirs. Those hidden by a filter are found too; a layer too big to be shown is not searched, and is named.
+- **Place names** in files you put on the phone yourself; no network is needed.
+
+Chinese names can be typed by the first letters of their pinyin (`hs`) or the whole of it (`huashan`). Among names that fit as well, the ones nearest the middle of the map come first.
+
+Tap a place name and the map goes there and marks it with an orange dot, with its name and coordinates above: the arrow takes you there (on foot or by car), the magnifying glass goes back to the list, and **×** removes the mark. The dot is not saved in the project.
+
+### Adding files of place names
+
+GeoCrew comes with no place names; you find your own. With the search box empty, tap **Add a file of place names**, or put the file in the folder `地名` in the GeoCrew folder. What can be used:
+
+| File | What it needs |
+|---|---|
+| A table as CSV or txt | A first line with the columns' names: one for the name (name, 名称, 地名), longitude (lon) and latitude (lat) in degrees; a kind (type) and other names (alias) are used when there. In UTF-8, or as Excel in Chinese saves it |
+| GeoPackage | Layers with a field for the name, in any CRS; for areas and lines the middle is taken |
+| GeoNames txt | A country's file from geonames.org, such as CN.zip: pick it as it is with **Add a file of place names**, it is unzipped for you; unzip it first when you put it in the folder yourself (the data is under CC BY: name the source where you use it) |
+
+The first time a file is gone through, which shows how many names so far; after that only when it changes. Delete those you no longer want in **Files**.
 
 ## Going to coordinates
 
@@ -378,6 +506,17 @@ Raster files such as GeoTIFFs can be added to a project to show, such as imagery
 Height data (DEMs) can be switched between three ways of showing, **Grey**, **Hillshade** and **Relief**, in the raster's menu on the **Layers** page.
 
 After you replace a DEM with another file of the same name, GeoCrew reads it again when the map opens, and **Relief** spreads its colours from the new file's actual lowest to highest height. The `.aux.xml` file beside it is not deleted or changed.
+
+### Contours of what the map shows
+
+When the project has a DEM, tap **Map** → **Contours** in the **Menu**: contours of the part on the screen are drawn over the map. No layer is added and nothing is saved.
+
+- How far apart they are goes by the zoom and is written above the map; they are wider in steep country and closer on flat ground. Every fifth is thicker, with its height.
+- They are drawn again once the map comes to rest; the old ones stay until the new ones are ready.
+- With several DEMs, the top one shown at that place is used; a picture in shades of grey comes after any DEM.
+- With a big DEM this takes from a few seconds to a quarter of a minute, and the panel says so. **Make it faster zoomed out** on the **Layers** page speeds it up for good.
+- Zoomed in closer than the DEM's own cells, the small bends in the lines are worked out, not real ground.
+- To keep contours as a layer or export them, use the contour tool under **Analysis** → **Elevation** (see the analysis tools).
 
 ## Common situations
 

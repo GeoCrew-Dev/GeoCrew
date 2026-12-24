@@ -115,9 +115,12 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
+import org.geocrew.core.project.PositionField
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
@@ -269,23 +272,6 @@ private fun rasterDetail(raster: RasterInfo, slow: String): String {
     return listOfNotNull(text("format") ?: text("driver"), size, slow.takeIf { raster.pyramid != null }).joinToString(" · ")
 }
 
-/** A basemap row's name: the labels (cia), or the base of the Tianditu map [kind] (img, vec, ter). */
-fun basemapName(id: String, kind: String): Int = when {
-    id == "cia" -> R.string.basemap_cia
-    kind == "vec" -> R.string.basemap_vec
-    kind == "ter" -> R.string.basemap_ter
-    else -> R.string.basemap_img
-}
-
-/** A basemap under the layers, as project.current lists it. */
-data class BasemapInfo(val id: String, val visible: Boolean, val opacity: Float)
-
-fun listedBasemaps(about: JsonObject): List<BasemapInfo> = about["basemaps"]?.jsonArray.orEmpty().mapNotNull { b ->
-    val listed = b.jsonObject
-    val id = (listed["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-    BasemapInfo(id, (listed["visible"] as? JsonPrimitive)?.contentOrNull != "false", (listed["opacity"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: 1f)
-}
-
 /** A change to a layer's fields, made in a project with nothing unsaved: tried again once the edits are saved. */
 private sealed interface FieldChange {
     val layer: String
@@ -331,9 +317,6 @@ fun LayersScreen(
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
     var breaking by remember { mutableStateOf<RasterInfo?>(null) }
     var speeding by remember { mutableStateOf<RasterInfo?>(null) }
-    // Which Tianditu map the base row is: imagery, vector or terrain.
-    var kind by remember { mutableStateOf("img") }
-    var ownMap by remember { mutableStateOf<OwnMap?>(null) }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
     var projectId by remember { mutableStateOf<String?>(null) }
     var unsnapped by remember { mutableStateOf(emptySet<String>()) }
@@ -425,8 +408,6 @@ fun LayersScreen(
         rasters = listedRasters(opened.output.jsonObject)
         projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
         unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
-        kind = projectId?.let(graph.settings::basemapKind) ?: "img"
-        ownMap = OwnMaps.read(context).firstOrNull { it.kind == kind }
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
@@ -638,6 +619,7 @@ fun LayersScreen(
             change is FieldChange.Add && change.type == ATTITUDE -> attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
             // A lineation likewise: trend and plunge.
             change is FieldChange.Add && change.type == LINEATION -> lineationNames.map { FieldChange.Add(change.layer, it, "integer") }
+            change is FieldChange.Add && change.type == POSITION -> PositionField.entries.map { FieldChange.Add(change.layer, it.name(AppLanguage.speaking(context)), it.type.name.lowercase()) }
             else -> listOf(change)
         }
         for (step in steps) {
@@ -693,6 +675,7 @@ fun LayersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.LAYERS) },
             )
         },
     ) { padding ->
@@ -882,18 +865,34 @@ fun LayersScreen(
             }
             if (basemaps.isNotEmpty()) {
                 item(key = "basemaps") { SectionHeader(stringResource(R.string.basemap_section)) }
-                // The user's own map has no labels of its own.
-                for (basemap in basemaps.reversed().filter { ownMap == null || it.id == "img" }) {
+                // The one on top first.
+                for ((at, basemap) in basemaps.reversed().withIndex()) {
                     val expanded = folds["basemap:${basemap.id}"] == true
                     item(key = "basemap:${basemap.id}") {
                         LayerRow(
-                            title = ownMap?.name ?: stringResource(basemapName(basemap.id, kind)),
+                            title = tiandituName(basemap.source)?.let { stringResource(it) } ?: graph.ownMaps.list.firstOrNull { it.kind == basemap.source }?.name ?: stringResource(R.string.basemap_not_here, basemap.name),
                             detail = null,
                             visible = basemap.visible,
                             onToggle = { display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("visible", !basemap.visible) }) },
                             swatch = { Icon(Icons.Rounded.Public, null, modifier = Modifier.alpha(if (basemap.visible) 1f else 0.38f)) },
                             onClick = { folds["basemap:${basemap.id}"] = !expanded },
                             modifier = Modifier.animateItem(),
+                            more = {
+                                MoreMenu(
+                                    listOf(
+                                        MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
+                                            display(BasemapActions.MOVE, buildJsonObject { put("basemap", basemap.id); put("to", at - 1) })
+                                        },
+                                        MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < basemaps.size - 1) {
+                                            display(BasemapActions.MOVE, buildJsonObject { put("basemap", basemap.id); put("to", at + 1) })
+                                        },
+                                        null,
+                                        MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) {
+                                            display(BasemapActions.REMOVE, buildJsonObject { put("basemap", basemap.id) })
+                                        },
+                                    ),
+                                )
+                            },
                         )
                     }
                     if (expanded) {
@@ -1215,6 +1214,7 @@ fun LayersScreen(
         AddFieldDialog(
             existing = layer.fields.map { it.name },
             onDismiss = { adding = null },
+            point = layer.geometry == "POINT",
             rangeOnlyHere = linked && !layer.unsent,
             onAdd = { name, type, limits ->
                 adding = null

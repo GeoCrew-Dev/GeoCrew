@@ -14,7 +14,7 @@ From top to bottom the page has:
 
 1. **Vector layers**: the project's point, line and area layers, and groups.
 2. **Rasters**: imagery, DEMs and the like you added (if any).
-3. **Basemaps**: the Tianditu basemap and labels.
+3. **Basemaps**: the basemaps this project uses, those higher in the list on top.
 4. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
 
 With no layers yet, it says **No layers**.
@@ -208,11 +208,11 @@ Tap **Fields** in the layer's ⋮ menu to open the layer's fields. Each field ha
 ### Adding a field
 
 1. Tap **Add field**.
-2. Fill in **Field name** and pick a **Type**: **Text**, **Number**, **Whole number**, **Date**, **Date and time**, **Yes / no**, **Attitude** or **Lineation**.
+2. Fill in **Field name** and pick a **Type**: **Text**, **Number**, **Whole number**, **Date**, **Date and time**, **Yes / no**, **Attitude** or **Lineation**; for a point layer also **Position error and source**.
 3. For a number or whole number you can fill in the smallest and largest value under **Value range (optional)**, and for text the choices, one on each line, under **Dropdown list (optional)**. Both can be changed later in the field's menu, see below.
 4. Tap **Add field**.
 
-**Attitude** adds two whole-number fields at once, **Dip direction** and **Dip**, and the form can then measure attitude with the compass; see chapter 4. **Lineation** adds two whole-number fields at once, **Trend** and **Plunge**, and the form can then measure lineations with the phone; see chapter 4 too. With these two, there's no field name to fill in.
+**Attitude** adds two whole-number fields at once, **Dip direction** and **Dip**, and the form can then measure attitude with the compass; see chapter 4. **Lineation** adds two whole-number fields at once, **Trend** and **Plunge**, and the form can then measure lineations with the phone; see chapter 4 too. **Position error and source** adds three fields that keep how a point was found; see chapter 4. With these three, there's no field name to fill in.
 
 A field name can't be one the layer already has (**The layer already has this field**). Some details:
 
@@ -333,7 +333,12 @@ For adding rasters, see chapter 8.
 
 ## Basemaps
 
-The **Basemaps** section has two rows, the Tianditu basemap (imagery, vector or terrain, whichever you picked) and **Tianditu labels**. Each can be shown or hidden and has its own opacity.
+The **Basemaps** section lists the basemaps this project uses; those higher in the list are drawn on top. A project where nothing was changed has two rows, **Tianditu labels** and the imagery. Each can be shown or hidden and has its own opacity. Tap ⋮ for:
+
+- **Move up** and **Move down**: change the order.
+- **Remove**: take it off this project. The basemap itself stays on the phone; add it again from **Menu** → **Map** → **Basemap**.
+
+One marked **(not on this phone)** was added on another phone, or was deleted from this phone's list of basemaps, and does not show. To add one more, see "Several basemaps at once" in chapter 3.
 
 ## Read-only layers
 

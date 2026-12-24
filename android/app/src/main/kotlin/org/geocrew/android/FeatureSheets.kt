@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.project.tracks.TrackGpx
 import org.geocrew.storage.Crs
 
 /**
@@ -116,6 +118,7 @@ internal fun FeatureSheets(
         )
     }
     FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide)
+    TrackOf(graph, form)
     form.wayTo?.let { guide ->
         WayDialog(
             guide,
@@ -134,6 +137,28 @@ internal fun FeatureSheets(
             scope.launch { snackbar.showSnackbar(sent.format(channel)) }
         }
     }
+}
+
+/** What was recorded of a track, asked for from its line's form, and to see it again on the map. */
+@Composable
+private fun TrackOf(graph: AppGraph, form: SelectedState) {
+    val texts = syncTexts()
+    val missing = stringResource(R.string.attachment_missing)
+    val (title, file) = form.track ?: return
+    TrackDetails(
+        title,
+        find = {
+            val path = file.text("path")
+            // A teammate's comes from the team the first time it is looked at.
+            val why = if (path != null && !File(path).exists()) fetchAttachment(graph, texts, missing, file) else null
+            path.takeIf { why == null } to why
+        },
+        onReplay = {
+            form.track = null
+            form.replay = it
+        },
+        onDismiss = { form.track = null },
+    )
 }
 
 /** The form of a feature just drawn or placed, and of the one tapped. */
@@ -192,6 +217,7 @@ private fun FeatureForms(
             onDelete = null,
             crs = formCrs[d.layer],
             locate = locate,
+            fix = d.fix,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
         )
@@ -248,6 +274,18 @@ private fun FeatureForms(
                         val guide = Guide(project, name ?: title, longitude, latitude)
                         // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
                         if (team.online) onGuide(guide) else form.wayTo = guide
+                    }
+                },
+                onWalk = linePartsOf(feature)?.let { parts ->
+                    {
+                        form.selected = null
+                        form.walkAlong = LineToWalk(project, name ?: title, parts)
+                    }
+                },
+                onTrack = form.files?.firstOrNull { it.text("type") == TrackGpx.TYPE }?.let { file ->
+                    {
+                        form.selected = null
+                        form.track = title to file
                     }
                 },
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->

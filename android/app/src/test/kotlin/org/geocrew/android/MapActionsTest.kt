@@ -43,6 +43,11 @@ class MapActionsTest {
             calls += "track $step"
             return answer
         }
+
+        override suspend fun walk(layer: String, fid: Long, backwards: Boolean): Boolean {
+            calls += "walk $layer $fid $backwards"
+            return fid == 3L
+        }
     }
 
     private val map = MapActions()
@@ -56,6 +61,16 @@ class MapActionsTest {
         val views = listOf(MapActions.SHOW_ALL, MapActions.GO_TO, MapActions.NORTH_UP)
         assertEquals(views, map.actions.map { it.spec.id }.take(3))
         assertEquals(setOf(Risk.VIEW), map.actions.filter { it.spec.id in views }.map { it.spec.risk }.toSet(), "they change nothing in the project")
+    }
+
+    @Test
+    fun aLineIsWalkedFromEitherEnd() {
+        assertEquals(MapActions.NO_MAP, (run(MapActions.WALK, """{"layer": "路线", "fid": 3}""") as Outcome.Failed).code)
+        val shown = Recorded()
+        map.map = shown
+        assertIs<Outcome.Done>(run(MapActions.WALK, """{"layer": "路线", "fid": 3}"""))
+        assertEquals(MapActions.NO_LINE, (run(MapActions.WALK, """{"layer": "点", "fid": 4, "backwards": true}""") as Outcome.Failed).code)
+        assertEquals(listOf("walk 路线 3 false", "walk 点 4 true"), shown.calls)
     }
 
     @Test

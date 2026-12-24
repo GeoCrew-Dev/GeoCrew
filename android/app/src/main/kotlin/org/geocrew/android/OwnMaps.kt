@@ -19,129 +19,180 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.File
-import java.net.URI
+import java.io.IOException
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.sources.RasterSource
-import org.maplibre.android.style.sources.TileSet
+import org.geocrew.core.project.maps.Credit
+import org.geocrew.core.project.maps.MapSource
 
 /**
- * A map service the user added by its address (ADR 0015): Web Mercator tiles
- * from [url], which has {z}, {x} and {y} (or {-y}, rows counted from the
- * south) where a tile's numbers go, and {s} for servers a, b and c; or, for a
- * WMS server, {bbox-epsg-3857} where its corners do. [credit] is who the map
- * is by, shown on it.
+ * The maps the user added on this phone and the keys they need, in [dir], each
+ * in a file of its own: what is shown, logged or handed on is made from the
+ * maps, where a key's place is {key}. A key is never read back onto the screen.
  */
-data class OwnMap(val id: String, val name: String, val url: String, val maxZoom: Int, val credit: String) {
-    /** What the project's setting for its basemap says when it is this one. */
-    val kind: String get() = PREFIX + id
+class OwnMaps(private val dir: File) {
+    /** The maps the user added on this phone, in the order they were added. */
+    var list by mutableStateOf(emptyList<MapSource>())
+        private set
 
-    /** The addresses as MapLibre takes them. */
-    fun tiles(): List<String> = url.replace("{-y}", "{y}").let { u -> if ("{s}" in u) listOf("a", "b", "c").map { u.replace("{s}", it) } else listOf(u) }
+    private var keys by mutableStateOf(emptyMap<String, List<String>>())
 
-    /** Whether rows are counted from the south, as TMS services have it. */
-    val fromSouth: Boolean get() = "{-y}" in url
+    // Keys typed but not known to be good: they are kept once the map they are for is added.
+    private val offered = HashMap<String, List<String>>()
+
+    init {
+        val kept = File(dir, KEYS).takeIf { it.isFile }?.let { f -> runCatching { readKeys(f.readText()) }.getOrNull() }.orEmpty()
+        val maps = File(dir, MAPS).takeIf { it.isFile }?.let { f -> runCatching { MapSource.list(f.readText()) }.getOrNull() }.orEmpty()
+        // An earlier version kept the key in the address: it goes to the others. The keys are written first, so that
+        // stopping in between leaves the address whole, to be done over.
+        val lifted = maps.map { m -> MapSource.liftKeys(m.url).let { (url, keys) -> m.copy(url = url) to keys } }
+        keys = kept + lifted.filter { it.second.isNotEmpty() }.associate { (m, k) -> m.keyName to k }
+        list = lifted.map { it.first }
+        if (list != maps) runCatching {
+            writeKeys()
+            writeMaps()
+        }
+    }
+
+    /** Whether there is a key under [name]. */
+    @Synchronized
+    fun hasKey(name: String): Boolean = keysOf(name).isNotEmpty()
+
+    /** The keys kept under [name]. */
+    @Synchronized
+    fun keysOf(name: String): List<String> = keys[name].orEmpty()
+
+    /** The keys to try for [name]: those just typed, else those kept. */
+    @Synchronized
+    fun toTry(name: String): List<String> = offered[name] ?: keysOf(name)
+
+    /** Has [typed] tried as the keys under [name]; [add] keeps them, [withdraw] forgets them. */
+    @Synchronized
+    fun offer(name: String, typed: List<String>) {
+        offered[name] = typed
+    }
+
+    @Synchronized
+    fun withdraw(name: String) {
+        offered -= name
+    }
+
+    /** Keeps the keys offered under [name] in place of those there. */
+    @Synchronized
+    fun keep(name: String) {
+        val typed = offered[name] ?: return
+        keys = keys + (name to typed)
+        writeKeys()
+        offered -= name
+    }
+
+    /** Adds [map], keeping the keys offered for it. */
+    @Synchronized
+    fun add(map: MapSource) {
+        keep(map.keyName)
+        list = list.filter { it.id != map.id } + map
+        writeMaps()
+    }
+
+    /** Adds [maps] after those there, all or none. */
+    @Synchronized
+    fun addAll(maps: List<MapSource>) {
+        val before = list
+        list = before + maps
+        try {
+            writeMaps()
+        } catch (e: IOException) {
+            list = before
+            throw e
+        }
+    }
+
+    /** The map [id] is in GCJ-02, or is not after all ([shifted]); whether there is such a map. */
+    @Synchronized
+    fun shift(id: String, shifted: Boolean): Boolean {
+        val before = list
+        if (before.none { it.id == id }) return false
+        list = before.map { if (it.id == id) it.copy(shifted = shifted) else it }
+        try {
+            writeMaps()
+        } catch (e: IOException) {
+            list = before
+            throw e
+        }
+        return true
+    }
+
+    /** Every key kept here, whatever it is for: what must be in nothing that leaves the phone. */
+    @Synchronized
+    fun allKeys(): List<String> = (keys.values + offered.values).flatten()
+
+    /** Takes off the map [id], and its key once no other map uses it. */
+    @Synchronized
+    fun remove(id: String) {
+        val gone = list.firstOrNull { it.id == id } ?: return
+        list = list - gone
+        writeMaps()
+        if (list.none { it.keyName == gone.keyName } && gone.keyName in keys) {
+            keys = keys - gone.keyName
+            writeKeys()
+        }
+    }
+
+    private fun writeMaps() = write(MAPS, MapSource.text(list))
+
+    private fun writeKeys() = write(KEYS, JsonObject(keys.mapValues { (_, k) -> JsonArray(k.map(::JsonPrimitive)) }).toString())
+
+    // Whole or not at all: one cut short would take every map with it.
+    private fun write(name: String, text: String) {
+        dir.mkdirs()
+        val part = File(dir, "$name.part")
+        part.writeText(text)
+        if (!part.renameTo(File(dir, name))) throw IOException("cannot write $name")
+    }
 
     companion object {
-        const val PREFIX = "own:"
-        val ZOOMS = 1..22
-        const val USUAL_ZOOM = 18
+        private const val MAPS = "maps.json"
+        private const val KEYS = "map-keys.json"
 
-        /** [typed] with its places as this app writes them: {z} for ${z} and {Z}, no space round it. */
-        fun tidy(typed: String): String = Regex("""\$?\{(-?[A-Za-z]+)\}""").replace(typed.trim()) { "{" + it.groupValues[1].lowercase() + "}" }
+        /** The folder for them: the app's own files, out of backups, beside the Tianditu key. */
+        fun folder(context: Context) = File(context.noBackupFilesDir, "keys")
 
-        /** What is wrong with the address [url] ([tidy]), as a string resource: one thing at a time; null when it will do. */
-        fun problem(url: String): Int? {
-            // Android lets no app send what is not encrypted unless it asks to; this one does not.
-            if (!url.startsWith("https://", ignoreCase = true)) return R.string.own_map_not_https
-            val places = Regex("""\{([^}]*)\}""").findAll(url).map { it.groupValues[1] }.toList()
-            if (places.any { it !in PLACES }) return R.string.own_map_other_places
-            if (BBOX in places) return if (server(url)) null else R.string.own_map_no_server
-            if ("z" !in places || "x" !in places || ("y" !in places && "-y" !in places)) return R.string.own_map_no_places
-            return if (server(url)) null else R.string.own_map_no_server
-        }
-
-        private fun server(url: String): Boolean = !runCatching { URI(Regex("""\{[^}]*\}""").replace(url, "0")).host }.getOrNull().isNullOrBlank()
-
-        /** Where MapLibre writes a tile's corners in Web Mercator metres, as WMS servers ask for a picture. */
-        private const val BBOX = "bbox-epsg-3857"
-        private val PLACES = setOf("z", "x", "y", "-y", "s", BBOX)
+        internal fun readKeys(text: String): Map<String, List<String>> = (Json.parseToJsonElement(text) as? JsonObject).orEmpty()
+            .mapValues { (_, v) -> (v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.filterValues { it.isNotEmpty() }
     }
 }
 
-/** The user's own maps, in the app's own files out of backups, as the Tianditu key is: an address may have a key in it. */
-object OwnMaps {
-    private fun file(context: Context) = File(context.noBackupFilesDir, "keys/maps.json")
-
-    fun read(context: Context): List<OwnMap> = file(context).takeIf { it.isFile }?.let { f -> runCatching { listed(f.readText()) }.getOrNull() }.orEmpty()
-
-    fun write(context: Context, maps: List<OwnMap>) {
-        val f = file(context)
-        f.parentFile?.mkdirs()
-        f.writeText(text(maps))
-    }
-
-    internal fun text(maps: List<OwnMap>): String = JsonArray(
-        maps.map { m -> buildJsonObject { put("id", m.id); put("name", m.name); put("url", m.url); put("max_zoom", m.maxZoom); put("credit", m.credit) } },
-    ).toString()
-
-    /** The maps in [text]; one that is not whole is left out, and the others stay. */
-    internal fun listed(text: String): List<OwnMap> = (Json.parseToJsonElement(text) as? JsonArray).orEmpty().mapNotNull { m ->
-        val o = m as? JsonObject ?: return@mapNotNull null
-        fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
-        val url = text("url")?.takeIf { OwnMap.problem(it) == null } ?: return@mapNotNull null
-        OwnMap(text("id") ?: return@mapNotNull null, text("name").orEmpty(), url, text("max_zoom")?.toIntOrNull()?.takeIf { it in OwnMap.ZOOMS } ?: OwnMap.USUAL_ZOOM, text("credit").orEmpty())
-    }
+/** What is wrong with an address, as a string resource. */
+internal fun MapSource.Problem.words(): Int = when (this) {
+    MapSource.Problem.NOT_HTTPS -> R.string.own_map_not_https
+    MapSource.Problem.OTHER_PLACES -> R.string.own_map_other_places
+    MapSource.Problem.NO_PLACES -> R.string.own_map_no_places
+    MapSource.Problem.NO_SERVER -> R.string.own_map_no_server
 }
 
 /** A map being added, as typed so far. */
-internal data class OwnMapForm(val name: String = "", val url: String = "", val maxZoom: String = OwnMap.USUAL_ZOOM.toString(), val credit: String = "") {
-    val urlProblem: Int? get() = if (url.isBlank()) null else OwnMap.problem(OwnMap.tidy(url))
-    val zoomWrong: Boolean get() = maxZoom.trim().toIntOrNull() !in OwnMap.ZOOMS
+internal data class OwnMapForm(val name: String = "", val url: String = "", val maxZoom: String = MapSource.USUAL_ZOOM.toString(), val credit: String = "", val key: String = "") {
+    val urlProblem: Int? get() = if (url.isBlank()) null else MapSource.problem(MapSource.tidy(url))
+        ?.let { if (it == MapSource.Problem.NO_PLACES && Regex("wmts|wms|capabilities", RegexOption.IGNORE_CASE).containsMatchIn(url)) R.string.own_map_is_service else it.words() } ?: R.string.own_map_other_places.takeIf { MapSource.keyPlaces(MapSource.tidy(url)) > 1 }
+    /** Whether the address has a place for a key instead of one: [key] is asked for then. */
+    val keyPlace: Boolean get() = MapSource.keyPlaces(MapSource.tidy(url)) == 1
+    val zoomWrong: Boolean get() = maxZoom.trim().toIntOrNull() !in MapSource.ZOOMS
 
-    /** The map, [id] its id; null while something is missing or wrong. */
-    fun map(id: String): OwnMap? {
-        if (name.isBlank() || url.isBlank() || credit.isBlank() || urlProblem != null || zoomWrong) return null
-        return OwnMap(id, name.trim(), OwnMap.tidy(url), maxZoom.trim().toInt(), credit.trim())
+    /** The map, [id] its id, and the keys taken out of its address; null while something is missing or wrong. */
+    fun map(id: String): Pair<MapSource, List<String>>? {
+        if (name.isBlank() || url.isBlank() || credit.isBlank() || urlProblem != null || zoomWrong || (keyPlace && key.isBlank())) return null
+        val (address, keys) = MapSource.liftKeys(MapSource.tidy(url))
+        return MapSource(id, name.trim(), address, maxZoom.trim().toInt(), listOf(Credit(credit.trim()))) to if (keyPlace) listOf(key.trim()) + keys else keys
     }
-}
-
-private const val OWN_MAP = "own-map"
-
-/**
- * Has the map show [map] as its base, under everything of the project's, [opacity]
- * opaque and [visible] or not; none with null. Its tiles are asked for anew only when it is another map.
- */
-internal fun showOwnMap(style: Style, map: OwnMap?, visible: Boolean, opacity: Float) {
-    val id = map?.let { "$OWN_MAP-${it.id}" }
-    for (layer in style.layers.filter { it.id.startsWith(OWN_MAP) && it.id != id }) style.removeLayer(layer)
-    for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id != id }) style.removeSource(source)
-    if (map == null || id == null) return
-    if (style.getSource(id) == null) {
-        val tiles = TileSet("2.2.0", *map.tiles().toTypedArray()).apply {
-            setMaxZoom(map.maxZoom.toFloat())
-            if (map.fromSouth) scheme = "tms"
-        }
-        style.addSource(RasterSource(id, tiles, 256))
-    }
-    val properties = arrayOf(PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE), PropertyFactory.rasterOpacity(opacity))
-    val shown = style.getLayer(id)
-    if (shown != null) shown.setProperties(*properties) else style.addLayerAbove(RasterLayer(id, id).withProperties(*properties), "bg")
 }
 
 /** Adds a map by its address; [onAdd] gets it once it is whole. */
 @Composable
-internal fun OwnMapDialog(onDismiss: () -> Unit, onAdd: (OwnMap) -> Unit) {
+internal fun OwnMapDialog(onDismiss: () -> Unit, onAdd: (MapSource, keys: List<String>) -> Unit) {
     var form by remember { mutableStateOf(OwnMapForm()) }
     val id = remember { UUID.randomUUID().toString() }
     val map = form.map(id)
@@ -157,6 +208,7 @@ internal fun OwnMapDialog(onDismiss: () -> Unit, onAdd: (OwnMap) -> Unit) {
                     form.url, { form = form.copy(url = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.own_map_url)) }, isError = wrong != null,
                     supportingText = { Text(stringResource(wrong ?: R.string.own_map_url_hint)) }, maxLines = 4, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
+                if (form.keyPlace) KeyField(form.key, { form = form.copy(key = it) }, stringResource(R.string.map_key), had = false, wrong = null)
                 OutlinedTextField(
                     form.maxZoom, { form = form.copy(maxZoom = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.own_map_zoom)) }, isError = form.zoomWrong,
                     supportingText = if (form.zoomWrong) ({ Text(stringResource(R.string.own_map_zoom_range)) }) else null, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -168,7 +220,7 @@ internal fun OwnMapDialog(onDismiss: () -> Unit, onAdd: (OwnMap) -> Unit) {
                 Text(stringResource(R.string.own_map_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { map?.let(onAdd) }, enabled = map != null) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = { map?.let { (m, keys) -> onAdd(m, keys) } }, enabled = map != null) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

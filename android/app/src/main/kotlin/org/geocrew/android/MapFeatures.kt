@@ -126,7 +126,7 @@ internal fun mapPictures(layers: List<JsonObject>, collections: Map<String, Json
     }
 }
 
-/** What the map's sources hold of the layers, as GeoJSON: the features, the names of lines and areas, the attitude symbols, and the marks and other places of conflicts. */
+/** What the map's sources hold of the layers, as GeoJSON the map takes as it is ([MapShift]): the features, the names of lines and areas, the attitude symbols, and the marks and other places of conflicts. */
 internal class MapTexts(val features: String, val shapeLabels: String, val attitudes: String, val conflictMarks: String, val conflictPlaces: String)
 
 /**
@@ -141,7 +141,7 @@ internal suspend fun mapTexts(
     editors: Map<String, Map<Long, String>>,
     conflicts: Map<String, Map<Long, List<JsonObject>>>,
 ): MapTexts = withContext(Dispatchers.Default) {
-    fun Sequence<JsonObject>.text() = onEach { ensureActive() }.toGeoJson()
+    fun Sequence<JsonObject>.text() = onEach { ensureActive() }.toGeoJson().let { MapShift.shown(it) }
     MapTexts(
         mapFeatures(layers, collections, editors).text(),
         shapeLabels(layers, collections, editors).text(),

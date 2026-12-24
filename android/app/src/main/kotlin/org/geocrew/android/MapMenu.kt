@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
 @Composable
@@ -32,13 +33,15 @@ fun mapToolState(
     history: Pair<Boolean, Boolean>,
     opened: Boolean,
     track: Track?,
+    contours: Boolean = false,
 ): ToolState {
     val plain = ToolState(stringResource(tool.label), tool.icon)
     return when (tool) {
         MapTool.UNDO -> plain.copy(enabled = history.first)
         MapTool.REDO -> plain.copy(enabled = history.second)
-        MapTool.ADD_FEATURE -> plain.copy(enabled = opened)
+        MapTool.ADD_FEATURE, MapTool.PHOTOS -> plain.copy(enabled = opened)
         MapTool.SNAP -> plain.copy(on = settings.snapping)
+        MapTool.CONTOURS -> plain.copy(on = contours)
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
         MapTool.LOCK_ROTATION -> if (settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
@@ -122,6 +125,17 @@ fun MapMenu(
                 else -> emptyList()
             }
             MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
+        },
+        help = { group ->
+            when (group?.icon) {
+                Icons.Rounded.EditLocationAlt -> Help.DRAWING
+                Icons.Rounded.Straighten -> Help.MEASURING
+                Icons.Rounded.GpsFixed -> Help.POSITION
+                Icons.Rounded.Calculate -> Help.ANALYSIS
+                Icons.Rounded.Storage -> Help.FILES
+                Icons.Rounded.Folder -> Help.PROJECT_SETTINGS
+                else -> Help.MENU
+            }
         },
         onDismiss = onDismiss,
     )

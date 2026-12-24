@@ -30,6 +30,7 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -37,11 +38,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
@@ -51,14 +50,14 @@ import org.geocrew.core.project.Templates
 import org.geocrew.storage.SyncActions
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.storage.FileSource
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 
 // Names of our own: the basemap's style has layers of its own (Tianditu's "labels", say).
 internal const val POINT_SOURCE = "geocrew-points"
@@ -111,6 +110,7 @@ internal fun failures() = Failures(
         "same-layer" to stringResource(R.string.failure_same_layer),
         "not-editing" to stringResource(R.string.failure_not_editing),
         "nothing" to stringResource(R.string.failure_nothing),
+        NO_ROOM to stringResource(R.string.first_no_space),
     ),
     stringResource(R.string.action_failed),
 )
@@ -228,9 +228,9 @@ internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) 
     // Points that span no distance (all in one place) are shown like a single one:
     // a box of no size would zoom in past the basemap's last level.
     if (north - south + east - west < 1e-6) {
-        map.cameraPosition = CameraPosition.Builder().target(first).zoom(15.0).build()
+        map.look = CameraPosition.Builder().target(first).zoom(15.0).build()
     } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (64 * density).toInt()))
+        map.moveCamera(lookAt(north, east, south, west, (64 * density).toInt()))
     }
 }
 
@@ -241,13 +241,27 @@ internal fun share(context: Context, file: File, title: String) = shareAll(conte
  * The map as it is now, at full size, as a PNG in [dir] named after [project]
  * and the time, like the exports, with [attribution] (the basemap's credit) in
  * its corner; null when MapLibre gives no picture or it cannot be written.
+ * Without the user's maps [without] (their ids), of which no picture is to be kept.
  */
-internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float): File? {
-    val shot = suspendCancellableCoroutine<Bitmap?> { continuation ->
-        map.snapshot { if (continuation.isActive) continuation.resume(it) }
-    } ?: return null
+internal suspend fun saveScreenshot(map: MapLibreMap, dir: File, project: String, attribution: String?, density: Float, without: List<String> = emptyList()): File? {
+    val shot = pictureOf(map, without) ?: return null
     return withContext(Dispatchers.IO) { runCatching { writeScreenshot(shot, dir, project, attribution, density) }.getOrNull() }
 }
+
+/** The map as it is now, without the user's maps [without]: their providers let no picture of them be kept. */
+private suspend fun pictureOf(map: MapLibreMap, without: List<String>): Bitmap? {
+    val hidden = map.style?.layers.orEmpty().filter { l -> without.any { l.id.startsWith("$OWN_MAP-$it-") } && l.visibility.value == Property.VISIBLE }
+    try {
+        for (layer in hidden) layer.setProperties(PropertyFactory.visibility(Property.NONE))
+        if (hidden.isNotEmpty()) delay(HIDE_MS)
+        return suspendCancellableCoroutine { continuation -> map.snapshot { if (continuation.isActive) continuation.resume(it) } }
+    } finally {
+        for (layer in hidden) layer.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+    }
+}
+
+// How long a hidden basemap takes to be off the picture: a few frames.
+private const val HIDE_MS = 200L
 
 private fun writeScreenshot(snapshot: Bitmap, dir: File, project: String, attribution: String?, density: Float): File? {
     val shot = if (attribution == null) snapshot else snapshot.copy(Bitmap.Config.ARGB_8888, true).also { picture ->
@@ -286,10 +300,8 @@ internal fun writeExport(dir: File, name: String, extension: String, write: (jav
 }
 
 /** Keeps a small picture of the map as it is, for the project's card on the home screen. */
-internal suspend fun saveThumbnail(map: MapLibreMap, file: File) {
-    val shot = suspendCancellableCoroutine<Bitmap?> { continuation ->
-        map.snapshot { if (continuation.isActive) continuation.resume(it) }
-    } ?: return
+internal suspend fun saveThumbnail(map: MapLibreMap, file: File, without: List<String> = emptyList()) {
+    val shot = pictureOf(map, without) ?: return
     withContext(Dispatchers.IO) {
         val width = 640
         val small = shot.scale(width, (width.toFloat() * shot.height / shot.width).toInt())
@@ -378,7 +390,10 @@ internal fun rememberMapView(cacheMb: Int = MapCache.DEFAULT_MB): MapView {
         HttpRequestUtil.setLogEnabled(false) // MapLibre logs the URLs of failed requests, and Tianditu's carry the key
         // The project's rasters are drawn by GDAL as MapLibre asks for their tiles; other requests go out as before.
         HttpRequestUtil.setOkHttpClient(RasterTiles.client)
-        MapView(context).apply { onCreate(null) }
+        MapView(context).apply {
+            onCreate(null)
+            BaseNames.serve(this, context.resources.displayMetrics.density)
+        }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, mapView) {
@@ -416,7 +431,7 @@ internal fun round7(degrees: Double): Double = (degrees * 1e7).roundToLong() / 1
 internal fun viewOf(map: org.maplibre.android.maps.MapLibreMap, width: Int, height: Int): List<Double>? {
     if (width <= 0 || height <= 0) return null
     val corners = listOf(0f to 0f, width.toFloat() to 0f, 0f to height.toFloat(), width.toFloat() to height.toFloat())
-        .map { (x, y) -> map.projection.fromScreenLocation(android.graphics.PointF(x, y)) }
+        .map { (x, y) -> map.place(android.graphics.PointF(x, y)) }
         .filter { it.longitude.isFinite() && it.latitude.isFinite() }
     if (corners.size < 4) return null
     return listOf(corners.minOf { it.longitude }, corners.minOf { it.latitude }, corners.maxOf { it.longitude }, corners.maxOf { it.latitude })

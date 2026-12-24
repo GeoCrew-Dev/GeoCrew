@@ -15,13 +15,39 @@ How to draw lines and areas is in chapter 5.
    - If there is no point layer yet, **New layer** opens straight away, with the name **Field points** filled in; see "Making a layer" below.
    - Tick **Remember this choice and don't ask again**, and from then on **Place point** adds to this layer straight away.
 3. You are now placing a point: there is a cross in the middle of the map, a hint above it (**Move the map until the cross is on the spot**), and the longitude and latitude under the cross.
-4. Drag the map until the cross is on the spot. To use the phone's position, tap **My position** and the cross moves to where you are.
+4. Drag the map until the cross is on the spot. To use the phone's position, tap **My position** and the cross moves to where you are. For a better one, tap the stopwatch beside it and stand still for the mean of many positions: see "Standing still for an average position" below.
 5. The top says **Into "layer name"**. To use another layer this once, tap **Change** next to it.
 6. Tap **Place here** at the bottom. To stop, tap **Cancel**.
 7. The new point's form opens, titled **New point · layer name**. Fill in the values and tap **Save** (the tick) at the top right.
 8. The point is added, and the bottom says **Added to "layer name"**.
 
 The point is only added when you tap **Save** in the form. Closing the form adds nothing.
+
+### Standing still for an average position
+
+A phone's position jumps about. Standing on the spot and taking the mean of many takes that out. While placing a point, tap the stopwatch beside **My position**; in a point's form the same button is above the coordinates.
+
+1. Choose for how long: 10 seconds to 10 minutes, 1 minute unless you change it.
+2. Hold the phone (or the receiver) over the point, tap **Start** and keep still. The screen stays on.
+3. While it measures you see how many seconds are left, how many readings are used, how many strayed and were left out, the scatter and the standard error, and where each reading fell. Tap **Stop** at any time.
+4. Tap **Use this position**: the cross (or the form's coordinates) goes to the mean. Or **Measure again**.
+
+- **Scatter**: about how far off one reading is.
+- **Standard error**: about how far off the mean is. Two positions a second apart are mostly off in the same direction and are not two separate measurements; GeoCrew counts them for less by how alike they are, so standing there several times as long does not make the error that much smaller.
+- The standard error only goes by how the readings scatter. Under a cliff or in a wood they can all be off to one side, which does not show; so the **Position error** kept with the point is never smaller than what the phone (or receiver) itself reports.
+- With an external receiver, once there are 5 fixed solutions only those are used. With **Only place points with a fixed solution** on, nothing else is counted at all.
+
+### Keeping how a point was found
+
+To keep with each point how far off it may be and whether it was a fixed solution, add these fields to the point layer: on the **Layers** page, ⋮ on the layer → **Fields** → **Add field**, and pick the type **Position error and source**. It adds three fields at once:
+
+| Field | What it keeps |
+|---|---|
+| Position error (m) | The error the phone or receiver reports |
+| Position from | **Phone**, **Fixed solution**, **Float solution** and so on; for a mean, also how many readings and its standard error |
+| Ellipsoidal height (m) | The height the phone or receiver gives, above the ellipsoid, **not above sea level**: in China the two are metres to tens of metres apart |
+
+Points put at **My position** or at an average position then get them filled in by the form. They stay empty for points picked on the map or typed as coordinates, and are emptied again if you change the coordinates afterwards, so that no error is kept for another place. The same goes for a point saved earlier; put its coordinates back and the fields come back too.
 
 ### Point names numbered for you
 
@@ -89,6 +115,7 @@ When you are done, tap **Save** (the tick) at the top right. Fields you did not 
 | **Date and time** | Pick the date, then the time (24-hour clock) | — |
 | **Yes / no** | A switch | — |
 | **Attitude** | Dip direction and dip, two whole numbers, with a compass button next to them | **Enter a whole number** |
+| **Position error and source** | Three fields, filled in as the point is placed; you can change them. See "Keeping how a point was found" above | **Enter a number** |
 | **Lineation** | Trend and plunge, two whole numbers, with a lineation button next to them | **Enter a whole number** |
 
 A few notes:
@@ -162,6 +189,30 @@ Stay in GeoCrew while recording: switching to another app or locking the phone s
 A video stops like a recording when you switch to another app, and what was filmed is added. Videos are 720 lines high and take tens of MB a minute, so in a team project they take long to upload over a weak signal. Without the microphone permission you can still film, with no sound. Tapping the cross at the top left before stopping throws the video away.
 
 - **The video was not taken. Try again.**: less than a second does not count; a full phone does this too, so make room first.
+
+## Photos to points
+
+Put a day's photos, from a camera or the phone, on the map at once: each becomes a point with the photo on it.
+
+1. On the map: **Menu** → **Edit** → **Photos to points** → **Pick photos**. Pick as many as you like, and **Pick more** later.
+2. Pick the layer they go into, or **New layer** if there is none for points yet.
+3. Pick the names: **Go on from the layer’s numbers** (D013 after D012), or **Use the photo’s file name**.
+4. The list says of each photo where it will go:
+   - **Has its own position**: most phone photos do. The point goes where the photo was taken.
+   - **No position in the photo**: most camera photos. Under **Track to look up photos without a position**, tick the track you recorded that day: the photo goes where you were at that time. It can be a track saved in this project, the one being recorded, or one from other software with **Pick a GPX file**.
+   - One that cannot be placed says why, and becomes no point. Untick what you do not want.
+5. **Show on the map**: the orange points are the ones to be added. Check them; **Back to change** goes back.
+6. Tap **Save N points**. They are numbered in the order the photos were taken; those that do not say when come last. They are like points placed by hand: one undo takes them all back, and they go into the project's file when you tap **Save** at the top right of the map.
+
+**When the camera's clock was wrong**: a minute off is sixty or seventy metres on foot. Take a photo of the phone's clock showing seconds, compare it with that photo's time, and say how much it differs under **Was the camera’s clock right?**. If the camera was on another time zone, off by whole hours, the page asks **Camera 8 hours fast?**; tap it to fill that in.
+
+Notes:
+
+- Your photos stay as they are; the project keeps a copy.
+- Pick the same photos again and those already on this layer say so, and are not ticked.
+- Photos sent through WeChat or QQ have mostly lost their position and time (sometimes not when sent as originals), and cannot become points.
+- If your gallery shows a position but this page finds none: grant **Files** under **Settings** → **Permissions** on the home page, then pick it again. Without it, Android takes the position out of a photo before handing it to another app.
+- If the layer has the fields for how a point was found, they say **Photo** or **Track, by time**, and how far off it may be.
 
 ## Attitudes
 
