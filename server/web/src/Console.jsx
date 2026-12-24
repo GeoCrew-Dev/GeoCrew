@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
 import { follow, members, pull } from './data.js'
 import { t } from './i18n.js'
-import { colorOf, FRESH_MS, MapView } from './MapView.jsx'
+import { coloursOf, Legend, Swatch } from './Legend.jsx'
+import { FRESH_MS, MapView } from './MapView.jsx'
 import { crsName, drawable, offEarth } from './places.js'
-import { countOf, emptyTeam, layersOf, rowsOf } from './team.js'
+import { styleOf } from './style.js'
+import { countOf, emptyTeam, layersOf, madeOf, rowsOf } from './team.js'
 
 // The console, read-only (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and
 // where teammates are, kept up to date over the realtime channel.
@@ -20,7 +22,12 @@ export function Console({ session, onSignedOut }) {
   const [fresh, setFresh] = useState({})
   const [table, setTable] = useState(null)
   const [focus, setFocus] = useState(null)
+  // The row that stands out on the map, and whether its card is open.
   const [picked, setPicked] = useState(null)
+  const [card, setCard] = useState(false)
+  const [open, setOpen] = useState({})
+  const [zoom, setZoom] = useState(0)
+  const known = useRef({})
   const [workspace, setWorkspace] = useState(null)
   const [note, setNote] = useState('')
 
@@ -103,8 +110,16 @@ export function Console({ session, onSignedOut }) {
 
   const { layers, rows } = team.current
   const shown = layersOf(team.current)
+  // Each layer's style, read again only when the layer changes, or its place among those made before it.
+  const made = madeOf(team.current)
+  const styles = {}
+  for (const l of shown) {
+    const k = known.current[l.id]
+    known.current[l.id] = k?.layer === l && k.made === made[l.id] ? k : { layer: l, made: made[l.id], style: styleOf(l, made[l.id]) }
+    styles[l.id] = known.current[l.id].style
+  }
   const off = (l) => offEarth(l, rowsOf(team.current, l.id))
-  const pickedRow = picked && rows[picked]
+  const pickedRow = card && picked && rows[picked] && !rows[picked].deleted && rows[picked]
 
   return (
     <div class="console">
@@ -118,17 +133,26 @@ export function Console({ session, onSignedOut }) {
         <h2>{t('layers')}</h2>
         {shown.length === 0 && <p class="muted">{version ? t('noLayers') : t('loading')}</p>}
         <ul class="layers">
-          {shown.map((l, i) => (
+          {shown.map((l) => (
             <li key={l.id}>
               <label>
                 {drawable(l) && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => setVisible({ ...visible, [l.id]: e.currentTarget.checked })} />}
-                {drawable(l) && <span class="swatch" style={{ background: colorOf(l, i) }} />}
-                <span class="name">{l.name || t('unnamed')}</span>
+                {drawable(l) && <Swatch geometry={l.geometry} shape={styles[l.id].shape} colors={coloursOf(styles[l.id])} />}
+                <span class="name" title={l.name}>{l.name || t('unnamed')}</span>
               </label>
+              {drawable(l) && styles[l.id].mode !== 'single' && (
+                <button class="link fold" aria-expanded={!!open[l.id]} title={t('showLegend')} aria-label={`${l.name}: ${t('showLegend')}`} onClick={() => setOpen({ ...open, [l.id]: !open[l.id] })}>
+                  <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+                    <path d={open[l.id] ? 'M2 4l4 4 4-4' : 'M4 2l4 4-4 4'} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              )}
               <span class="muted">{t('rows', { n: countOf(team.current, l.id) })}</span>
               <button class="link" onClick={() => setTable(l.id)}>{t('table')}</button>
               {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: crsName(l.crs) })}</p>}
+              {drawable(l) && visible[l.id] !== false && styles[l.id].zoom > zoom && <p class="muted small">{t('zoomIn')}</p>}
               {off(l) > 0 && <p class="muted small">{t('offEarth', { n: off(l) })}</p>}
+              {open[l.id] && drawable(l) && styles[l.id].mode !== 'single' && <Legend layer={l} style={styles[l.id]} />}
             </li>
           ))}
         </ul>
@@ -143,12 +167,29 @@ export function Console({ session, onSignedOut }) {
           ))}
         </ul>
       </aside>
-      <MapView team={team.current} version={version} shown={shown} visible={visible} fresh={fresh} positions={positions} names={names} focus={focus} onPick={setPicked} key="map" />
+      <MapView
+        key="map"
+        team={team.current}
+        version={version}
+        shown={shown}
+        styles={styles}
+        visible={visible}
+        fresh={fresh}
+        picked={picked}
+        positions={positions}
+        names={names}
+        focus={focus}
+        onPick={(id) => {
+          setPicked(id)
+          setCard(id !== null)
+        }}
+        onZoom={setZoom}
+      />
       {pickedRow && layers[pickedRow.layer] && (
         <div class="card">
           <div class="card-head">
             <strong>{layers[pickedRow.layer].name}</strong>
-            <button class="link" onClick={() => setPicked(null)}>{t('close')}</button>
+            <button class="link" onClick={() => setCard(false)}>{t('close')}</button>
           </div>
           <dl>
             {layers[pickedRow.layer].fields.map((f) => (
@@ -163,13 +204,17 @@ export function Console({ session, onSignedOut }) {
         </div>
       )}
       {table && layers[table] && (
-        <Table layer={layers[table]} rows={rowsOf(team.current, table)} names={names} onClose={() => setTable(null)} onPick={setFocus} />
+        <Table layer={layers[table]} rows={rowsOf(team.current, table)} names={names} onClose={() => setTable(null)} picked={picked} onPick={(id) => {
+            setPicked(id)
+            setCard(false)
+            setFocus({ row: id })
+          }} />
       )}
     </div>
   )
 }
 
-function Table({ layer, rows, names, onClose, onPick }) {
+function Table({ layer, rows, names, picked, onClose, onPick }) {
   return (
     <section class="table">
       <div class="card-head">
@@ -189,7 +234,7 @@ function Table({ layer, rows, names, onClose, onPick }) {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} onClick={() => onPick(r.id)}>
+              <tr key={r.id} class={r.id === picked ? 'picked' : ''} onClick={() => onPick(r.id)}>
                 {layer.fields.map((f) => (
                   <td key={f.id}>{shown_(r.fields[f.id])}</td>
                 ))}

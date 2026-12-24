@@ -11,7 +11,24 @@ For now the web page can only look, not change. Photos, conflicts and chat still
 - When it opens, the map goes to the team's data. A point or two recorded far away (saved without a fix as 0°, 0°, say) does not make the map zoom far out.
 - On the left (at the top of a narrow window) are the layers; untick one to hide it. The number beside it says how many rows it has.
 - What teammates sync up shows by itself, without reloading. A feature that just came in is bright yellow for 10 seconds.
-- Click a feature on the map to see each of its fields and who collected it.
+- Click a feature on the map: it is ringed, and each of its fields and who collected it are listed. Click an empty place to put them away.
+
+### Colours and labels
+
+The web page draws each layer in the style set on the phone (chapter 6, "Style"), and follows when the leader changes it:
+
+- One colour, by category, by class and by rules are all the same, and so are the points' shapes and sizes, the widths of lines and the fill of areas.
+- Labels use the same field and run along lines; where they crowd, only some show until you zoom in.
+- Attitude symbols are drawn too, and turn with the map.
+- A layer set to show only when zoomed in does so here as well, and says **Shows when zoomed in** under its name.
+- Areas are at the bottom, lines in the middle, points on top; within each, the layer higher in the list is on top.
+
+For a layer coloured by something, click **>** beside its name to see what each colour means. Small text under a rule:
+
+- **Cannot be used: a field in it is gone, or was renamed**: the phone cannot use it either; change it in the style on the phone.
+- **The web page cannot work this one out**: its condition uses something only the phone can work out, such as date functions or `fid`. Its features have another colour on the web page; go by the phone.
+
+A layer nobody has set a style for gets a colour here by the order the layers were made, which may differ from the one on your phone; set a colour on the phone and it is the same everywhere. A layer's opacity, its filter and the groups are each phone's own, and the web page does not follow them.
 
 ### Layers in projected coordinate systems
 

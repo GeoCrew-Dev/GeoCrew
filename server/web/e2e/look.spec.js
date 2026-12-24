@@ -7,7 +7,7 @@ test('signing in with a code, looking around and signing out', async ({ page, te
   await expect(page.locator('.qr svg')).toBeVisible()
   await shot('01-login')
   await signIn(page, team.people.leader)
-  await expect(page.locator('.layers li')).toHaveCount(9)
+  await expect(page.locator('.layers > li')).toHaveCount(9)
   await expect(page.locator('.members li')).toHaveCount(5)
   await expect(page.getByText(team.name)).toBeVisible()
   // The point left at 0°, 0° does not decide where the map looks: the survey does.

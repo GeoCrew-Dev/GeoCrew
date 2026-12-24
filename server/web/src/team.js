@@ -5,7 +5,7 @@
 const SYSTEM_TABLES = new Set(['layers', 'attachments'])
 
 export function emptyTeam() {
-  return { seq: 0, layers: {}, rows: {}, byLayer: {} }
+  return { seq: 0, layers: {}, rows: {}, byLayer: {}, stamps: {} }
 }
 
 function value(f) {
@@ -25,7 +25,10 @@ export function applyChanges(team, page) {
       style: value(l.style),
       order: value(l.order),
       deleted: value(l.deleted) === true,
+      // When it was made, near enough: what was set on it first and not set again since.
+      first: Math.min(...[l.name, l.style, l.form, l.order].map((f) => f?.seq ?? Infinity), team.layers[l.id]?.first ?? Infinity),
     }
+    touch(team, l.id)
   }
   for (const r of page.rows || []) {
     if (SYSTEM_TABLES.has(r.layer)) continue
@@ -36,11 +39,19 @@ export function applyChanges(team, page) {
     const of = (team.byLayer[r.layer] ??= new Map())
     if (row.deleted) of.delete(r.id)
     else of.set(r.id, row)
+    touch(team, r.layer)
     came.push(r.id)
   }
   team.seq = page.seq
   return came
 }
+
+// Counts the changes to a layer, so that what is worked out of it is worked out again only after one.
+function touch(team, id) {
+  team.stamps[id] = (team.stamps[id] ?? 0) + 1
+}
+
+export const stampOf = (team, id) => team.stamps[id] ?? 0
 
 // The rows of layer [id] that are there, deleted ones left out.
 export function rowsOf(team, id) {
@@ -51,9 +62,21 @@ export function countOf(team, id) {
   return team.byLayer[id]?.size ?? 0
 }
 
-// The layers that are there, in the team's order: the first is drawn at the bottom.
+// The layers that are there, in the team's order: the first is drawn on top (7.1), those without a place last.
 export function layersOf(team) {
   return Object.values(team.layers)
     .filter((l) => !l.deleted)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => compare(a.order ?? Infinity, b.order ?? Infinity) || compare(a.first, b.first) || (a.id < b.id ? -1 : 1))
 }
+
+// The place of each layer among the team's in the order they were made, by id: the colour of one without a style.
+export function madeOf(team) {
+  const made = {}
+  Object.values(team.layers)
+    .sort((a, b) => compare(a.first, b.first) || (a.id < b.id ? -1 : 1))
+    .forEach((l, i) => (made[l.id] = i))
+  return made
+}
+
+// Infinity minus itself is no number to sort by.
+const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1)

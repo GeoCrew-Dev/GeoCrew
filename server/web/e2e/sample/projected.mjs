@@ -17,18 +17,18 @@ export async function projected(s) {
   const { leader, zhang } = s.people
   // CGCS2000, 3° zones, central meridian 114° E.
   const samples = await addLayer(s, 'samples', {
-    name: '采样点', geometry_type: 'Point', crs: 'EPSG:4547', order: 4,
+    name: '采样点', geometry_type: 'Point', crs: 'EPSG:4547', order: 1,
     fields: [{ id: 'no', name: '样品号', type: 'string' }, { id: 'depth', name: '取样深度', type: 'real' }],
     style: { kind: 'single', color: '#8e24aa', size: 7, shape: 'square', label: '样品号' },
   })
   // Xian 1980, zone 39: eastings with the zone in front.
   const lines = await addLayer(s, 'lines', {
-    name: '勘探线', geometry_type: 'LineString', crs: 'EPSG:2363', order: 3.5,
+    name: '勘探线', geometry_type: 'LineString', crs: 'EPSG:2363', order: 2,
     fields: [{ id: 'no', name: '线号', type: 'string' }], style: { kind: 'single', color: '#00897b', width: 4, label: '线号' },
   })
   // A mine's own central meridian, which only a WKT can say.
   const claim = await addLayer(s, 'claim', {
-    name: '矿权范围', geometry_type: 'Polygon', crs: OWN_MERIDIAN, order: 0,
+    name: '矿权范围', geometry_type: 'Polygon', crs: OWN_MERIDIAN, order: 5,
     fields: [{ id: 'name', name: '名称', type: 'string' }], style: { kind: 'single', color: '#d81b60', width: 2, fill: 0.05 },
   })
   // One the web map does not know: it says so.

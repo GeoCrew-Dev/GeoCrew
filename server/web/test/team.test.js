@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyChanges, countOf, emptyTeam, layersOf, rowsOf } from '../src/team.js'
+import { applyChanges, countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from '../src/team.js'
 
 const f = (value) => ({ value, by: 'm1', at: '2026-12-24T01:00:00Z', seq: 1 })
 const layer = (id, name, order, more = {}) => ({ id, name: f(name), order: order === undefined ? undefined : f(order), crs: 'EPSG:4490', geometry_type: 'Point', fields: [], ...more })
@@ -24,8 +24,22 @@ test('a page of changes becomes layers and rows; a later one changes, deletes an
   assert.equal(countOf(team, 'nothing here'), 0)
 })
 
-test("layers go by the team's order, then by name; deleted ones are left out", () => {
+test("layers go by the team's order, the first on top; those without a place last, the first made first", () => {
   const team = emptyTeam()
-  applyChanges(team, { seq: 1, layers: [layer('c', 'c', 2), layer('b', 'b'), layer('a', 'a'), layer('d', 'd', 1), layer('x', 'x', 0, { deleted: f(true) })] })
-  assert.deepEqual(layersOf(team).map((l) => l.id), ['a', 'b', 'd', 'c'])
+  const at = (l, seq) => ({ ...l, name: { ...l.name, seq }, order: l.order && { ...l.order, seq } })
+  applyChanges(team, { seq: 1, layers: [at(layer('c', 'c', 2), 4), at(layer('b', 'b'), 9), at(layer('a', 'a'), 7), at(layer('d', 'd', 1), 5), at(layer('x', 'x', 0, { deleted: f(true) }), 2)] })
+  assert.deepEqual(layersOf(team).map((l) => l.id), ['d', 'c', 'a', 'b'])
+  assert.deepEqual(madeOf(team), { x: 0, c: 1, d: 2, a: 3, b: 4 })
+  // Renamed later, it keeps its colour.
+  applyChanges(team, { seq: 12, layers: [at(layer('d', 'D', 1), 12)] })
+  assert.equal(madeOf(team).d, 2)
+})
+
+test('a change to a layer or its rows is counted, others are not', () => {
+  const team = emptyTeam()
+  applyChanges(team, { seq: 1, layers: [layer('a', 'a'), layer('b', 'b')] })
+  const before = stampOf(team, 'b')
+  applyChanges(team, { seq: 2, rows: [row('r', 'a', {})] })
+  assert.equal(stampOf(team, 'a'), 2)
+  assert.equal(stampOf(team, 'b'), before)
 })

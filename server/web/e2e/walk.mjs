@@ -61,7 +61,7 @@ export async function drawnRows(page, layer) {
   await settle(page)
   return page.evaluate((id) => {
     const map = document.querySelector('.map').map
-    const on = map.getStyle().layers.filter((l) => l.source === `layer-${id}`).map((l) => l.id)
+    const on = map.getStyle().layers.filter((l) => l.source === `layer-${id}` && !l.id.startsWith('name-')).map((l) => l.id)
     return [...new Set(map.queryRenderedFeatures({ layers: on }).map((f) => f.properties.row))]
   }, layer)
 }
@@ -75,6 +75,11 @@ export async function spot(page, lngLat) {
     const r = box.getBoundingClientRect()
     return { x: r.left + p.x, y: r.top + p.y }
   }, lngLat)
+}
+
+// Takes the map somewhere at once: { center, zoom, bearing }.
+export function look(page, to) {
+  return page.evaluate((at) => void document.querySelector('.map').map.jumpTo(at), to)
 }
 
 // Checks that the page shows [colour] (#rrggbb) at a longitude and latitude: there or within two pixels, as a line's

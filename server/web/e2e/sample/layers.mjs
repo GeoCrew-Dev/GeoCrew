@@ -8,7 +8,7 @@ const lithology = { id: 'rock', name: '岩性', type: 'string', options: ROCKS }
 
 export const LAYERS = {
   points: {
-    name: '地质点', geometry_type: 'Point', crs: 'EPSG:4490', order: 5,
+    name: '地质点', geometry_type: 'Point', crs: 'EPSG:4490', order: 0,
     fields: [
       { id: 'no', name: '点号', type: 'string' }, lithology,
       { id: 'dipdir', name: '倾向', type: 'integer' }, { id: 'dip', name: '倾角', type: 'integer' },
@@ -25,7 +25,7 @@ export const LAYERS = {
     style: { kind: 'single', color: '#6d4c41', width: 3 },
   },
   units: {
-    name: '岩性分区', geometry_type: 'MultiPolygon', crs: 'EPSG:4490', order: 1,
+    name: '岩性分区', geometry_type: 'MultiPolygon', crs: 'EPSG:4490', order: 4,
     fields: [{ id: 'code', name: '代号', type: 'string' }, { id: 'thick', name: '厚度', type: 'real' }],
     style: {
       kind: 'graduated', color: '#90a4ae', width: 2, fill: 0.35, field: '厚度', label: '代号',
