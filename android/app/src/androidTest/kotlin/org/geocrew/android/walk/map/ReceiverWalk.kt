@@ -107,13 +107,13 @@ class ReceiverWalk : Walk() {
         tap(R.string.map_place)
         tap(R.string.project_create)
         see(R.string.place_here)
-        tap(R.string.my_position, beside = words(R.string.place_hint))
+        tap(R.string.my_position, beside = words(R.string.average_open))
         see(words(R.string.rtk_not_fixed, words(R.string.rtk_float)))
         shot("not-fixed")
         tap(R.string.ok)
         solution = 4
         until("a fixed solution") { graph.receiver.mayPlace() }
-        tap(R.string.my_position, beside = words(R.string.place_hint))
+        tap(R.string.my_position, beside = words(R.string.average_open))
         see("±" + accuracyText(0.02f) + " m")
         shot("placing")
         back()
