@@ -63,10 +63,22 @@ object ColumnFigure {
         val edges = columns(size, beds, width, words)
         val textWide = edges[7] - edges[6] - 2.0
 
+        // How thick the run of beds of its unit is in the drawing, one after the other: under a line of text its name has no room.
+        val runs = HashMap<ColumnBed, Double>()
+        run {
+            var first = 0
+            for (k in 1..beds.size) if (k == beds.size || beds[k].unit != beds[first].unit || beds[k].top - beds[k - 1].bottom > 1e-9) {
+                for (j in first until k) runs[beds[j]] = (beds[k - 1].bottom - beds[first].top) * unit
+                first = k
+            }
+        }
+
         fun wordsOf(b: ColumnBed): List<String> {
-            // The number too: a thin bed has no room for it beside the column.
+            // The number too, and the thickness and the unit: a thin bed has no room for them beside the column.
+            val thin = if (b.thickness * unit < line) "${plain(b.thickness)} m" else ""
+            val of = b.unit?.takeIf { runs.getValue(b) < line }.orEmpty()
             val said = listOfNotNull(b.rock, b.text?.takeIf { it != b.rock }).map { it.trim() }.filter { it.isNotEmpty() }
-            val lines = wrapped((listOf(b.name) + said.joinToString(if (said.any { t -> t.any { it.code > 0x2e80 } }) "：" else ": ")).filter { it.isNotBlank() }.joinToString("  "), size.text, textWide, width)
+            val lines = wrapped((listOf(b.name, thin, of) + said.joinToString(if (said.any { t -> t.any { it.code > 0x2e80 } }) "：" else ": ")).filter { it.isNotBlank() }.joinToString("  "), size.text, textWide, width)
             // One that alone would fill a page is cut, and says so.
             val most = (room / line).toInt() - 1
             return if (lines.size > most) lines.take(most - 1) + (lines[most - 1].trimEnd() + " …") else lines

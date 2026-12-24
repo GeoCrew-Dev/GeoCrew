@@ -111,7 +111,10 @@ class ColumnActions(private val workspace: Workspace, private val folder: File, 
         }
         val zh = p.text("language") != "en"
         val format = p.text("format") ?: "pdf"
-        val drawable = read.rows.map { (hole, rows) -> Triple(hole, rows, Intervals.of(hole, rows, read.fields).first) }.filter { it.third.isNotEmpty() }
+        val worked = read.rows.map { (hole, rows) -> hole to Intervals.of(hole, rows, read.fields) }
+        val drawable = worked.map { (hole, w) -> hole to w.first }.filter { it.second.isNotEmpty() }
+        // Those of which the file does not show all there is, for whoever hands it on to know.
+        val odd = worked.filter { (_, w) -> w.first.isNotEmpty() && w.second.any { it.kind != IntervalProblem.Kind.NO_PATTERN } }.map { it.first }
         if (drawable.isEmpty()) return ActionResult.Failed(AnalysisActions.NO_VALUES, "no row has a depth it begins at and a deeper one it ends at")
         val picture = format == "png" || format == "svg"
         if (picture && drawable.size > 1) return ActionResult.Failed(MORE_PAGES, "a $format holds one column: say which hole, or write a pdf")
@@ -119,10 +122,10 @@ class ColumnActions(private val workspace: Workspace, private val folder: File, 
         fun pages(hole: String, beds: List<ColumnBed>) = ColumnFigure.of(beds, scale ?: ColumnFigure.scaleFor(beds), title(hole, layer, zh), SectionTexts.column(zh), width, look = LongWork::check)
         return aside.aside {
             LongWork.check()
-            val single = if (drawable.size == 1) pages(drawable[0].first, drawable[0].third) else emptyList()
+            val single = if (drawable.size == 1) pages(drawable[0].first, drawable[0].second) else emptyList()
             if (picture && single.size > 1) return@aside ActionResult.Failed(MORE_PAGES, "at 1:$scale it takes ${single.size} pages: write a pdf, or take a smaller scale")
             var count = 0
-            val figures = if (single.isNotEmpty()) single.asSequence() else drawable.asSequence().flatMap { pages(it.first, it.third) }
+            val figures = if (single.isNotEmpty()) single.asSequence() else drawable.asSequence().flatMap { pages(it.first, it.second) }
             val title = title(drawable.singleOrNull()?.first.orEmpty(), layer, zh)
             val file = writtenReport(folder, project.name, title, format) { out -> write(figures.onEach { count++ }, format, title, out) }
             ActionResult.Done(
@@ -131,6 +134,8 @@ class ColumnActions(private val workspace: Workspace, private val folder: File, 
                     put("holes", drawable.size)
                     put("pages", count)
                     put("empty", read.rows.size - drawable.size)
+                    putJsonArray("left_out") { for ((hole, w) in worked) if (w.first.isEmpty()) add(hole) }
+                    putJsonArray("odd") { odd.forEach { add(it) } }
                 },
             )
         }

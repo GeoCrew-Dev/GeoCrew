@@ -15,6 +15,7 @@ class RockPatternsTest {
             "灰岩夹页岩" to "limestone", "薄层页岩，局部夹灰岩透镜体" to "shale", "砾岩" to "conglomerate", "断层角砾岩" to "breccia", "花岗片麻岩" to "gneiss", "黑云母二长花岗岩" to "granite",
             "粉质黏土" to "clay", "粉砂" to "sand", "第四系覆盖" to "covered", "大理岩化灰岩" to "limestone", "煤" to "coal", "硅质页岩" to "chert", "变质砂岩" to "quartzite",
             "Grey sandstone with shale" to "sandstone", "Sandy limestones" to "limestone", "SILTSTONE" to "siltstone", "limestone breccia" to "breccia", "clay" to "clay",
+            "砂岩、泥岩" to "sandstone", "砂岩/泥岩" to "sandstone", "砂岩，泥岩" to "sandstone", "花岗岩风化残积土" to "covered", "粉煤灰" to "fill", "煤矸石" to "fill", "水泥砂浆" to "fill",
             "砂岩与泥岩互层" to "sandstone", "Coarse-grained sandstone" to "coarse-sandstone",
         )
         for ((said, id) in expected) assertEquals(id, RockPatterns.of(said)?.id, said)

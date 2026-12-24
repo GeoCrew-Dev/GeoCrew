@@ -397,4 +397,7 @@
     <string name="geo_mark_right">On its right</string>
     <string name="geo_mark_left">On its left</string>
     <string name="geo_mark_side_hint">Left and right as you go along the line the way it was drawn. A reverse fault has its teeth on the hanging wall, a normal one its ticks on the side that went down</string>
+    <string name="geo_col_open">Bed %1$s is the last and nothing says where it ends: it is not drawn. Add a field for the depths beds end at, or a row at the foot with the depth of the hole</string>
+    <string name="geo_col_saved_without">Not drawn, as no bed of theirs has depths that can be used: %1$s</string>
+    <string name="geo_col_saved_odd">With beds that overlap, leave a gap or are not drawn: %1$s. Pick the hole on this page to see which</string>
 </resources>

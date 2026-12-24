@@ -44,7 +44,7 @@ class IntervalsTest {
         // By their tops alone the last one's foot is not known: it is said, not made up.
         val (tops, problems) = Intervals.of("A", rows, IntervalFields("起始深度（米）", null, "孔号"))
         assertEquals(listOf(0.0 to 2.0, 2.0 to 7.0), tops.map { it.top to it.bottom })
-        assertEquals(listOf(Kind.NO_DEPTH to 3L), problems.map { it.kind to it.id })
+        assertEquals(listOf(Kind.OPEN to 3L), problems.map { it.kind to it.id })
     }
 
     @Test
@@ -71,5 +71,12 @@ class IntervalsTest {
         assertEquals("0", Intervals.next(rows, fields, "ZK9")["起始深度（米）"])
         assertNull(Intervals.next(listOf("孔号", "from", "to", "层号"), rows), "someone else's table is not filled in")
         assertEquals(listOf("ZK1", "ZK2"), Intervals.byHole(rows, fields).keys.toList())
+    }
+
+    @Test
+    fun theColumnsOfSurveyTablesAreKnownWithTheirUnits() {
+        for (to in listOf("层底埋深(m)", "层底埋深（米）", "层底埋深", "终止深度/m", "终止深度m", "终止深度（米）", "TO_M", "Depth_To", "底板埋深")) assertEquals(to, IntervalFields.of(listOf("孔号", to, "岩性"))?.to, to)
+        for (from in listOf("起始深度/m", "from_m", "FROM_DEPTH", "深度从", "层顶埋深(m)")) assertEquals(from, IntervalFields.of(listOf(from))?.from, from)
+        assertNull(IntervalFields.of(listOf("长度m", "atom", "埋深")))
     }
 }

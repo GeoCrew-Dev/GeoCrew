@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -81,6 +82,7 @@ internal fun problemText(p: IntervalProblem): String? {
     val metres = Sections.metres(p.value)
     return when (p.kind) {
         IntervalProblem.Kind.NO_DEPTH -> stringResource(R.string.geo_col_no_depth, name)
+        IntervalProblem.Kind.OPEN -> stringResource(R.string.geo_col_open, name)
         IntervalProblem.Kind.UPSIDE_DOWN -> stringResource(R.string.geo_col_upside_down, name)
         IntervalProblem.Kind.OVERLAP -> stringResource(R.string.geo_col_overlap, name, metres)
         IntervalProblem.Kind.GAP -> stringResource(R.string.geo_col_gap, name, metres)
@@ -118,6 +120,8 @@ fun ColumnScreen(graph: AppGraph, project: String, layer: String, onBack: () -> 
     var saving by remember { mutableStateOf(false) }
     var work by remember { mutableStateOf<LongWork?>(null) }
     var saved by remember { mutableStateOf<File?>(null) }
+    // What a file just saved does not show: holes with nothing to draw, and holes with something odd.
+    var short by remember { mutableStateOf<Pair<List<String>, List<String>>>(emptyList<String>() to emptyList()) }
     // From the layer's table: the hole of the first row picked there.
     val pickedFid = remember { graph.charted?.takeIf { it.project == project && it.layer == layer }?.fids?.firstOrNull() }
     val notKept = stringResource(R.string.geo_col_not_kept)
@@ -180,7 +184,11 @@ fun ColumnScreen(graph: AppGraph, project: String, layer: String, onBack: () -> 
         }
         try {
             val outcome = withContext(LongWork.current.asContextElement(run)) { graph.invoke(ColumnActions.DRAW, params) }
-            if (outcome is Outcome.Done) saved = (outcome.output.jsonObject["path"] as? JsonPrimitive)?.contentOrNull?.let(::File)
+            if (outcome is Outcome.Done) {
+                fun holesIn(key: String) = (outcome.output.jsonObject[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { NO_NUMBER } }
+                short = holesIn("left_out") to holesIn("odd")
+                saved = (outcome.output.jsonObject["path"] as? JsonPrimitive)?.contentOrNull?.let(::File)
+            }
             else failure = if ((outcome as? Outcome.Failed)?.code == AnalysisActions.NOT_KEPT) notKept else texts.of(outcome)
         } catch (_: LongWork.Stopped) {
             // Nothing is left of it, and nothing to say.
@@ -284,7 +292,13 @@ fun ColumnScreen(graph: AppGraph, project: String, layer: String, onBack: () -> 
     work?.let { PackingDialog(stringResource(R.string.geo_sample_making), it, null) }
     saved?.let { file ->
         val share = stringResource(R.string.share_title)
-        ExportedDialog(exportedText(file.path, null), onShare = { saved = null; share(context, file, share) }, onDismiss = { saved = null })
+        val comma = stringResource(R.string.list_separator)
+        fun named(holes: List<String>) = holes.take(MOST_SAID).joinToString(comma) + if (holes.size > MOST_SAID) " …" else ""
+        val more = listOfNotNull(
+            short.first.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.geo_col_saved_without, named(it)) },
+            short.second.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.geo_col_saved_odd, named(it)) },
+        )
+        ExportedDialog((listOf(exportedText(file.path, null)) + more).joinToString("\n\n"), onShare = { saved = null; share(context, file, share) }, onDismiss = { saved = null })
     }
     failure?.let { MessageDialog(it) { failure = null } }
 }
@@ -309,7 +323,7 @@ private fun Problems(problems: List<IntervalProblem>, onFix: (Long) -> Unit) {
     Column {
         for (p in others.take(MOST_SAID)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val left = p.kind == IntervalProblem.Kind.NO_DEPTH || p.kind == IntervalProblem.Kind.UPSIDE_DOWN
+                val left = p.kind == IntervalProblem.Kind.NO_DEPTH || p.kind == IntervalProblem.Kind.OPEN || p.kind == IntervalProblem.Kind.UPSIDE_DOWN
                 Text(problemText(p).orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (left) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 TextButton(onClick = { onFix(p.id) }) { Text(stringResource(R.string.geo_section_fix)) }
             }
@@ -322,7 +336,8 @@ private fun Problems(problems: List<IntervalProblem>, onFix: (Long) -> Unit) {
 // The column, a page at a time, with what was said of it and what can be chosen.
 @Composable
 private fun Drawn(beds: List<ColumnBed>, scale: Int?, zh: Boolean, source: @Composable () -> Unit, onBed: (Long) -> Unit, problems: @Composable () -> Unit, options: @Composable () -> Unit) {
-    var page by rememberSaveable(scale) { mutableIntStateOf(0) }
+    // Another hole, or another scale, begins at its first page.
+    var page by rememberSaveable(scale, beds.first().id) { mutableIntStateOf(0) }
     var picked by remember(beds) { mutableStateOf<Int?>(null) }
     var pages by remember { mutableStateOf<List<Figure>>(emptyList()) }
     LaunchedEffect(beds, scale, zh) {

@@ -57,6 +57,18 @@ class ColumnFigureTest {
         assertTrue(texts(pages.last()).any { "共 ${pages.size} 页" in it.first })
     }
 
+    /** At 1:200 a bed of 0.3 m is 1.5 mm: its thickness and its unit have no room beside the column, and stand with its words. */
+    @Test
+    fun aThinBedsThicknessAndUnitAreWithItsWords() {
+        val said = texts(ColumnFigure.of(beds(0.3, 0.6, 0.9, 8.9, 9.2), 200, "", words, width).single()).map { it.first }
+        assertEquals(1, said.count { it == "2  0.3 m  页岩" }, "$said")
+        assertEquals(1, said.count { it == "4  页岩" }, "$said")
+        assertEquals(1, said.count { it == "5  0.3 m  灰岩" }, "$said")
+        // The unit too where its beds together are no thicker.
+        val last = texts(ColumnFigure.of(beds(3.0, 6.0, 9.0, 9.3), 200, "", words, width).single()).map { it.first }
+        assertEquals(1, last.count { it == "4  0.3 m  D1  页岩" }, "$last")
+    }
+
     @Test
     fun awkwardBedsAreDrawnAllTheSame() {
         // Words that alone would fill a page are cut and say so; no words, no rock, no thickness to speak of, a gap.

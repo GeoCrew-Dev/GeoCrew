@@ -163,11 +163,11 @@ object RockPatterns {
         "marble" to "大理岩 marble", "quartzite" to "石英岩 角岩 变质砂岩 quartzite hornfels",
         "gravel" to "砾石 卵石 碎石 砾石层 砾石土 碎石土 卵石土 圆砾 角砾 gravel cobbles pebbles boulders", "sand" to "砂土 粗砂 中砂 细砂 粉砂 砾砂 砂层 砂 sand",
         "silt" to "粉土 亚砂土 silt", "clay" to "黏土 粘土 粉质黏土 粉质粘土 亚黏土 亚粘土 红黏土 红粘土 clay", "loess" to "黄土 loess",
-        "peat" to "泥炭 淤泥 淤泥质土 腐殖土 耕植土 表土 peat mud topsoil", "fill" to "填土 素填土 杂填土 人工填土 fill made_ground", "covered" to "覆盖 掩盖 浮土 残坡积 第四系覆盖 未出露 covered cover",
+        "peat" to "泥炭 淤泥 淤泥质土 腐殖土 耕植土 表土 peat mud topsoil", "fill" to "填土 粉煤灰 煤矸石 矿渣 砂浆 混凝土 素填土 杂填土 人工填土 fill made_ground", "covered" to "覆盖 残积土 坡积土 风化土 残积层 坡积层 residual_soil 掩盖 浮土 残坡积 第四系覆盖 未出露 covered cover",
     ).flatMap { (id, words) -> words.split(' ').map { it.replace('_', ' ') to id } }
 
     // What comes after these is in the bed too, but is not what it is of: 砂岩夹泥岩; sandstone with shale.
-    private val ASIDE = Regex("夹|含[^砾]*薄层|互层|及|与|和|，|,|；|;|。|\\bwith\\b|\\band\\b|\\binterbedded\\b|\\(|（")
+    private val ASIDE = Regex("夹|、|/|＋|\\+|&|含[^砾]*薄层|互层|及|与|和|，|,|；|;|。|\\bwith\\b|\\band\\b|\\binterbedded\\b|\\(|（")
 
     /**
      * The pattern of the rock [text] says ("灰色中层状泥质灰岩夹页岩": limestone);

@@ -15,12 +15,15 @@ class IntervalFields(val from: String?, val to: String?, val hole: String? = nul
     }
 
     companion object {
-        private fun find(fields: List<String>, vararg words: String): String? = words.firstNotNullOfOrNull { w -> fields.firstOrNull { it.trim().lowercase().substringBefore('（').substringBefore('(').trim() == w } }
+        // A field's name without its unit: 层底埋深(m), 起始深度/m, FROM_M.
+        private fun plain(name: String): String = name.trim().lowercase().substringBefore('（').substringBefore('(').replace('_', ' ').trim().replace(Regex("[/ ](m|米)$"), "").replace(Regex("(?<=[\\u4e00-\\u9fff])(m|米)$"), "").trim()
+
+        private fun find(fields: List<String>, vararg words: String): String? = words.firstNotNullOfOrNull { w -> fields.firstOrNull { plain(it) == w } }
 
         /** Those plain by their names among [fields]; null when no depth is: nothing is guessed. */
         fun of(fields: List<String>): IntervalFields? {
-            val from = find(fields, "起始深度", "起深", "起始孔深", "层顶深度", "顶深", "顶板深度", "自", "from", "depth from", "from depth", "top", "top depth")
-            val to = find(fields, "终止深度", "止深", "终止孔深", "层底深度", "底深", "底板深度", "至", "to", "depth to", "to depth", "bottom", "base", "bottom depth", "base depth")
+            val from = find(fields, "起始深度", "起深", "起始孔深", "层顶深度", "层顶埋深", "顶深", "顶板深度", "顶板埋深", "深度自", "深度从", "从", "自", "from", "depth from", "from depth", "top", "top depth")
+            val to = find(fields, "终止深度", "止深", "终止孔深", "层底深度", "层底埋深", "底深", "底板深度", "底板埋深", "深度至", "深度到", "到", "至", "to", "depth to", "to depth", "bottom", "base", "bottom depth", "base depth")
             if (from == null && to == null) return null
             return of(fields, from, to)
         }
@@ -28,7 +31,7 @@ class IntervalFields(val from: String?, val to: String?, val hole: String? = nul
         /** With the depths in [from] and [to], and the others as far as they are plain by their names among [fields]. */
         fun of(fields: List<String>, from: String?, to: String?): IntervalFields =
             IntervalFields(
-                from, to, find(fields, "孔号", "钻孔编号", "钻孔号", "勘探点编号", "剖面号", "井号", "hole", "hole id", "holeid", "hole_id", "borehole", "bhid", "well"), find(fields, "层号", "层序", "地层编号", "bed", "layer", "bed no", "no", "no."),
+                from, to, find(fields, "孔号", "钻孔编号", "钻孔号", "勘探点编号", "剖面号", "井号", "hole", "hole id", "holeid", "borehole", "bhid", "well"), find(fields, "层号", "层序", "地层编号", "bed", "layer", "bed no", "no", "no."),
                 find(fields, "岩性", "岩土名称", "岩性名称", "岩石名称", "土层名称", "rock", "lithology", "lith", "soil"), find(fields, "地层", "地层代号", "时代", "年代成因", "地层时代", "unit", "formation", "age"),
                 find(fields, "描述", "岩性描述", "岩土描述", "地质描述", "备注", "description", "remarks", "notes"),
             )
@@ -40,6 +43,8 @@ class IntervalProblem(val kind: Kind, val name: String, val id: Long, val value:
     enum class Kind {
         /** No depth, or something that is no number: left out. */
         NO_DEPTH,
+        /** The last of a hole told by tops alone: how deep it goes nobody said, so it is left out. */
+        OPEN,
         /** It ends where it begins, or above: left out. */
         UPSIDE_DOWN,
         /** [value] metres of it lie in the bed above: drawn from where that one ends, or left out when nothing of it is left. */
@@ -110,7 +115,7 @@ object Intervals {
             // With depths of tops alone, how deep the last bed goes is not known.
             val to = r.to ?: read.getOrNull(i + 1)?.from
             if (to == null) {
-                problems += IntervalProblem(IntervalProblem.Kind.NO_DEPTH, r.name, r.id)
+                problems += IntervalProblem(IntervalProblem.Kind.OPEN, r.name, r.id)
                 return@forEachIndexed
             }
             if (to - from < SAME) {

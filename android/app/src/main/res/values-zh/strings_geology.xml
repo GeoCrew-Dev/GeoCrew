@@ -373,4 +373,7 @@
     <string name="geo_mark_right">画在右边</string>
     <string name="geo_mark_left">画在左边</string>
     <string name="geo_mark_side_hint">左右按画这条线时往前走的方向算。逆断层的齿画在上盘，正断层的短线画在下降盘</string>
+    <string name="geo_col_open">第 %1$s 层是最后一层，不知道到哪里为止，没有画。加一个终止深度的字段，或者在最下面加一行写孔底的深度</string>
+    <string name="geo_col_saved_without">这些孔没有画，因为没有一层有能用的深度：%1$s</string>
+    <string name="geo_col_saved_odd">这些孔里有重叠、缺段，或者没有画的层：%1$s。在这一页选那个孔，能看到是哪几层</string>
 </resources>
