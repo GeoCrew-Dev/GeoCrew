@@ -133,15 +133,14 @@ internal fun WordPicker(list: WordList, field: String, text: String, onDismiss: 
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(field) },
+        // On its side a phone has no room for a title over the list with the keyboard up.
+        twoPane = true,
         text = {
             Column {
                 OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.geo_words_find)) }, singleLine = true)
                 if (ages) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = code, onClick = { code = true }, label = { Text(stringResource(R.string.geo_words_code)) })
                     FilterChip(selected = !code, onClick = { code = false }, label = { Text(stringResource(R.string.geo_words_name)) })
-                }
-                if (said.isNotEmpty() && list.words.none { it.equals(said, ignoreCase = true) }) {
-                    TextButton(onClick = { add(list.id, said); onPick(withWord(text, said, all)) }) { Text(stringResource(R.string.geo_words_add_this, said)) }
                 }
                 for (word in found.take(MOST_SHOWN)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onPick(withWord(text, written(word), all)) }, verticalAlignment = Alignment.CenterVertically) {
@@ -151,6 +150,10 @@ internal fun WordPicker(list: WordList, field: String, text: String, onDismiss: 
                 }
                 val more = found.size - MOST_SHOWN
                 if (more > 0) Text(pluralStringResource(R.plurals.geo_words_more, more, more), style = MaterialTheme.typography.bodySmall)
+                // Under those found: with the keyboard up there is little room, and one of them is what is mostly meant.
+                if (said.isNotEmpty() && list.words.none { it.equals(said, ignoreCase = true) }) {
+                    TextButton(onClick = { add(list.id, said); onPick(withWord(text, said, all)) }) { Text(stringResource(R.string.geo_words_add_this, said)) }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

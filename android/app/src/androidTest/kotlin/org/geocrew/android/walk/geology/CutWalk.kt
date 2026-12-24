@@ -57,8 +57,8 @@ class CutWalk : Walk() {
         see(R.string.share, seconds = 60)
         shot("saved")
         tap(R.string.ok)
-        // Some way along it, down from the sky until a unit is under the finger.
-        for (y in 24..60 step 4) if (!shows(words(R.string.geo_show_on_map))) tapPicture("figure", 0.4, y / 100.0)
+        // Two thirds along it, past the gap between the units it crosses, and down from the sky until one is under the finger.
+        for (y in 14..68 step 3) if (!shows(words(R.string.geo_show_on_map))) tapPicture("figure", 0.65, y / 100.0)
         tap(R.string.geo_show_on_map)
         see(R.string.close)
         shot("unit-on-map")

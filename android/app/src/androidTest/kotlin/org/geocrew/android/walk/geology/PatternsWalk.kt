@@ -57,8 +57,8 @@ class PatternsWalk : Walk() {
         tap(R.string.save)
         shot("legend")
         tap(R.string.back)
-        // Coal is nearly all dark: its tile is, seen anywhere in it.
-        seeOnMap("#004d40", 108.002, 34.006, reach = 24)
+        // Coal is nearly all dark: its tile is, seen anywhere in it, clear of its edges. With the phone on its side a button may lie over the middle.
+        until("coal's pattern") { listOf(34.005, 34.006, 34.007).any { drawnAlong("#004d40", 108.0006 to it, 108.0034 to it) } }
         // Beside the line, clear of its own eight dp: teeth on the right of the way it goes, east, which is the south.
         fun side(of: Double) = (108.0 to of) to (108.008 to of)
         val (south, north) = 34.00175 to 34.00225
