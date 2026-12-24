@@ -201,14 +201,17 @@ fun WordsScreen(graph: AppGraph, onBack: () -> Unit) {
         }
     }
 
+    val firstHeading = stringResource(R.string.geo_words_first_heading)
+    val firstWord = stringResource(R.string.geo_words_first_word)
+
     fun import(file: File, column: String?) = run(
         WordActions.IMPORT,
         buildJsonObject { put("list", list.id); put("path", file.path); column?.let { put("column", it) } },
     ) { o ->
         val n = o.getValue("added").jsonPrimitive.int
         val first = (o["first"] as? JsonPrimitive)?.content
-        val taken = if ((o["first_is"] as? JsonPrimitive)?.content == "heading") R.string.geo_words_first_heading else R.string.geo_words_first_word
-        said = context.resources.getQuantityString(R.plurals.geo_words_added, n, n) + first?.let { "\n" + context.getString(taken, it) }.orEmpty()
+        val taken = if ((o["first_is"] as? JsonPrimitive)?.content == "heading") firstHeading else firstWord
+        said = context.resources.getQuantityString(R.plurals.geo_words_added, n, n) + first?.let { "\n" + taken.format(it) }.orEmpty()
         file.delete()
     }
 
