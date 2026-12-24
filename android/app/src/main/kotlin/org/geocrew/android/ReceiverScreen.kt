@@ -141,7 +141,8 @@ fun ReceiverScreen(graph: AppGraph, onDismiss: () -> Unit) {
         if (done !is Outcome.Done) failure = (done as? Outcome.Failed)?.code?.let(reasons::get) ?: failures.of(done)
         return done is Outcome.Done
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BarsOverSurface()
         Scaffold(
             topBar = {
                 TopAppBar(

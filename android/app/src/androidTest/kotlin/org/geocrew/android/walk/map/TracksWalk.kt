@@ -2,6 +2,7 @@ package org.geocrew.android.walk.map
 
 import java.io.File
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
@@ -42,6 +43,7 @@ class TracksWalk : Walk() {
 
     @Test
     fun aTrackIsSavedWithItsTimes() {
+        look.oneOf(Look.ZH_DARK, Look.EN_WIDE)
         project("TRACK")
         open("TRACK")
         Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE)
@@ -60,7 +62,7 @@ class TracksWalk : Walk() {
         until("the track to be in the project") { graph.tracks.track.value == null }
         // What the track comes to, from its line's form, and again on the map.
         // Close enough for the line of a hundred metres to be on the map at all.
-        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE}, "zoom": 16}""")
+        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE + 3 * 1.8e-4}, "zoom": 16}""")
         onMapNear()
         tapMap(Sample.LONGITUDE, Sample.LATITUDE + 3 * 1.8e-4)
         tap(R.string.track_details)
@@ -89,6 +91,7 @@ class TracksWalk : Walk() {
 
     @Test
     fun aProjectWithItsTrackUnfinished() {
+        look.oneOf(Look.ZH_BIG, Look.EN_LIGHT)
         project("GOING")
         project("OTHER")
         open("GOING")

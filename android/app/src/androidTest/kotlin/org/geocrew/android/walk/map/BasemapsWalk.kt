@@ -13,6 +13,7 @@ import org.geocrew.android.MapNet
 import org.geocrew.android.MapSourceActions
 import org.geocrew.android.OnlineMaps
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.project.maps.MapTiler
@@ -98,6 +99,7 @@ class BasemapsWalk : Walk() {
 
     @Test
     fun filesInTheFolder() {
+        look.oneOf(Look.ZH_DARK, Look.EN_WIDE)
         start()
         toBasemaps()
         shot("sheet")
@@ -168,6 +170,7 @@ class BasemapsWalk : Walk() {
 
     @Test
     fun severalAtOnce() {
+        look.oneOf(Look.ZH_BIG, Look.EN_LIGHT)
         start()
         mbtiles("maps/green.mbtiles", "png", picture(GREEN))
         mbtiles("maps/purple.mbtiles", "png", picture(PURPLE))
@@ -254,7 +257,7 @@ class BasemapsWalk : Walk() {
         val own = there && near { Color.red(it) > 0xd0 && Color.green(it) < 0x40 && Color.blue(it) < 0x40 }
         onMap { _, map -> map.style!!.removeLayer("walk-red") }
         Log.w("walk", "name on the vector tile: in its place $there, its picture made $made; a red picture there shows $red, of the tile's own $own")
-        return if (there && made && !red) null else "no name on the map at $longitude, $latitude: in its place $there, its picture made $made; a red picture there shows $red, of the tile's own $own; the colours there $said"
+        return "no name on the map at $longitude, $latitude: in its place $there, its picture made $made; a red picture there shows $red, of the tile's own $own; the colours there $said"
     }
 
     /** What a map service or a provider answers, by a word in the address asked. */
@@ -269,6 +272,7 @@ class BasemapsWalk : Walk() {
 
     @Test
     fun aMapServicesLayers() {
+        look.oneOf(Look.ZH_BIG, Look.EN_WIDE)
         start()
         answers()
         toBasemaps()
@@ -302,6 +306,8 @@ class BasemapsWalk : Walk() {
         see(sheet)
         shot("layers")
         type(R.string.map_service_find, "80")
+        // With the letters large there is room for no more than the service's name over the keyboard.
+        hideKeyboard()
         see(words(R.string.map_service_grid, "EPSG:2383"))
         shot("cannot-show")
         type(R.string.map_service_find, "l1")
@@ -319,6 +325,7 @@ class BasemapsWalk : Walk() {
 
     @Test
     fun mapTilersMaps() {
+        look.oneOf(Look.ZH_BIG, Look.EN_LIGHT)
         start()
         answers("maptiler" to (403 to "Invalid key"))
         toBasemaps()

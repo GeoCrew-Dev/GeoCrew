@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.edit.Editing
@@ -90,6 +91,7 @@ class PhotosWalk : Walk() {
 
     @Test
     fun aBatchOfPhotosBecomesPoints() {
+        look.oneOf(Look.ZH_BIG, Look.EN_WIDE)
         val points = if (look.chinese) "照片点" else "Photo points"
         project(points)
         val fast = 8 * 3600L
@@ -114,7 +116,7 @@ class PhotosWalk : Walk() {
         // The track: the camera's photos are eight hours after it, which the app sees and the user takes.
         scrollTo(R.string.photos_tracks)
         tap("walk")
-        see(R.string.photos_clock)
+        scrollTo(R.string.photos_clock)
         tap(words(R.string.photos_guess_ahead, counted(R.plurals.photos_some_hours, 8), counted(R.plurals.photos_guess_finds, 2)))
         shot("clock")
         see(counted(R.plurals.photos_save, 3))
@@ -131,11 +133,13 @@ class PhotosWalk : Walk() {
         val listed = act(AttachmentActions.ALL, """{"layer": "$points"}""").jsonObject.getValue("attachments").jsonArray
         check(listed.size == 3) { "$listed" }
         // Each point has its own photo.
+        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE + 8 * 5e-4}, "zoom": 17}""")
+        until("the map to be where the point is") { onMap { _, map -> map.cameraPosition.zoom >= 16.9 } }
         tapMap(Sample.LONGITUDE, Sample.LATITUDE + 8 * 5e-4)
         see(R.string.attachment_add)
         see("D003")
         shot("point")
-        tap(R.string.cancel)
+        tap(R.string.close)
         // The same photos again: those there already are not ticked.
         toPhotos()
         tap(R.string.photos_pick)

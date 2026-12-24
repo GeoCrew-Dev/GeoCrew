@@ -157,10 +157,7 @@ internal fun MapServicePage(graph: AppGraph, onDismiss: () -> Unit, onAdded: (St
         }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // Status bar icons that show on the dialog's own surface.
-        val view = LocalView.current
-        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-        SideEffect { (view.parent as? DialogWindowProvider)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = light } }
+        BarsOverSurface()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
             topBar = {
@@ -265,4 +262,12 @@ private fun ServiceLayerDialog(layer: ServiceLayer, onDismiss: () -> Unit, onAdd
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** In a dialog as big as the screen, behind the system's bars: has the status bar's icons show on the dialog's own surface. */
+@Composable
+internal fun BarsOverSurface() {
+    val view = LocalView.current
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    SideEffect { (view.parent as? DialogWindowProvider)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = light } }
 }

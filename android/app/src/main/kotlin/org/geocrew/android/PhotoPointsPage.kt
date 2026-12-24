@@ -155,7 +155,8 @@ internal fun PhotoPointsPage(
     val fates = state.fates(line)
     val going = fates.filter { it.goes }
     val lost = fates.any { it.info != null && !it.info.placed }
-    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
+        BarsOverSurface()
         Scaffold(
             modifier = Modifier.imePadding(),
             topBar = {

@@ -4,6 +4,7 @@ import android.net.Uri
 import java.io.File
 import org.geocrew.android.PlaceNames
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.edit.Editing
@@ -18,6 +19,8 @@ class PlacesWalk : Walk() {
     @After
     fun forget() {
         graph.placePicker = null
+        // Left open by a walk that failed, it would lie over the next one's map.
+        graph.search.open = false
         file.delete()
         File(projects, PlaceNames.FOLDER).deleteRecursively()
     }
@@ -30,9 +33,10 @@ class PlacesWalk : Walk() {
 
     @Test
     fun aPlaceIsFound() {
+        look.oneOf(Look.ZH_DARK, Look.EN_WIDE)
         val layer = if (look.chinese) "野外点" else "Points"
         act(Workspace.CREATE, """{"name": "PLACES", "language": "${if (look.chinese) "zh" else "en"}"}""")
-        act(Workspace.LAYER_CREATE, """{"name": "$layer", "template": "field-point"}""")
+        act(Workspace.LAYER_CREATE, """{"name": "$layer", "template": "field-point", "language": "${if (look.chinese) "zh" else "en"}"}""")
         act(Workspace.BOOKMARK_ADD, """{"name": "营地 camp", "longitude": 110.2, "latitude": 34.6, "zoom": 14, "bearing": 0}""")
         act(Editing.START, """{"layer": "$layer"}""")
         act(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [${Sample.LONGITUDE}, ${Sample.LATITUDE}]}, "properties": {"${if (look.chinese) "点名" else "Name"}": "D007"}}""")
@@ -42,10 +46,9 @@ class PlacesWalk : Walk() {
         graph.placePicker = { listOf(Uri.fromFile(file)) }
         open("PLACES")
         toSearch()
-        see(R.string.place_files_add)
         shot("empty")
         tap(R.string.place_files_add)
-        see(counted(R.plurals.place_file_names, 3))
+        scrollTo(counted(R.plurals.place_file_names, 3))
         shot("files")
         // By the first letters of its pinyin, as the phone itself reads Chinese.
         type(R.string.place_search_hint, "hs")
@@ -55,7 +58,7 @@ class PlacesWalk : Walk() {
         shot("found")
         tap("华山")
         seeOnMap("#ff6d00", 110.08, 34.48)
-        see("34.480000, 110.080000")
+        see("山峰 · 34.480000, 110.080000")
         shot("marked")
         // Back in the search what was typed is still there; then the others.
         tap(R.string.place_search)
@@ -75,7 +78,7 @@ class PlacesWalk : Walk() {
         shot("feature")
         tap(layer)
         see(R.string.attributes)
-        tap(R.string.cancel)
+        tap(R.string.close)
         toSearch()
         tap(R.string.measure_clear)
         type(R.string.place_search_hint, "camp")

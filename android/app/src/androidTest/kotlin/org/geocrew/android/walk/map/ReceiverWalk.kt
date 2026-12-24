@@ -13,6 +13,7 @@ import org.geocrew.android.ReceiverActions
 import org.geocrew.android.ReceiverSettings
 import org.geocrew.android.accuracyText
 import org.geocrew.android.solutionName
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.project.gnss.ReceiverPort
@@ -65,6 +66,7 @@ class ReceiverWalk : Walk() {
 
     @Test
     fun aReceiverSettlesAndAPointWaitsForIt() {
+        look.oneOf(Look.ZH_BIG, Look.EN_LIGHT)
         act(Workspace.CREATE, """{"name": "RTK", "language": "${if (look.chinese) "zh" else "en"}"}""")
         act(Workspace.CLOSE)
         open("RTK")

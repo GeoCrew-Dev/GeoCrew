@@ -325,6 +325,7 @@ fun MapScreen(
                 graph.contours.on = false
                 graph.search.found = null
                 graph.search.text = ""
+                graph.search.open = false
                 onBack()
             }
             else -> data.failure = texts.of(closed)

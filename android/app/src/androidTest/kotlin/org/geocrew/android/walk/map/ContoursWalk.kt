@@ -6,6 +6,7 @@ import kotlin.math.hypot
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Walk
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
@@ -30,6 +31,7 @@ class ContoursWalk : Walk() {
 
     @Test
     fun theGroundIsDrawnInLines() {
+        look.oneOf(Look.ZH_DARK, Look.EN_LIGHT)
         act(Workspace.CREATE, """{"name": "CONTOURS", "language": "${if (look.chinese) "zh" else "en"}"}""")
         act(Workspace.CLOSE)
         open("CONTOURS")
@@ -37,6 +39,9 @@ class ContoursWalk : Walk() {
         see(R.string.contours_no_heights)
         shot("no-heights")
         tap(R.string.ok)
+        // Home again, for the raster to be there when the project opens.
+        tap(R.string.map_leave)
+        see(R.string.project_new)
         // A cone a thousand metres high at 110, 34, down ten metres in every thousandth of a degree.
         val rows = (0 until 100).joinToString("\n") { r -> (0 until 100).joinToString(" ") { c -> "%.2f".format(Locale.ROOT, 1000 - 10 * hypot(c - 49.5, r - 49.5)) } }
         dem.writeText("ncols 100\nnrows 100\nxllcorner 109.95\nyllcorner 33.95\ncellsize 0.001\nNODATA_value -9999\n$rows\n")

@@ -10,6 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.android.LineWalker
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
@@ -45,6 +46,7 @@ class LineWalkingWalk : Walk() {
 
     @Test
     fun aLineIsFollowed() {
+        look.oneOf(Look.ZH_BIG, Look.EN_WIDE)
         project("ROUTE")
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             graph.walker.teller = object : LineWalker.Teller {
@@ -57,15 +59,16 @@ class LineWalkingWalk : Walk() {
         }
         Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE)
         open("WALK")
-        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE}, "zoom": 16}""")
-        until("the map to be where the phone is") { onMap { _, map -> map.cameraPosition.zoom >= 15.9 } }
-        tapMap(Sample.LONGITUDE, Sample.LATITUDE + 5e-4)
+        // The line across the middle of the map, clear of what lies over the map above and below.
+        act("map.go_to", """{"longitude": ${Sample.LONGITUDE}, "latitude": ${Sample.LATITUDE + 1.5e-3}, "zoom": 16}""")
+        until("the map to be where the line is") { onMap { _, map -> map.cameraPosition.zoom >= 15.9 } }
+        tapMap(Sample.LONGITUDE, Sample.LATITUDE + 1.4e-3)
         tap(R.string.walk_button)
         see(R.string.walk_from)
         shot("dialog")
         tap(R.string.walk_start)
         until("the walk to begin", 30) { graph.walker.place != null }
-        seeOnMap("#00c853", Sample.LONGITUDE, Sample.LATITUDE + 1e-3)
+        seeOnMap("#00c853", Sample.LONGITUDE, Sample.LATITUDE + 1.1e-3)
         Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE + 1e-3)
         until("a hundred metres done", 30) { (graph.walker.place?.along ?: 0.0) in 105.0..117.0 }
         shot("on-it")

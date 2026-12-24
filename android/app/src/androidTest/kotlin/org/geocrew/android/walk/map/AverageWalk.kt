@@ -4,6 +4,7 @@ import kotlin.concurrent.thread
 import kotlin.math.cos
 import kotlin.math.sin
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
@@ -36,6 +37,7 @@ class AverageWalk : Walk() {
 
     @Test
     fun aPointPutAtTheMean() {
+        look.oneOf(Look.ZH_BIG, Look.EN_WIDE)
         val language = if (look.chinese) "zh" else "en"
         val layer = if (look.chinese) "基点" else "Bases"
         act(Workspace.CREATE, """{"name": "MEAN", "language": "$language"}""")

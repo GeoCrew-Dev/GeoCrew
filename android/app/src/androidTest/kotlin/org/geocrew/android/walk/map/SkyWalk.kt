@@ -1,6 +1,7 @@
 package org.geocrew.android.walk.map
 
 import org.geocrew.android.R
+import org.geocrew.android.walk.Look
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Walk
 import org.geocrew.storage.Workspace
@@ -14,6 +15,7 @@ class SkyWalk : Walk() {
 
     @Test
     fun theSunAndTheNorths() {
+        look.oneOf(Look.ZH_BIG, Look.EN_WIDE)
         act(Workspace.CREATE, """{"name": "SKY", "language": "${if (look.chinese) "zh" else "en"}"}""")
         act(Workspace.CLOSE)
         Phone.standAt(108.94, 34.26)
