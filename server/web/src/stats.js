@@ -97,7 +97,8 @@ export function csvOf(rows) {
   const cell = (v) => {
     if (v === null || v === undefined) return ''
     if (typeof v === 'number') return String(v)
-    const text = /^[=+\-@\t\r]/.test(String(v)) ? `'${v}` : String(v)
+    // A number written as text, such as an assay's -0.05, is no formula and stays as it is.
+    const text = /^[=+\-@\t\r]/.test(String(v)) && !/^[+-]?\d*\.?\d+$/.test(String(v)) ? `'${v}` : String(v)
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   return `\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
