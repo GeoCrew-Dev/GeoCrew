@@ -13,6 +13,10 @@ class PdfReport private constructor(private val file: PdfFile, private val foote
     private var y = ReportPage.MARGIN
     private var number = 0
 
+    // The page being filled: A4, but for one with a wide drawing on it.
+    private var width = ReportPage.WIDTH
+    private var height = ReportPage.HEIGHT
+
     private val bottom = ReportPage.HEIGHT - ReportPage.MARGIN
     private val left = ReportPage.MARGIN
 
@@ -22,10 +26,13 @@ class PdfReport private constructor(private val file: PdfFile, private val foote
         number++
         val marks = drawn
         val foot = footer(number)
-        file.page(ReportPage.WIDTH, ReportPage.HEIGHT) { paper ->
+        val (wide, high) = width to height
+        file.page(wide, high) { paper ->
             for (m in marks) m(paper)
-            if (foot.isNotEmpty()) paper.text(foot, Xy((ReportPage.WIDTH - measure(foot, SMALL, false)) / 2, ReportPage.HEIGHT - 10), SMALL, FAINT)
+            if (foot.isNotEmpty()) paper.text(foot, Xy((wide - measure(foot, SMALL, false)) / 2, high - 10), SMALL, FAINT)
         }
+        width = ReportPage.WIDTH
+        height = ReportPage.HEIGHT
         drawn = ArrayList()
         y = ReportPage.MARGIN
     }
@@ -140,6 +147,17 @@ class PdfReport private constructor(private val file: PdfFile, private val foote
 
     private fun drawing(d: Block.Drawing) {
         val f = d.figure
+        val wide = ReportPage.wide(f)
+        if (wide != null) {
+            // On its side with the heading over it, when no more than that is on the page.
+            if (y > ReportPage.MARGIN && y + f.height > wide.second - ReportPage.MARGIN) turn()
+            width = wide.first
+            height = wide.second
+            val at = Xy((width - f.width) / 2, y)
+            drawn += { it.moved(at) { paper -> f.draw(paper, Inks.LIGHT) } }
+            turn()
+            return
+        }
         room(f.height + 2)
         val top = y
         drawn += { it.moved(Xy(left + (ReportPage.INSIDE - f.width) / 2, top)) { paper -> f.draw(paper, Inks.LIGHT) } }

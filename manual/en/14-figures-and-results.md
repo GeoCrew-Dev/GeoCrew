@@ -108,7 +108,7 @@ You can also add points to these two layers on the map; the numbers are filled i
 - **On the line from start to end** draws it along the way from the first stop to the last. When legs turn back it would lie on itself, and the app draws it **Along the legs**.
 - A thickness with a minus: the bed is walked back through, past a fold's hinge most likely, or its attitude or the azimuth is wrong. It is taken off the sum and is not in the column.
 - Which bed is on top of the column goes by the dips. The app cannot tell when beds are overturned: change **On top of the column** yourself.
-- **Save to a file** at the top: Excel holds the two tables; Word and PDF have tables, section and column together; one figure can be saved alone too. Save your changes on the map first.
+- **Save to a file** at the top: Excel holds the two tables; Word and PDF have tables, section and column together, the section on a page of its own on its side; one figure can be saved alone too. Save your changes on the map first.
 - Filters on the layers do not matter: a section is made of all rows with its number.
 
 A pattern goes by the words for the rock: "grey limestone with shale" is drawn as limestone. What is not known stays blank; nothing is guessed.

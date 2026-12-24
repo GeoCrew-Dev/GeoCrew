@@ -159,6 +159,24 @@ class ReportTest {
     }
 
     @Test
+    fun aDrawingWiderThanThePageGetsOneOnItsSide() {
+        fun drawing(w: Double, h: Double) = Block.Drawing(Figure(w, h) { inks -> line(listOf(Xy(0.0, 0.0), Xy(w, h)), 1.0, inks.ink) }, Picture(8, 6, png = true) { byteArrayOf(1) })
+        val blocks = listOf(Block.Heading(1, "剖面"), drawing(250.0, 80.0), Block.Paragraph("表"), Block.NewPage, drawing(180.0, 252.0), drawing(420.0, 260.0))
+        val read = Read(pdf(blocks))
+        val pages = read.pages.map { n -> read.objects.getValue(n).let { o -> o.first to read.objects.getValue(Regex("""Contents (\d+) 0 R""").find(o.first)!!.groupValues[1].toInt()).second.orEmpty() } }
+        val points = 72 / 25.4
+        assertEquals(listOf(297.0 to 210.0, 210.0 to 297.0, 210.0 to 297.0, 460.0 to 310.0), pages.map { p -> Regex("""MediaBox\[0 0 ([0-9.]+) ([0-9.]+)]""").find(p.first)!!.destructured.let { (w, h) -> Math.round(w.toDouble() / points).toDouble() to Math.round(h.toDouble() / points).toDouble() } })
+        // Where each drawing's own corner is put: on the page, not off its left side.
+        val at = pages.mapNotNull { p -> Regex("""q 1 0 0 1 (-?[0-9.]+) """).find(p.second)?.groupValues?.get(1)?.toDouble()?.div(points) }
+        for ((a, b) in at.zip(listOf(23.5, 15.0, 20.0))) assertEquals(b, a, 0.1)
+        // In Word the heading goes with it, and no page is left empty between or after.
+        val document = parse(unzip(ByteArrayOutputStream().also { Docx.write(blocks.asSequence(), it, "") }.toByteArray()).getValue("word/document.xml"))
+        val sizes = document.getElementsByTagName("w:pgSz").let { t -> List(t.length) { Math.round(t.item(it).attributes.getNamedItem("w:w").nodeValue.toInt() / 56.693).toInt() } }
+        assertEquals(listOf(297, 210, 460), sizes)
+        assertEquals("w:sectPr", document.getElementsByTagName("w:body").item(0).lastChild.nodeName)
+    }
+
+    @Test
     fun aReportWithNothingIsStillAFile() {
         assertEquals(1, Read(pdf(emptyList(), "")).pages.size)
         assertTrue("word/document.xml" in unzip(ByteArrayOutputStream().also { Docx.write(emptySequence(), it, "") }.toByteArray()))

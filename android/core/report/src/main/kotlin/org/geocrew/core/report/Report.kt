@@ -16,7 +16,7 @@ sealed interface Block {
     /** Photos [across] to a row, each no higher than it needs, its words under it. */
     data class Pictures(val across: Int, val pictures: List<Pair<Picture, String>>) : Block
 
-    /** A figure; [picture] is the same drawn as a picture, for a format that takes no drawing. */
+    /** A figure, true to its size: one wider than the page gets a page of its own on its side ([ReportPage.wide]). [picture] is the same drawn as a picture, for a format that takes no drawing. */
     class Drawing(val figure: Figure, val picture: Picture) : Block
 
     /** What follows begins on a new page. */
@@ -33,4 +33,8 @@ object ReportPage {
     /** The tallest a photo gets: half a page, so that an upright one still leaves room for its point. */
     const val TALLEST = 120.0
     const val GAP = 4.0
+
+    /** The width and height of the page [figure] needs when it does not go on an upright one: A4 on its side, or larger. Null when it does. */
+    fun wide(figure: Figure): Pair<Double, Double>? =
+        if (figure.width <= INSIDE + MARGIN) null else maxOf(HEIGHT, figure.width + 2 * MARGIN) to maxOf(WIDTH, figure.height + 2 * MARGIN + 10)
 }

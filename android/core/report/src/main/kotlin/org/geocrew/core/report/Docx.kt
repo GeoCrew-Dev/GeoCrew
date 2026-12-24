@@ -59,13 +59,24 @@ object Docx {
         val pictures = ArrayList<Picture>()
         entry("word/document.xml") { w ->
             w.write("""<w:document xmlns:w="$W" xmlns:r="$R" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="$A" xmlns:pic="$PIC"><w:body>""")
+            // The pages since they last changed: upright, or on their side for a wide drawing; and whether more than headings is on them.
+            var wide: Pair<Double, Double>? = null
+            var more = false
             for (b in blocks) {
                 look()
+                val next = (b as? Block.Drawing)?.let { ReportPage.wide(it.figure) }
+                if (wide != null || (next != null && more)) {
+                    w.write("<w:p><w:pPr>${pages(wide)}</w:pPr></w:p>")
+                    wide = null
+                    more = false
+                    // That began a new page already.
+                    if (b == Block.NewPage) continue
+                }
+                if (next != null) wide = next
+                if (b !is Block.Heading) more = true
                 block(w, b, pictures)
             }
-            val margin = twips(ReportPage.MARGIN)
-            w.write("""<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${twips(ReportPage.WIDTH)}" w:h="${twips(ReportPage.HEIGHT)}"/>""")
-            w.write("""<w:pgMar w:top="$margin" w:right="$margin" w:bottom="$margin" w:left="$margin" w:header="720" w:footer="560" w:gutter="0"/></w:sectPr></w:body></w:document>""")
+            w.write("${pages(wide)}</w:body></w:document>")
         }
         // Photos are packed already: they go in as they are. Not by setLevel, which spoils what follows on some phones (Android 12's zlib).
         pictures.forEachIndexed { i, p ->
@@ -93,6 +104,13 @@ object Docx {
     // A run of text, its line breaks kept.
     private fun run(text: String, bold: Boolean = false): String = text.split('\n').joinToString("<w:r><w:br/></w:r>") {
         """<w:r>${if (bold) "<w:rPr><w:b/></w:rPr>" else ""}<w:t xml:space="preserve">${escaped(it)}</w:t></w:r>"""
+    }
+
+    // What the pages before it are like, up to the last that said so: A4, or [wide].
+    private fun pages(wide: Pair<Double, Double>?): String {
+        val margin = twips(ReportPage.MARGIN)
+        val size = if (wide == null) """w:w="${twips(ReportPage.WIDTH)}" w:h="${twips(ReportPage.HEIGHT)}"""" else """w:w="${twips(wide.first)}" w:h="${twips(wide.second)}" w:orient="landscape""""
+        return """<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz $size/><w:pgMar w:top="$margin" w:right="$margin" w:bottom="$margin" w:left="$margin" w:header="720" w:footer="560" w:gutter="0"/></w:sectPr>"""
     }
 
     private fun paragraph(style: String?, runs: String, more: String = ""): String =
