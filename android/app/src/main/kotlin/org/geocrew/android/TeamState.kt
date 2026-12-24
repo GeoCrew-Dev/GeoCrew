@@ -71,6 +71,9 @@ class TeamState {
     /** One the user asked for, waiting for the one under way. */
     var syncAsked by mutableStateOf(false)
 
+    /** One that says nothing waits for the sync under way: after a save, or as the channel reminds. */
+    var quietAsked = false
+
     /** One under way that the user asked for, said beside the project's name. */
     var syncShown by mutableStateOf(false)
 }

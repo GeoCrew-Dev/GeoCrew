@@ -100,7 +100,8 @@ class StatsActions(
                 for (c in stats.cells) addJsonObject {
                     put("day", c.day.toString())
                     put("member", c.member)
-                    names[c.member]?.let { put("name", it) } ?: if (asked == null) put("unnamed", true) else put("left", true)
+                    val name = names[c.member]
+                    if (name != null) put("name", name) else put(if (asked == null) "unnamed" else "left", true)
                     if (c.member == account.member) put("me", true)
                     put("layer", c.layer)
                     // One the phone has not got yet goes without a name.

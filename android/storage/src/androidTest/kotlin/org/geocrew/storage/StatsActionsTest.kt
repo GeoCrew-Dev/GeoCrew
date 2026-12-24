@@ -87,6 +87,7 @@ class StatsActionsTest {
         assertEquals("stats?tz=Asia%2FShanghai&from=2026-12-18&to=2026-12-24", asked.first())
         val cells = o.getValue("cells").jsonArray.map { it.jsonObject }
         assertEquals(listOf("甲" to "true", "乙" to null, null to null, "乙" to null), cells.map { it.str("name") to it.str("me") })
+        assertEquals(listOf(null, null, "true", null), cells.map { it.str("left") ?: it.str("unnamed") })
         assertEquals(listOf("野外点", "Walks", "路", null), cells.map { it.str("layer_name") })
         assertEquals(listOf(null, "true", null, null), cells.map { it.str("track") })
         assertEquals("8421.7" to "1", cells[1].str("metres") to o.str("unmeasured"))
