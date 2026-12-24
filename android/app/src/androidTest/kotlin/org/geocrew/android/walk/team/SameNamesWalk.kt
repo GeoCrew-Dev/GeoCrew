@@ -20,6 +20,7 @@ class SameNamesWalk : Walk() {
         tap(R.string.settings_name_prefix)
         type(R.string.settings_name_prefix_label, if (look.chinese) "李" else "L")
         shot("prefix")
+        hideKeyboard()
         tap(R.string.save)
         see(words(R.string.settings_name_prefix_on, if (look.chinese) "李D001" else "LD001"))
         tap(R.string.back)
