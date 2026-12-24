@@ -215,7 +215,7 @@ fun MapScreen(
     val edits = MapEdits(
         invoke = graph::invoke,
         history = { graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE) },
-        editorsShown = graph.settings::editorsShown,
+        namesShown = graph.settings::namesShown,
         sharingPosition = graph.settings::sharingPosition,
         data, team, form, scope, snackbar, texts, mapEditTexts(),
     )
@@ -486,6 +486,15 @@ fun MapScreen(
         onTeam = onTeam,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    if (open.names) {
+        NamesDialog(team.namesShown, onDismiss = { open.names = false }) { picked ->
+            open.names = false
+            team.namesShown = picked
+            data.id?.let { graph.settings.showNames(it, picked) }
+            // Only the labels change: not held up by another map action.
+            scope.launch { team.editors = edits.loadNames(data.collections.keys) }
+        }
+    }
     ReviewsOnMap(mapView, reviews, team.linked, team.reviewReminders, data.layers, data.collections, shown.styleLoads, pictures)
     CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
     TasksOnMap(
@@ -568,12 +577,7 @@ fun MapScreen(
             }
             MapTool.CONVERT -> open.converting = true
             MapTool.SYNC -> sync.now()
-            MapTool.EDITORS -> {
-                team.editorsShown = !team.editorsShown
-                data.id?.let { graph.settings.showEditors(it, team.editorsShown) }
-                // Only the labels change: not held up by another map action.
-                scope.launch { team.editors = if (team.editorsShown && team.linked) edits.loadEditors(data.collections.keys) else emptyMap() }
-            }
+            MapTool.EDITORS -> open.names = true
             MapTool.EXPORT -> open.exporting = true
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()

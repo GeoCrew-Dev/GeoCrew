@@ -830,11 +830,13 @@ class SyncStructureTest {
         val describe = ids().getValue("描述")
         server.seq++
         val at = """"by": "m2", "at": "2026-11-28T10:00:00Z", "seq": ${server.seq}"""
-        server.rows += server.seq to """{"layer": "$layerId", "id": "r9", "conflicted": false, "deleted": null, "fields": {
+        server.rows += server.seq to """{"layer": "$layerId", "id": "r9", "owner": "m2", "conflicted": false, "deleted": null, "fields": {
             "$describe": {"value": "李四的点", $at}, "geom": {"value": {"type": "Point", "coordinates": [114.4, 30.6]}, $at}}}"""
         output(run(SyncActions.NOW))
-        fun editors() = output(run(SyncActions.EDITORS, """{"layer": "野外点"}""")).getValue("editors").jsonArray.map { it.jsonObject }
-            .associate { e -> e.getValue("fid").jsonPrimitive.long to (e["nickname"]?.jsonPrimitive?.content ?: "mine") }
+        fun names(params: String) = output(run(SyncActions.EDITORS, params)).getValue("editors").jsonArray.map { it.jsonObject }
+            .associate { e -> e.getValue("fid").jsonPrimitive.long to (e["nickname"]?.jsonPrimitive?.content ?: if ("left" in e) "left" else "mine") }
+        fun editors() = names("""{"layer": "野外点"}""")
+        fun collectors() = names("""{"layer": "野外点", "collected": true}""")
         val mine = feature("野外点", "D001").fid
         val theirs = workspace.current!!.target("野外点").store.features().single { it.fid != mine }.fid
         assertEquals(mapOf(mine to "mine", theirs to "李四"), editors())
@@ -842,6 +844,17 @@ class SyncStructureTest {
         // Edited here, it is this phone's.
         edit("野外点") { output(run(Editing.VALUES, """{"layer": "野外点", "fid": $theirs, "values": {"描述": "改过"}}""")) }
         assertEquals(mapOf(mine to "mine", theirs to "mine"), editors())
+        // Who collected it stays the same, whoever edits it; one not sent yet is this phone's too.
+        assertEquals(mapOf(mine to "mine", theirs to "李四"), collectors())
+        edit("野外点") { add("野外点", """{"点名": "D002"}""") }
+        val fresh = feature("野外点", "D002").fid
+        assertEquals(mapOf(mine to "mine", theirs to "李四", fresh to "mine"), collectors())
+        // Out of the team since: said so, not left blank as if nobody knew.
+        SyncAccounts(File(context.noBackupFilesDir, "sync-structure")).putNicknames(workspace.current!!.id, mapOf("m1" to "张三"))
+        assertEquals("left", collectors()[theirs])
+        // One from before the phone kept who collected it: not known, and not taken for the user's own.
+        workspace.current!!.data { it.sql("UPDATE geocrew_rows SET owner = NULL WHERE fid = $theirs") }
+        assertEquals(setOf(mine, fresh), collectors().keys)
     }
 
     @Test

@@ -27,6 +27,14 @@ class ReviewWalk : Walk() {
         back()
 
         tap(R.string.map_menu)
+        tap(R.string.menu_map)
+        tap(R.string.tool_editors)
+        shot("names")
+        tap(R.string.names_collector)
+        gone(R.string.names_collector)
+        shot("collectors-on-map")
+
+        tap(R.string.map_menu)
         tap(R.string.project_section)
         tap(R.string.review_title)
         see(sample.firstPoint, seconds = 30)

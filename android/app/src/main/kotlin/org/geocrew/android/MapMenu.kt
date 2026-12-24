@@ -42,7 +42,7 @@ fun mapToolState(
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
         MapTool.LOCK_ROTATION -> if (settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
-        MapTool.EDITORS -> plain.copy(on = team.editorsShown, enabled = team.linked)
+        MapTool.EDITORS -> plain.copy(on = team.namesShown != NamesShown.NONE, enabled = team.linked)
         MapTool.CHAT -> plain.copy(enabled = team.linked)
         MapTool.TASKS, MapTool.REVIEWS, MapTool.CALLS -> plain.copy(enabled = team.linked)
         MapTool.GIVE_TASK -> plain.copy(on = measuring.mode?.picksTask == true, enabled = team.linked)

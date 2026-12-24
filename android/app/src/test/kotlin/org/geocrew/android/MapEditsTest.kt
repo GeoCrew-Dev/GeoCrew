@@ -47,11 +47,11 @@ class MapEditsTest {
             answers[action]?.invoke(params) ?: if (action == Workspace.FEATURES) Outcome.Done(layers.getValue(params.text("layer"))) else Outcome.Done(JsonObject(emptyMap()))
         },
         history = { true to false },
-        editorsShown = { false },
+        namesShown = { NamesShown.NONE },
         sharingPosition = { false },
         data, team, form, scope, snackbar,
         FailureTexts(unsaved = "先保存", failed = Failures(emptyMap(), plain = ""), start = "没有启动", crs = "坐标系不对"),
-        MapEditTexts(me = "我", outside = "换算不了", added = "加到%s", addedHidden = "加到%s，看不到", changedHidden = "%s看不到了", moved = "移到%s", changeLayer = "换图层", saved = "已保存"),
+        MapEditTexts(me = "我", left = "已离开的人", outside = "换算不了", added = "加到%s", addedHidden = "加到%s，看不到", changedHidden = "%s看不到了", moved = "移到%s", changeLayer = "换图层", saved = "已保存"),
     )
 
     private fun layer(fields: String, features: String, hidden: String = "[]", editing: Boolean = true) =

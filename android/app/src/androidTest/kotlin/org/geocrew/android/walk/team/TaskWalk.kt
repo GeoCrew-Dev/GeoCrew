@@ -49,7 +49,8 @@ class TaskWalk : Walk() {
         tap(R.string.map_menu)
         tap(R.string.project_section)
         tap(R.string.task_title)
-        see(asked)
+        // Done, it stands at the end.
+        scrollTo(asked)
         shot("list")
     }
 }

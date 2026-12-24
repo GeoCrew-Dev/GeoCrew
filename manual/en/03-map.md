@@ -21,14 +21,14 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | Kind | Tools in it |
 |---|---|
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
-| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
+| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show names**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
 
-Some tools only show in certain cases: **Show who changed it** only in team projects; no **North up** while rotation is locked; some team projects have no **Export**, **Export map as PDF** or **Screenshot**; see chapter 9.
+Some tools only show in certain cases: **Show names** only in team projects; no **North up** while rotation is locked; some team projects have no **Export**, **Export map as PDF** or **Screenshot**; see chapter 9.
 
 ## The basemap
 
@@ -349,16 +349,16 @@ Draws what the map shows again on an A4 page, true to scale when printed (experi
 
 When the map shows more than a page holds even at 1:2 500 000, it asks you to zoom in first.
 
-## Show who changed it
+## Show names
 
-In a team project, each feature's label can have an extra line of small text under it, saying who last changed it. Your own changes say **Me**.
+In a team project, a line of small text under each feature's label can say who. Your own say **Me**; for someone who left the team it says **Someone who left**.
 
-1. In the **Menu**, tap **Map** → **Show who changed it**.
-2. Tap again to turn it off.
+1. In the **Menu**, tap **Map** → **Show names**.
+2. Pick **Who last changed it** or **Who collected it**. To hide them again, pick **None**.
 
-This switch is remembered for each project.
+It is remembered for each project.
 
-For now it only shows the last person who changed it, not who collected it. (Later: showing who collected it.)
+**Who collected it** is whoever first recorded the feature and never changes; **Who last changed it** does.
 
 ## Editing the toolbar
 

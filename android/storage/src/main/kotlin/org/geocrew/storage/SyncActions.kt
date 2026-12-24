@@ -817,24 +817,26 @@ class SyncActions(
         },
         SyncAction(
             EDITORS, "Feature editors",
-            "Who last edited each feature of a layer of the open project, as the team's workspace says (protocol v1 6.1): by fid, " +
-                "the member's nickname, or mine for this phone's own edits. Features no member edited are left out",
-            Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
+            "Who last edited each feature of a layer of the open project, or with [collected] who collected it, as the team's workspace says " +
+                "(protocol v1 6.1, 8.2): by fid, the member's nickname, mine for this phone's user, or left for someone no longer in the team. Features it is not known of are left out",
+            Risk.VIEW, EDITORS_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val layer = p.text("layer")!!
             val id = project.layers.firstOrNull { it.name == layer }?.id ?: return@SyncAction ActionResult.Failed("invalid", "there is no layer $layer")
             val account = accounts.of(project.id)
             val nicknames = accounts.nicknames(project.id)
-            val editors = project.data { Outbox.editors(it, id) }
+            val collected = (p["collected"] as? JsonPrimitive)?.booleanOrNull == true
+            val editors = project.data { if (collected) Outbox.owners(it, id) else Outbox.editors(it, id) }
             ActionResult.Done(
                 buildJsonObject {
                     putJsonArray("editors") {
                         for ((fid, editor) in editors.toSortedMap()) {
                             val mine = editor == Outbox.ME || editor == account?.member
                             val nickname = nicknames[editor]
-                            if (!mine && nickname == null) continue // one who left the team, or not listed yet
-                            add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else put("nickname", nickname) })
+                            // Nobody listed yet: not known. The list comes with each sync, as the rows do.
+                            if (!mine && nickname == null && nicknames.isEmpty()) continue
+                            add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else if (nickname != null) put("nickname", nickname) else put("left", true) })
                         }
                     }
                 },
@@ -1434,6 +1436,9 @@ class SyncActions(
         private val FIELD_DELETE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}}}""",
+        )
+        private val EDITORS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "collected": {"type": "boolean"}}}""",
         )
         private val LAYER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}}}""",

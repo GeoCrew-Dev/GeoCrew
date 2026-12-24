@@ -187,6 +187,9 @@
     <string name="team_news_file">［照片、语音或文件］</string>
 
     <!-- Reviews (protocol v1 15). -->
+    <string name="names_none">不显示</string>
+    <string name="names_editor">最后改的人</string>
+    <string name="names_collector">采的人</string>
     <plurals name="review_news">
         <item quantity="other">你采的有 %1$d 条被退回，要补充</item>
     </plurals>

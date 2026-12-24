@@ -411,6 +411,20 @@ internal object Outbox {
             .mapNotNull { r -> r["feature"]?.toLongOrNull()?.let { fid -> r["editor"]?.let { fid to it } } }.toMap()
     }
 
+    /**
+     * Who collected each feature of layer [layerId], by fid: a member id, or [ME] for one the team has not seen yet. One
+     * from before the phone kept that is left out: it comes with the row's next change.
+     */
+    fun owners(ds: VectorDataset, layerId: String): Map<Long, String> {
+        if (!exists(ds, ProjectFormat.ROWS_TABLE)) return emptyMap()
+        val known = rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
+        return rows(ds, "SELECT fid AS feature, ${if (known) "owner" else "NULL"} AS collector, (seq + 0) AS seen FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)}")
+            .mapNotNull { r ->
+                val who = r["collector"]?.takeIf { it.isNotEmpty() } ?: ME.takeIf { r["seen"] == "0" }
+                r["feature"]?.toLongOrNull()?.let { fid -> who?.let { fid to it } }
+            }.toMap()
+    }
+
     /** The feature of layer [layerId] that row [uuid] is, if it has been here. */
     // Named otherwise: GDAL takes a result's column called fid for the result feature's own id, not a value of it.
     fun fidOf(ds: VectorDataset, layerId: String, uuid: String): Long? =

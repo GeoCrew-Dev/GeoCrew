@@ -28,8 +28,8 @@ class TeamState {
     /** The team let this phone go and its online project went with it (ADR 0018): said, then home. */
     var gone by mutableStateOf<String?>(null)
 
-    /** Whether the map labels the features with who last edited each, and who that is, by layer and fid. */
-    var editorsShown by mutableStateOf(false)
+    /** Whether the map labels the features with who last edited or who collected each, and who that is, by layer and fid. */
+    var namesShown by mutableStateOf(NamesShown.NONE)
     var editors by mutableStateOf<Map<String, Map<Long, String>>>(emptyMap())
 
     /**

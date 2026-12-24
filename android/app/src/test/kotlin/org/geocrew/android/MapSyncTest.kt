@@ -42,11 +42,11 @@ class MapSyncTest {
     private val edits = MapEdits(
         invoke = play,
         history = { false to false },
-        editorsShown = { false },
+        namesShown = { NamesShown.NONE },
         sharingPosition = { false },
         data, team, SelectedState(), scope, snackbar,
         FailureTexts(unsaved = "", failed = Failures(emptyMap(), plain = ""), start = ""),
-        MapEditTexts("", "", "", "", "", "", "", ""),
+        MapEditTexts("", "", "", "", "", "", "", "", ""),
     )
 
     private val sync = MapSync(

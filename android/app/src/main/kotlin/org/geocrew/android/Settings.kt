@@ -183,7 +183,10 @@ class AppSettings(context: Context) {
     fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
 
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
-    fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
+    fun namesShown(projectId: String): NamesShown =
+        prefs.getString(NAMES_SHOWN + projectId, null)?.let { kept -> NamesShown.entries.firstOrNull { it.name == kept } }
+            // As before there was a choice: on or off.
+            ?: if (prefs.getBoolean(EDITORS_SHOWN + projectId, false)) NamesShown.EDITOR else NamesShown.NONE
 
     /** Whether this phone shares its position with team project [projectId]'s members (protocol v1 10.3); off unless turned on. */
     fun sharingPosition(projectId: String): Boolean = prefs.getBoolean(SHARING_POSITION + projectId, false)
@@ -202,8 +205,8 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(SHARING_POSITION + projectId, on) }
     }
 
-    fun showEditors(projectId: String, on: Boolean) {
-        prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
+    fun showNames(projectId: String, names: NamesShown) {
+        prefs.edit { putString(NAMES_SHOWN + projectId, names.name) }
     }
 
     fun setBasemapKind(projectId: String, kind: String) {
@@ -278,6 +281,7 @@ class AppSettings(context: Context) {
         const val BATTERY_PROMPTED = "battery_prompted"
         const val BASEMAP_KIND = "basemap_kind:"
         const val EDITORS_SHOWN = "editors_shown:"
+        const val NAMES_SHOWN = "names_shown:"
         const val SHARING_POSITION = "sharing_position:"
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"

@@ -173,16 +173,19 @@ class ReviewActions(
 
     // ---- what the screens and the assistant are told ----
 
-    // A feature of a layer under review: its row, whose it is (null: not sent yet, so the user's own).
-    private class Placed(val fid: Long, val row: String, val owner: String?)
+    // A feature of a layer under review: its row, whose it is (null when the phone does not know), whether the team has it.
+    private class Placed(val fid: Long, val row: String, val owner: String?, val sent: Boolean) {
+        // One the team has not seen yet is the user's own.
+        fun of(member: String) = if (owner == null) !sent else owner == member
+    }
 
     // The features there are of layer [id]: the rows of ones deleted here are kept too, and left out.
     private fun placed(project: Project, id: String, table: String): List<Placed> = project.data { ds ->
         if (rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${ProjectFormat.quote(ProjectFormat.ROWS_TABLE)}").isEmpty()) return@data emptyList()
         val owners = rows(ds, "SELECT name FROM pragma_table_info(${ProjectFormat.quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
-        rows(ds, "SELECT (r.fid + 0) AS feature, r.uuid AS row_uuid${if (owners) ", r.owner AS collector" else ""} FROM ${ProjectFormat.ROWS_TABLE} r " +
+        rows(ds, "SELECT (r.fid + 0) AS feature, r.uuid AS row_uuid, (r.seq + 0) AS seen${if (owners) ", r.owner AS collector" else ""} FROM ${ProjectFormat.ROWS_TABLE} r " +
             "JOIN ${ProjectFormat.identifier(table)} t ON t.fid = r.fid WHERE r.layer_id = ${ProjectFormat.quote(id)} ORDER BY r.fid")
-            .mapNotNull { r -> Placed(r["feature"]?.toLongOrNull() ?: return@mapNotNull null, r["row_uuid"] ?: return@mapNotNull null, r["collector"]) }
+            .mapNotNull { r -> Placed(r["feature"]?.toLongOrNull() ?: return@mapNotNull null, r["row_uuid"] ?: return@mapNotNull null, r["collector"], sent = r["seen"] != "0") }
     }
 
     private fun mayReview(c: Context) = accounts.teamOf(c.project)?.let { t -> t.leader == c.account.member || t.access?.let { it.leader || it.level(REVIEW) > Level.NONE } == true } == true
@@ -228,7 +231,7 @@ class ReviewActions(
                 }
                 for (f in by[ReviewState.RETURNED].orEmpty()) {
                     marks += Triple(layer.name, f, book.reviews.getValue(f.row))
-                    if (f.owner == null || f.owner == me) mine++
+                    if (f.of(me)) mine++
                 }
                 todo += by[ReviewState.PENDING]?.size ?: 0
                 by[state].orEmpty().take(limit - listed.size.coerceAtMost(limit)).forEach { listed += Triple(layer.name, it, book.reviews[it.row]) }
@@ -251,7 +254,7 @@ class ReviewActions(
             field?.let { (target.store.feature(f.fid)?.properties?.get(it) as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }?.let { put("name", it) }
         }
         put("state", (r?.state ?: ReviewState.PENDING).wire)
-        put("mine", f.owner == null || f.owner == me)
+        put("mine", f.of(me))
         f.owner?.let(names::get)?.let { put("collector", it) }
         if (unsent) put("unsent", true)
         r?.verdict?.let { v ->

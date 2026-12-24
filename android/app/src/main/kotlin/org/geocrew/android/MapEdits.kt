@@ -31,6 +31,7 @@ import org.geocrew.storage.Workspace
 /** What [MapEdits] says, in the user's language; %s in some stands for a layer. */
 class MapEditTexts(
     val me: String,
+    val left: String,
     val outside: String,
     val added: String,
     val addedHidden: String,
@@ -43,6 +44,7 @@ class MapEditTexts(
 @Composable
 fun mapEditTexts() = MapEditTexts(
     me = stringResource(R.string.conflict_me),
+    left = stringResource(R.string.task_someone_left),
     outside = stringResource(R.string.position_outside),
     added = stringResource(R.string.place_added),
     addedHidden = stringResource(R.string.place_added_hidden),
@@ -56,13 +58,13 @@ fun mapEditTexts() = MapEditTexts(
  * What the map does to the project: each change goes through an action
  * ([invoke], ADR 0010), then the map's layers ([data]) are read again. A
  * failure is said in a dialog, what was done in the [snackbar]. [history] says
- * whether there is a step to undo and one to redo; [editorsShown] and
+ * whether there is a step to undo and one to redo; [namesShown] and
  * [sharingPosition] what the user chose for a project, by its id.
  */
 internal class MapEdits(
     private val invoke: suspend (String, JsonObject) -> Outcome,
     private val history: () -> Pair<Boolean, Boolean>,
-    private val editorsShown: (String) -> Boolean,
+    private val namesShown: (String) -> NamesShown,
     private val sharingPosition: (String) -> Boolean,
     private val data: MapProject,
     private val team: TeamState,
@@ -89,15 +91,23 @@ internal class MapEdits(
         return if (xy != null && xy.size == 2 && xy[0] != null && xy[1] != null) xy[0]!! to xy[1]!! else null
     }
 
-    /** Who last edited each feature of layers [names] (protocol v1 6.1): their nicknames, "me" for this phone's own. */
-    suspend fun loadEditors(names: Collection<String>): Map<String, Map<Long, String>> = names.associateWith { name ->
-        val done = invoke(SyncActions.EDITORS, buildJsonObject { put("layer", name) }) as? Outcome.Done ?: return@associateWith emptyMap()
-        done.output.jsonObject["editors"]?.jsonArray.orEmpty().mapNotNull { e ->
-            val o = e.jsonObject
-            val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
-            val who = if (o["mine"] == JsonPrimitive(true)) words.me else (o["nickname"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            fid to who
-        }.toMap()
+    /** Who last edited, or who collected, each feature of layers [names], as the user chose; none when neither is shown. */
+    suspend fun loadNames(names: Collection<String>): Map<String, Map<Long, String>> {
+        if (!team.linked || team.namesShown == NamesShown.NONE) return emptyMap()
+        return names.associateWith { name ->
+            val asked = buildJsonObject { put("layer", name); if (team.namesShown == NamesShown.COLLECTOR) put("collected", true) }
+            val done = invoke(SyncActions.EDITORS, asked) as? Outcome.Done ?: return@associateWith emptyMap()
+            done.output.jsonObject["editors"]?.jsonArray.orEmpty().mapNotNull { e ->
+                val o = e.jsonObject
+                val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+                val who = when (JsonPrimitive(true)) {
+                    o["mine"] -> words.me
+                    o["left"] -> words.left
+                    else -> (o["nickname"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                }
+                fid to who
+            }.toMap()
+        }
     }
 
     /**
@@ -142,7 +152,7 @@ internal class MapEdits(
                 else -> data.failure = texts.of(read)
             }
         }
-        team.editors = if (team.editorsShown && team.linked) loadEditors(loaded.keys) else emptyMap()
+        team.editors = loadNames(loaded.keys)
         team.conflicts = if (team.linked) loadConflicts() else emptyMap()
         data.collections = heldNow(data.collections, loaded)
         data.tooBig = big
@@ -155,7 +165,7 @@ internal class MapEdits(
         team.linked = about["linked"] == JsonPrimitive(true)
         team.online = about["online"] == JsonPrimitive(true)
         team.exportable = !team.online || about["exportable"] == JsonPrimitive(true)
-        team.editorsShown = data.id?.let(editorsShown) ?: false
+        team.namesShown = data.id?.let(namesShown) ?: NamesShown.NONE
         team.sharing = team.linked && data.id?.let(sharingPosition) == true
         data.layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         data.groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }

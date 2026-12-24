@@ -382,7 +382,7 @@ For a Shared team, the whole project stays on the phone.
 - **Daily backups**: a team project cannot go back to how it was before; you can only **Save as a new project**; see chapter 2.
 - **Point numbers clash**: the point name filled in when placing a point (chapter 4, "Point names numbered for you") only looks at the points on this phone. When two people each place a point while offline, both get the same number, for example `D013`; in an **Individual** team everyone only sees their own points and each starts from `D001`. GeoCrew does not warn about repeated numbers. What to do: agree in advance that each person uses their own prefix for point names (for example Zhang San starts from `Z001`, changing each point by hand), or have the leader renumber them after the day's work.
 - **Sharing my position**: see "Sharing positions" below.
-- **Showing who changed it**: on the map, tap **Menu** → **Map** → **Show who changed it**, and under each feature's label is the last person who changed it; see chapter 3.
+- **Showing names**: on the map, tap **Menu** → **Map** → **Show names**, and under each feature's label is who last changed it, or who collected it; see chapter 3.
 - **Chat**: see chapter 10.
 - **Looking at team data on a computer**:
   1. In a browser on the computer, open the team server's address. The web page shows a code (and a QR code).

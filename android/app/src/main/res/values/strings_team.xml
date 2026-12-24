@@ -188,6 +188,9 @@
     <string name="team_news_file">[Photo, voice or file]</string>
 
     <!-- Reviews (protocol v1 15). -->
+    <string name="names_none">None</string>
+    <string name="names_editor">Who last changed it</string>
+    <string name="names_collector">Who collected it</string>
     <plurals name="review_news">
         <item quantity="one">%1$d feature you collected was returned to complete</item>
         <item quantity="other">%1$d features you collected were returned to complete</item>
