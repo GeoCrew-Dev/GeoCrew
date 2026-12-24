@@ -239,7 +239,7 @@ The file name is "project name-layer name-date-time", for example `北山填图-
 | CSV (`.csv`) | Looking at the table in Excel | A point's coordinates in the first two columns; lines and areas written as WKT text |
 | Excel (`.xlsx`) | Opening straight in Excel | One sheet per layer; points get two coordinate columns, lines and areas only their values |
 | GPX (`.gpx`) | Loading into a GPS, Ovital and similar | Only points (waypoints) and lines (tracks); areas are not exported |
-| DXF (`.dxf`) | CAD | Only the shapes, no values; features with no position cannot be drawn, and you are told how many there were. One layer is in its own coordinate system; a whole project can go into one file, see below |
+| DXF (`.dxf`) | CAD | Only the shapes, no values; areas have a fill and their edges as lines; features with no position cannot be drawn, and you are told how many there were. One layer is in its own coordinate system; a whole project can go into one file, see below |
 
 Some things to know:
 
@@ -266,7 +266,8 @@ In the drawing:
 
 - Each layer is a layer in CAD, with the same name. Characters CAD layer names can't have (`< > / \ " : ; ? * | = ,`) are dropped, and names that then come out alike get a number.
 - The color is the one in the layer's style. It is set on the CAD layer, so changing the layer's color in CAD changes its features. A layer colored by category goes out in one color too.
-- Next to each point is its name (from fields such as the point's name), with letters sized to suit the drawing. Areas are see-through fills at the bottom, with lines above them and points on top.
+- Next to each point is its name (from fields such as the point's name), with letters sized to suit the drawing. The names are in a CAD layer of their own, called "layer name_names": turn it off in CAD to hide them, and the points stay.
+- Areas are see-through fills with a line all round (round each hole too) that CAD can snap to. They are at the bottom, with lines above them and points on top.
 - Chinese is in GBK, which older CAD software reads too.
 - Filters and **What the map shows** work here as well.
 - Features that can't be converted to the coordinate system you chose (mostly because their position is wrong) and features with no position are left out; when it is done you are told how many of each.

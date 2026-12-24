@@ -258,7 +258,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples; both say how many are longer than the 254 bytes a Shapefile takes and lose their end: cut_short), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "With one_file, a project's DXF is one drawing instead, a layer in it for each of the project's, in the CRS srs: that is needed when " +
-                "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF leaves out features that have no position, and says how many (no_position). " +
+                "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF has the edges of areas as lines too, and one_file the points' names in layers of their own (_名称 or _names after the layer's); it leaves out features that have no position, and says how many (no_position). " +
                 "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
                 "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
                 "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter",
@@ -317,7 +317,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val write = { p: Project ->
                 if (format == ExportFormat.SHP || format == ExportFormat.SHP_GBK) cutShort = exports.cutShort(p, layer, gbk = format == ExportFormat.SHP_GBK)
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
-                if (oneFile) exports.oneDxf(p, srs).also { drawing = it }.file else exports.export(p, format, layer, language)
+                if (oneFile) exports.oneDxf(p, srs, language).also { drawing = it }.file else exports.export(p, format, layer, language)
             }
             val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
             val file = try {
