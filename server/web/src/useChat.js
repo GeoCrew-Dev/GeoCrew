@@ -104,5 +104,5 @@ export function useChat(ws, me) {
   }, [chat])
 
   const mayDelete = !!access && (access.leader || !!access.permissions?.delete_messages)
-  return { ...chat, on, channels, read, unread: unreadOf(channels), mayDelete, keep: mayKeep(access) }
+  return { ...chat, on, channels, read, unread: unreadOf(channels), mayDelete, leader: !!access?.leader, keep: mayKeep(access) }
 }

@@ -1,9 +1,11 @@
 import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
+import { helpFor } from './calls.js'
 import { Chat } from './Chat.jsx'
 import { badge } from './chat.js'
 import { follow, members, pull } from './data.js'
+import { Help } from './Help.jsx'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
@@ -16,6 +18,7 @@ import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
 import { groupOf, isLate, sketched } from './tasks.js'
 import { Tasks } from './Tasks.jsx'
+import { useCalls } from './useCalls.js'
 import { useChat } from './useChat.js'
 import { useTasks } from './useTasks.js'
 
@@ -47,6 +50,11 @@ export function Console({ session, onSignedOut }) {
   const [note, setNote] = useState('')
   const chat = useChat(ws, session.member)
   const tasks = useTasks(ws)
+  const calls = useCalls(ws)
+  // Calls for help that were put aside: still in the strip on top, no longer over the page.
+  const [aside, setAside] = useState([])
+  const help = useMemo(() => helpFor(calls.byId, session.member), [calls.byId])
+  const alarm = help.find((m) => !aside.includes(m.id))
   // What is open beside the map: 'chat', 'tasks' or nothing.
   const [side, setSide] = useState(null)
   const [task, setTask] = useState(null)
@@ -56,6 +64,7 @@ export function Console({ session, onSignedOut }) {
   live.current = (m) => {
     chat.live(m)
     tasks.live(m)
+    calls.live(m)
   }
   const [channel, setChannel] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -207,8 +216,10 @@ export function Console({ session, onSignedOut }) {
   const flags = useMemo(
     () => Object.values(tasks.byId).filter((x) => groupOf(x, session.member) !== 'over' || (side === 'tasks' && x.id === task)).map((x) => ({
       id: x.id, geometry: x.geometry, text: x.text, color: isLate(x) ? '#c5221f' : groupOf(x, session.member) === 'mine' ? MINE : '#5f6368',
-    })),
-    [tasks.byId, side, task],
+    })).concat(help.filter((m) => m.call.place).map((m) => ({
+      id: m.id, help: true, geometry: { type: 'Point', coordinates: [m.call.place.lon, m.call.place.lat] }, text: t('needsHelp', { name: names[m.author] ?? t('leftTeam') }), color: '#c5221f',
+    }))),
+    [tasks.byId, side, task, help, names],
   )
   const sketch = useMemo(() => (giving?.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [giving?.points, giving?.kind])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
@@ -223,6 +234,7 @@ export function Console({ session, onSignedOut }) {
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {note && <span class="warn">{note}</span>}
+        {help.map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{t('needsHelp', { name: names[m.author] ?? t('leftTeam') })}</button>)}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
             {unseen > 0 && <span class="badge" aria-label={t('newTasks', { n: unseen })}>{badge(unseen)}</span>}
@@ -310,6 +322,7 @@ export function Console({ session, onSignedOut }) {
         tasks={flags}
         sketch={sketch}
         onTask={(id) => {
+          if (calls.byId[id]) return setAside(aside.filter((x) => x !== id))
           setGiving(null)
           setTask(id)
           setSide('tasks')
@@ -365,6 +378,22 @@ export function Console({ session, onSignedOut }) {
           onOpenRow={setCard}
           onLayer={openTable}
           onClose={() => setTable(null)}
+        />
+      )}
+      {alarm && (
+        <Help
+          key={alarm.id}
+          call={alarm}
+          me={session.member}
+          names={names}
+          calls={calls}
+          mayEnd={chat.leader}
+          onPlace={(m) => {
+            setAside([...aside, m.id])
+            if (innerWidth <= 720) setSide(null)
+            setFocus({ geometry: { type: 'Point', coordinates: [m.call.place.lon, m.call.place.lat] } })
+          }}
+          onAside={() => setAside([...aside, alarm.id])}
         />
       )}
       {side === 'chat' && chat.on && (

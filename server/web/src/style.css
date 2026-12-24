@@ -786,6 +786,50 @@ button:disabled {
 .card-head {
   flex-wrap: wrap;
 }
+.sos,
+.sos-pin {
+  background: #c5221f;
+  color: #fff;
+  font-weight: 700;
+}
+.flag.sos-pin {
+  pointer-events: auto;
+  line-height: 1.4;
+  padding: 2px 8px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  background: #c5221f;
+  z-index: 2;
+}
+.help {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #8c1d18;
+}
+.help-box {
+  box-sizing: border-box;
+  width: min(560px, 100% - 24px);
+  margin: 12px;
+  padding: 20px 28px;
+  border-radius: 20px;
+  background: var(--bg);
+}
+.help-box h1 {
+  margin: 0 0 8px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.help-box .what {
+  font-size: 1.2rem;
+}
+.help-box .actions {
+  gap: 10px;
+}
 @media (max-width: 720px) {
   .login {
     margin: 12px;
@@ -805,9 +849,19 @@ button:disabled {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .console header {
+    flex-wrap: wrap;
+  }
   /* The team's name before one's own, where there is no room for both. */
+  .console header strong {
+    flex: 1 1 40px;
+  }
   .console header .who {
-    flex-shrink: 100;
+    flex: 1 1 0;
+  }
+  .console header .sos {
+    order: 9;
+    flex: 1 1 100%;
   }
   .console header button {
     flex: none;

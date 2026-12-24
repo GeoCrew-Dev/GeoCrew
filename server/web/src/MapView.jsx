@@ -16,7 +16,7 @@ export const FRESH_MS = 10000
 // The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
 // layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the
 // map comes to. With [onPlace], the next click gives a place instead of picking a row.
-// [tasks] are { id, geometry, color, text } to flag; [sketch] is what is being drawn: { points, geometry }.
+// [tasks] are { id, geometry, color, text, help } to flag, with [help] a call for help; [sketch] is what is being drawn: { points, geometry }.
 export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, tasks, sketch, onTask }) {
   const box = useRef(null)
   const map = useRef(null)
@@ -118,18 +118,18 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       const at = flagAt(x.geometry)
       if (!at) return null
       const el = document.createElement('button')
-      el.className = 'flag'
-      el.style.color = x.color
+      el.className = x.help ? 'flag sos-pin' : 'flag'
+      if (!x.help) el.style.color = x.color
       el.title = x.text
       el.setAttribute('aria-label', x.text)
-      el.innerHTML = '<svg viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><path d="M5 27V2" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="cloth" d="M5 2.5h15l-4 5 4 5H5z" fill="currentColor" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/><path d="M5 27V2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'
+      el.innerHTML = x.help ? 'SOS' : '<svg viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><path d="M5 27V2" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="cloth" d="M5 2.5h15l-4 5 4 5H5z" fill="currentColor" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/><path d="M5 27V2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'
       el.addEventListener('click', (e) => {
         // While a place is being chosen, a flag is no more than the map under it.
         if (heard.current.onPlace) return
         e.stopPropagation()
         heard.current.onTask(x.id)
       })
-      return new maplibregl.Marker({ element: el, anchor: 'bottom-left', offset: [-5, 1] }).setLngLat(at).addTo(map.current)
+      return new maplibregl.Marker(x.help ? { element: el } : { element: el, anchor: 'bottom-left', offset: [-5, 1] }).setLngLat(at).addTo(map.current)
     })
     return () => flags.forEach((f) => f?.remove())
   }, [ready, tasks, sketch])

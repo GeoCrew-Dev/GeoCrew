@@ -68,6 +68,19 @@ The map and the tables follow together, and a layer then says "3 of 64". **Show 
 
 **Collected at** is the earliest time any of the row's fields was filled in; if every field has been changed since, it is the time of a change. Days are those of your computer's time zone.
 
+## When someone calls for help
+
+When a teammate calls for help on the phone, the whole page turns red and says who it is, what they wrote and how long ago, with a sound every two seconds. They are told that you have seen it.
+
+- **Show on map**: the map goes to them. The red **SOS** is where they are, and moves when they send a new position.
+- **I am going**, **I cannot go**: tells everyone. Who has answered what is listed below.
+- **Close**: puts it aside and stops the sound. Until the call is ended a red strip stays at the top; click it to open the call again.
+- **They are safe: end the call**: only the leader has it; make sure they are safe first. The one who called can end it on the phone too.
+
+Browsers let a page make a sound only after something in it was clicked, so click anywhere once after opening it if you are keeping watch. With the computer muted or the page closed, you will not be told.
+
+Calling for help, roll calls and outings cannot be done on the web page yet; use the phone.
+
 ## Tasks
 
 Click **Tasks** at the top right. The red number is what was given to you and you have not seen. What tasks are and who can give them is in chapter 9, "Tasks".

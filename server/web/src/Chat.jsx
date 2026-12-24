@@ -66,6 +66,8 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
   )
 }
 
+const CALLS = { help: 'callHelp', rollcall: 'callRollcall', outing: 'callOuting' }
+
 export function whyNot(e) {
   if (e.code === 'too_late') return t('tooLate')
   if (e.code === 'archived') return t('archived')
@@ -157,6 +159,7 @@ function Talk({ chat, names, keep, here, attached, onAttached, placing, onPlacin
                 <div class="line">
                   <div class={`bubble${m.mentions?.includes(chat.me) ? ' me' : ''}`}>
                     {m.mentions?.includes(chat.me) && <span class="small accent">{t('mentionsYou')}</span>}
+                    {CALLS[m.call?.kind] && <b class={m.call.kind === 'help' && !m.call.ended_at ? 'warn' : 'accent'}>{t(CALLS[m.call.kind])}{m.call.ended_at ? ` · ${t('callEnded')}` : ''}</b>}
                     {m.reply_to && (
                       <button class="quote" onClick={() => goTo(m.reply_to)}>
                         {answered ? `${names[answered.author] ?? t('leftTeam')}: ${summary(answered)}` : t('earlierMessage')}
