@@ -190,8 +190,11 @@ fun FeatureForm(
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
     val texts = remember { mutableStateMapOf<String, String>().apply { putAll(original) } }
     // A teammate's change that comes in while the form is open shows, but not over what is typed here.
-    val before = remember { arrayOf(original) }
-    remember(original) { texts += afterChange(texts, before[0], original).also { before[0] = original } }
+    var before by remember { mutableStateOf(original) }
+    if (before != original) {
+        texts += afterChange(texts, before, original)
+        before = original
+    }
     val start = remember(coordinates) { coordinates?.let { degrees(it.first) to degrees(it.second) } }
     var longitude by remember(coordinates) { mutableStateOf(start?.first.orEmpty()) }
     var latitude by remember(coordinates) { mutableStateOf(start?.second.orEmpty()) }
