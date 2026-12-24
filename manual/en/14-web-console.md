@@ -70,7 +70,7 @@ The map and the tables follow together, and a layer then says "3 of 64". **Show 
 
 ## Chat
 
-Click **Chat** at the top right: beside the map (over the whole page in a narrow window) are the lobby, the channels and the direct messages. The red number is what you have not read; the browser's tab shows it too. It is the same chat as on the phone (chapter 9, "Chat"), and what you read in one place counts as read in the other.
+Click **Chat** at the top right: beside the map (over the whole page in a narrow window) are the lobby, the channels and the direct messages. The red number is what you have not read; the browser's tab shows it too. It is the same chat as on the phone (chapter 10), and what you read in one place counts as read in the other.
 
 - **Send**: type and press Enter; Shift and Enter starts a new line. **@** names a teammate.
 - **Files and photos**: click **File**, drag them in, or paste a screenshot, nine to a message at most. Click a photo to see it large.

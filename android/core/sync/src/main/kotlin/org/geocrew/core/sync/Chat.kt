@@ -197,15 +197,7 @@ class ChatClient(private val transport: Transport) {
     private fun call(method: String, path: String, token: String?, body: JsonObject?): JsonObject =
         request(method, path, token, body) as? JsonObject ?: throw IOException("the server's answer to $method $path is not a JSON object")
 
-    private fun request(method: String, path: String, token: String?, body: JsonObject?): JsonElement? {
-        val reply = transport.send(method, path, token, body?.toString())
-        val parsed = runCatching { json.parseToJsonElement(reply.body) }.getOrNull()
-        if (reply.status !in 200..299) {
-            val o = parsed as? JsonObject
-            throw ServerError(reply.status, o?.text("error") ?: "http_${reply.status}", o?.text("message") ?: reply.body.take(200), o)
-        }
-        return parsed
-    }
+    private fun request(method: String, path: String, token: String?, body: JsonObject?): JsonElement? = transport.ask(method, path, token, body)
 
     companion object {
         /** The channel a stale rename's refusal carries: the channel as it is now. */
@@ -218,7 +210,18 @@ class ChatClient(private val transport: Transport) {
 
 private val json = Json { ignoreUnknownKeys = true }
 
-private fun segment(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+/** Sends a request and reads the answer's JSON; one refused is a [ServerError] with the server's code. */
+internal fun Transport.ask(method: String, path: String, token: String?, body: JsonObject?): JsonElement? {
+    val reply = send(method, path, token, body?.toString())
+    val parsed = runCatching { json.parseToJsonElement(reply.body) }.getOrNull()
+    if (reply.status !in 200..299) {
+        val o = parsed as? JsonObject
+        throw ServerError(reply.status, o?.text("error") ?: "http_${reply.status}", o?.text("message") ?: reply.body.take(200), o)
+    }
+    return parsed
+}
+
+internal fun segment(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.longOrNull ?: 0
@@ -252,21 +255,25 @@ internal fun messageOf(o: JsonObject) = Message(
     at = time(o.text("at")) ?: Instant.EPOCH,
     text = o.text("text").orEmpty(),
     mentions = o.strings("mentions").orEmpty(),
-    files = (o["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { f ->
-        MessageFile(f.text("sha256").orEmpty(), f.text("type").orEmpty(), f.long("size"), f.text("name").orEmpty(), f.text("thumb"),
-            (f["duration_ms"] as? JsonPrimitive)?.longOrNull)
-    },
-    ref = (o["ref"] as? JsonObject)?.let { r ->
-        MessageRef(r.text("kind").orEmpty(), (r["lon"] as? JsonPrimitive)?.doubleOrNull, (r["lat"] as? JsonPrimitive)?.doubleOrNull,
-            r.text("layer"), r.text("row"), (r["hidden"] as? JsonPrimitive)?.booleanOrNull == true)
-    },
+    files = messageFilesOf(o["files"]),
+    ref = messageRefOf(o["ref"]),
     replyTo = o.text("reply_to"),
     editedAt = time(o.text("edited_at")),
     deleted = (o["deleted"] as? JsonPrimitive)?.booleanOrNull == true,
     reactions = (o["reactions"] as? JsonObject)?.mapValues { (_, v) -> (v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.orEmpty(),
 )
 
-private fun JsonObjectBuilder.fileJson(f: MessageFile) {
+internal fun messageFilesOf(e: JsonElement?): List<MessageFile> = (e as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { f ->
+    MessageFile(f.text("sha256").orEmpty(), f.text("type").orEmpty(), f.long("size"), f.text("name").orEmpty(), f.text("thumb"),
+        (f["duration_ms"] as? JsonPrimitive)?.longOrNull)
+}
+
+internal fun messageRefOf(e: JsonElement?): MessageRef? = (e as? JsonObject)?.let { r ->
+    MessageRef(r.text("kind").orEmpty(), (r["lon"] as? JsonPrimitive)?.doubleOrNull, (r["lat"] as? JsonPrimitive)?.doubleOrNull,
+        r.text("layer"), r.text("row"), (r["hidden"] as? JsonPrimitive)?.booleanOrNull == true)
+}
+
+internal fun JsonObjectBuilder.fileJson(f: MessageFile) {
     put("sha256", f.sha256)
     put("type", f.type)
     put("size", f.size)
@@ -275,7 +282,7 @@ private fun JsonObjectBuilder.fileJson(f: MessageFile) {
     f.durationMs?.let { put("duration_ms", it) }
 }
 
-private fun JsonObjectBuilder.refJson(r: MessageRef) {
+internal fun JsonObjectBuilder.refJson(r: MessageRef) {
     put("kind", r.kind)
     r.lon?.let { put("lon", it) }
     r.lat?.let { put("lat", it) }

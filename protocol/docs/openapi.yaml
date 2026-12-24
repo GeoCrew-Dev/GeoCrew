@@ -2057,6 +2057,318 @@ paths:
         "429": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/calls:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListCalls
+      summary: "Calls for help, roll calls and outings not over, or over within the last 24 hours, newest first (v1 11.6)"
+      responses:
+        "200":
+          description: Messages of the lobby, each with its call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [calls]
+                properties:
+                  calls: { type: array, items: { $ref: "#/components/schemas/V1Message" } }
+    post:
+      tags: [v1]
+      operationId: v1StartCall
+      summary: "Call for help, call the roll (start_rollcall) or report going out; the same id again gives the message made before (v1 11.6)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, kind]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                kind: { type: string, enum: [help, rollcall, outing] }
+                text: { type: string, maxLength: 2000 }
+                due: { type: string, format: date-time, description: "Answer by, or back by; required for a roll call and an outing, not for help" }
+                place: { $ref: "#/components/schemas/V1CallPlace" }
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "201":
+          description: The message in the lobby
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "200":
+          description: The message made before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1GetCall
+      summary: One call (v1 11.6)
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/place:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1MoveCall
+      summary: Where the caller for help is now (v1 11.6)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lon, lat]
+              properties:
+                lon: { type: number, minimum: -180, maximum: 180 }
+                lat: { type: number, minimum: -90, maximum: 90 }
+                accuracy: { type: number, minimum: 0 }
+                at: { type: string, format: date-time, description: When the phone was there }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/answer:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1AnswerCall
+      summary: Answer a call for help or a roll call; every member may (v1 11.6)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [seen, coming, cannot, here], description: "seen, coming and cannot for help, here for a roll call" }
+                text: { type: string, maxLength: 2000 }
+                place: { $ref: "#/components/schemas/V1CallPlace" }
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/calls/{call}/end:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: call, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [v1]
+      operationId: v1EndCall
+      summary: "End a call: whoever made it, or the leader (v1 11.6)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                at: { type: string, format: date-time, description: When it was tapped on the phone }
+                client_now: { type: string, format: date-time, description: "The phone's time as it sends"}
+      responses:
+        "200":
+          description: The message, as the caller sees it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListTasks
+      summary: The tasks that changed after a seq, as the caller sees them (v1 14.4)
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: The seq the last page gave; none for the start }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        "200":
+          description: Tasks, oldest change first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, gone, seq, more]
+                properties:
+                  tasks: { type: array, items: { $ref: "#/components/schemas/V1Task" } }
+                  gone: { type: array, items: { type: string }, description: "Ids of tasks once given to the caller, who no longer sees them" }
+                  seq: { type: integer, format: int64, description: The next after }
+                  more: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1CreateTask
+      summary: Give members a task (assign_tasks); the same id again gives the task made before (v1 14.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, text, geometry, assignees]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                due: { type: [string, "null"], format: date-time }
+                geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+                ref: { $ref: "#/components/schemas/V1MessageRef" }
+                assignees: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+      responses:
+        "201":
+          description: The task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "200":
+          description: The task made before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "unknown_row, cannot_see (members says who) or archived"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, message]
+                properties:
+                  error: { type: string }
+                  message: { type: string }
+                  members: { type: array, items: { type: string } }
+
+  /api/v1/workspaces/{ws}/tasks/{task}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: task, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1GetTask
+      summary: One task (v1 14.4)
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [v1]
+      operationId: v1UpdateTask
+      summary: Change, cancel or bring back a task (v1 14.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base_version]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                due: { type: [string, "null"], format: date-time }
+                geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+                ref: { $ref: "#/components/schemas/V1MessageRef" }
+                assignees: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                cancelled: { type: boolean }
+                base_version: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The task as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "stale (task is the task as it is now), unknown_row, cannot_see (members says who) or archived"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, message]
+                properties:
+                  error: { type: string }
+                  message: { type: string }
+                  members: { type: array, items: { type: string } }
+                  task: { $ref: "#/components/schemas/V1Task" }
+
+  /api/v1/workspaces/{ws}/tasks/{task}/report:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: task, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1ReportTask
+      summary: How far the caller is with a task given to them (v1 14.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [seen, doing, done] }
+                note: { type: string, maxLength: 2000 }
+                files: { type: array, maxItems: 9, items: { $ref: "#/components/schemas/V1MessageFile" } }
+                at: { type: string, format: date-time, description: "When it was reported on the phone, by its own clock" }
+                client_now: { type: string, format: date-time, description: The phone's clock when it sent this }
+      responses:
+        "200":
+          description: The task as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/audit:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2833,6 +3145,84 @@ components:
         reactions:
           type: object
           additionalProperties: { type: array, items: { type: string } }
+        call: { $ref: "#/components/schemas/V1Call" }
+
+    V1CallPlace:
+      type: object
+      description: WGS84 longitude and latitude, and how sure of them
+      required: [lon, lat]
+      properties:
+        lon: { type: number, minimum: -180, maximum: 180 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        accuracy: { type: number, minimum: 0, description: Metres }
+        at: { type: string, format: date-time }
+
+    V1Call:
+      type: object
+      description: "What makes a message of the lobby a call for help, a roll call or an outing (v1 11.6)"
+      required: [kind, at, due, late_at, ended_at, ended_by, place, answers]
+      properties:
+        kind: { type: string, enum: [help, rollcall, outing] }
+        at: { type: string, format: date-time, description: When it was made on the phone }
+        due: { type: [string, "null"], format: date-time }
+        late_at: { type: [string, "null"], format: date-time, description: When the server told the team that due had passed }
+        ended_at: { type: [string, "null"], format: date-time }
+        ended_by: { type: [string, "null"] }
+        place:
+          oneOf:
+            - { $ref: "#/components/schemas/V1CallPlace" }
+            - { type: "null" }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [member, state, at]
+            properties:
+              member: { type: string }
+              state: { type: string, enum: [seen, coming, cannot, here] }
+              at: { type: string, format: date-time }
+              text: { type: string }
+              place: { $ref: "#/components/schemas/V1CallPlace" }
+        waiting: { type: array, items: { type: string }, description: Roll calls only. The members who have not answered }
+
+    V1TaskGeometry:
+      type: [object, "null"]
+      description: A GeoJSON geometry in WGS84 longitude and latitude; null only with a ref to a feature without one
+      required: [type, coordinates]
+      properties:
+        type: { type: string, enum: [Point, LineString, Polygon, MultiPoint, MultiLineString, MultiPolygon] }
+        coordinates: { type: array, items: {} }
+
+    V1Task:
+      type: object
+      required: [id, seq, version, by, at, edited_at, text, due, geometry, ref, cancelled_at, can_edit, assignees]
+      properties:
+        id: { type: string }
+        seq: { type: integer, format: int64, description: "Changes with every change of the task, reports too" }
+        version: { type: integer, format: int64, description: Goes up when the task itself changes }
+        by: { type: string, description: The member who gave it }
+        at: { type: string, format: date-time }
+        edited_at: { type: [string, "null"], format: date-time }
+        text: { type: string }
+        due: { type: [string, "null"], format: date-time }
+        geometry: { $ref: "#/components/schemas/V1TaskGeometry" }
+        ref:
+          oneOf:
+            - { $ref: "#/components/schemas/V1MessageRef" }
+            - { type: "null" }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        can_edit: { type: boolean, description: Whether the caller may change or cancel it }
+        assignees:
+          type: array
+          items:
+            type: object
+            required: [member, state, at]
+            properties:
+              member: { type: string }
+              state: { type: string, enum: [sent, seen, doing, done] }
+              at: { type: [string, "null"], format: date-time, description: When they last reported }
+              note: { type: string }
+              files: { type: array, items: { $ref: "#/components/schemas/V1MessageFile" } }
 
     V1AI:
       type: object

@@ -70,6 +70,9 @@ class ChatActions(
     private val accounts = SyncAccounts(accountsDir)
     private val queues = accountsDir
 
+    /** Files of the chat folder something else has still to send, by hash (the reports of tasks). */
+    internal var alsoNeeded: (project: String) -> Set<String> = { emptySet() }
+
     // The projects whose waiting messages are being sent: one pass over them at a time.
     private val flushing = ConcurrentHashMap.newKeySet<String>()
 
@@ -235,25 +238,26 @@ class ChatActions(
     private class Context(val project: String, val account: SyncAccount, val chat: ChatClient)
 
     private fun deliver(c: Context, channel: String, m: OutgoingMessage): Message {
-        upload(c, m.files)
+        upload(c.project, c.account, m.files)
         return try {
             c.chat.send(c.account.workspace, c.account.token, channel, m)
         } catch (e: ServerError) {
             // A file the server lost track of goes up again, once.
             if (e.code != NOT_UPLOADED_YET) throw e
-            upload(c, m.files)
+            upload(c.project, c.account, m.files)
             c.chat.send(c.account.workspace, c.account.token, channel, m)
         }
     }
 
-    private fun upload(c: Context, fs: List<MessageFile>) {
-        val sync = SyncClient(reach(c.account))
+    /** Files [fs] of [project]'s chat folder sent to the team's server, their thumbnails first; an [IOException] when one is still on its way. */
+    internal fun upload(project: String, account: SyncAccount, fs: List<MessageFile>) {
+        val sync = SyncClient(reach(account))
         for (f in fs) {
             for ((sha, type) in listOfNotNull(f.thumb?.let { it to "image/jpeg" }, f.sha256 to f.type)) {
-                val file = fileOf(c.project, sha)
+                val file = fileOf(project, sha)
                 if (!file.exists()) continue
                 // A minute per file, then again the next time.
-                when (sync.sendFile(c.account.workspace, c.account.token, file, sha, type, until = System.currentTimeMillis() + 60_000)) {
+                when (sync.sendFile(account.workspace, account.token, file, sha, type, until = System.currentTimeMillis() + 60_000)) {
                     Sent.DONE -> Unit
                     Sent.LATER -> throw IOException("the file is still on its way")
                     Sent.BROKEN -> throw ServerError(400, BROKEN, "the file changed on the phone", null)
@@ -322,7 +326,7 @@ class ChatActions(
     fun putAway(project: String) {
         val needed = queue(project).flatMap { q ->
             (q["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.flatMap { listOfNotNull(it.text("sha256"), it.text("thumb")) }
-        }.toSet()
+        }.toSet() + alsoNeeded(project)
         folderOf(project).listFiles().orEmpty().filter { it.name !in needed }.forEach { it.deleteRecursively() }
     }
 
@@ -343,7 +347,7 @@ class ChatActions(
 
     // A file to send, and its thumbnail when it has one (a JPEG, protocol v1 11.3), copied into the project's chat files
     // under their hashes: they stay while the message waits.
-    private fun keep(project: String, o: JsonObject): MessageFile {
+    internal fun keep(project: String, o: JsonObject): MessageFile {
         val source = File(o.text("path") ?: throw IllegalArgumentException("a file has a path"))
         val sha = store(project, source)
         val thumb = o.text("thumb_path")?.let { store(project, File(it)) }

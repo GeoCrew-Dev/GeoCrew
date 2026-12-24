@@ -69,6 +69,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
@@ -98,6 +99,7 @@ fun MapScreen(
     onProjectSettings: () -> Unit,
     onTeam: () -> Unit,
     onChat: () -> Unit,
+    onTasks: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
@@ -127,6 +129,9 @@ fun MapScreen(
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
+    // The team's tasks.
+    val desk = rememberTaskDesk(graph)
+    val givenText = stringResource(R.string.task_given)
     // The sheets and dialogs open over the map.
     val open = remember { OpenSheets() }
     // The feature whose form is open, and what is being done with one.
@@ -257,7 +262,7 @@ fun MapScreen(
         }
     }
 
-    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onFeature = { layer, fid -> form.selected = layer to fid })
+    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onTask = { desk.open = it }, onFeature = { layer, fid -> form.selected = layer to fid })
     val pictures = remember { StylePictures() }
     MapContents(
         graph, project, mapView, shown, data, team, draw, measuring, edits, pictures,
@@ -454,6 +459,19 @@ fun MapScreen(
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
+    // Asked for from the list of tasks: the place of a new one to pick here, or the way to one.
+    LaunchedEffect(graph.giveTaskIn, graph.taskWay) {
+        if (graph.giveTaskIn == project) {
+            graph.giveTaskIn = null
+            measures.start(MeasureMode.TASK_POINT)
+        }
+        graph.taskWay?.takeIf { it.project == project }?.let { way ->
+            graph.taskWay = null
+            form.wayTo = way
+        }
+    }
+    LaunchedEffect(desk.list) { team.mayGiveTasks = team.linked && desk.canAssign }
+
     val sync = MapSync(
         graph::sync, graph::invoke, data, team, edits, scope, snackbar, mapSyncTexts(),
         failed = syncTexts()::of,
@@ -464,6 +482,18 @@ fun MapScreen(
         onTeam = onTeam,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    TasksOnMap(
+        graph, project, mapView, desk, team.linked, team.taskReminders, shown.styleLoads, pictures,
+        here = phone?.let { Shapes.Xy(it.longitude, it.latitude) },
+        snackbar = snackbar,
+        // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
+        onWay = { way -> if (team.online) leadTo(way) else form.wayTo = way },
+        onTasks = onTasks,
+        onGiven = {
+            measuring.stop()
+            scope.launch { snackbar.showSnackbar(givenText) }
+        },
+    )
 
     // The whole project, in a format chosen from the list.
     // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
@@ -540,6 +570,8 @@ fun MapScreen(
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
+            MapTool.TASKS -> onTasks()
+            MapTool.GIVE_TASK -> if (measuring.mode?.picksTask == true) measuring.stop() else measures.start(MeasureMode.TASK_POINT)
             MapTool.WEB_LOGIN -> open.webLogin = true
             MapTool.LAN -> open.lan = true
             MapTool.CLOSE_PROJECT -> requestLeave()
@@ -569,6 +601,7 @@ fun MapScreen(
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
     BackHandler(enabled = draw.drawing != null) { draw.back() }
     BackHandler(enabled = adding.placing) { adding.placing = false }
+    BackHandler(enabled = measuring.mode?.picksTask == true) { measuring.stop() }
 
     LightStatusIcons()
 
@@ -600,6 +633,12 @@ fun MapScreen(
                     onLocate = ::placeAtMe,
                     onMoveVertex = ::moveVertex,
                     onCircled = ::pickCircled,
+                    onTaskPlace = {
+                        measuring.mode?.let { mode -> pickedPlace(mode, measuring.points) }?.let {
+                            desk.refused = null
+                            desk.giving = TaskPlace(it)
+                        }
+                    },
                     onSettings = onSettings,
                     onPauseTrack = { graph.tracks.pause() },
                     onResumeTrack = tracks::resume,
@@ -667,6 +706,10 @@ fun MapScreen(
         locate = locate,
         project = project,
         onGuide = ::leadTo,
+        onTask = {
+            desk.refused = null
+            desk.giving = it
+        },
     )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(open)

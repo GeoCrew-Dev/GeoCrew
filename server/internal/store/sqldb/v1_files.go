@@ -60,7 +60,12 @@ func (v *V1) StartUpload(ctx context.Context, workspaceID, actor, sha256 string,
 	}
 	// Files of rows, and those a message carries (protocol 9.2, 11.4).
 	if !editsSomewhere(acc, actor, layers) && !acc.Has(actor, perm.SendMessages) {
-		return v1.Upload{}, false, store.ErrForbidden
+		// Or those of a report on a task given to them (14.3).
+		if ok, err := v.hasTask(ctx, tx, ws.ID, actor); err != nil {
+			return v1.Upload{}, false, err
+		} else if !ok {
+			return v1.Upload{}, false, store.ErrForbidden
+		}
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, ws.ID, sha256).Scan(&n); err != nil {

@@ -52,16 +52,19 @@ import org.maplibre.android.geometry.LatLng
  * coordinates; or it draws a ring round features to pick them.
  */
 enum class MeasureMode {
-    DISTANCE, AREA, AZIMUTH, PICK, CIRCLE;
+    DISTANCE, AREA, AZIMUTH, PICK, CIRCLE,
+
+    /** The place of a task to give (TaskSheets.kt): a point, a line or an area. */
+    TASK_POINT, TASK_LINE, TASK_AREA;
 
     /** Whether its points go round an area. */
-    val round: Boolean get() = this == AREA || this == CIRCLE
+    val round: Boolean get() = this == AREA || this == CIRCLE || this == TASK_AREA
 }
 
 /** The points after a tap at [point]: an azimuth takes two, then starts again; a picked point replaces the last. */
 fun withPoint(mode: MeasureMode, points: List<LatLng>, point: LatLng): List<LatLng> = when (mode) {
     MeasureMode.AZIMUTH -> if (points.size >= 2) listOf(point) else points + point
-    MeasureMode.PICK -> listOf(point)
+    MeasureMode.PICK, MeasureMode.TASK_POINT -> listOf(point)
     else -> points + point
 }
 
@@ -180,6 +183,8 @@ fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, on
                 MeasureMode.AZIMUTH -> Icons.Rounded.Explore
                 MeasureMode.PICK -> Icons.Rounded.PinDrop
                 MeasureMode.CIRCLE -> Icons.Rounded.HighlightAlt
+                // Their own panel (TaskPlacePanel).
+                MeasureMode.TASK_POINT, MeasureMode.TASK_LINE, MeasureMode.TASK_AREA -> Icons.Rounded.PinDrop
             }
             Icon(icon, null)
             Spacer(Modifier.width(12.dp))
@@ -208,6 +213,7 @@ fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, on
                     } else {
                         Text(stringResource(R.string.tool_pick), style = MaterialTheme.typography.titleMedium)
                     }
+                    MeasureMode.TASK_POINT, MeasureMode.TASK_LINE, MeasureMode.TASK_AREA -> {}
                     MeasureMode.CIRCLE -> {
                         Text(stringResource(R.string.tool_circle), style = MaterialTheme.typography.titleMedium)
                         // With a ring there it can be used; before that, how to draw one.

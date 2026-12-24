@@ -50,6 +50,12 @@ class TeamState {
     /** The teammates' last positions, by member. */
     val teammates = mutableStateMapOf<String, TeamPosition>()
 
+    /** That the team's tasks changed (protocol v1 14.4), true when they are all to be read again. */
+    val taskReminders = Channel<Boolean>(Channel.UNLIMITED)
+
+    /** Whether this member may give tasks (assign_tasks). */
+    var mayGiveTasks by mutableStateOf(false)
+
     /** This phone's own member in the team, as hello says: its own positions are not a teammate's. */
     var me by mutableStateOf<String?>(null)
 

@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddTask
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -138,7 +139,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
  * changed; [onDelete] deletes it and [onMove] moves it to another layer;
- * [onShare] sends it into the team's chat, [onWay] shows the way there.
+ * [onShare] sends it into the team's chat, [onTask] gives someone a task
+ * there, [onWay] shows the way there.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS.
  *
@@ -168,6 +170,8 @@ fun FeatureForm(
     onWay: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
+    // For those who may give tasks: one for it.
+    onTask: (() -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -503,6 +507,14 @@ fun FeatureForm(
                             Icon(Icons.Rounded.Forum, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.chat_send_feature))
+                        }
+                    }
+                    if (onTask != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onTask, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.AddTask, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.task_give))
                         }
                     }
                     if (onMove != null) {

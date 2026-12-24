@@ -978,7 +978,7 @@ private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.
 private val SEPARATORS = Regex("[/\\\\]")
 
 // What another app gave (a photo, a video, a file) copied into the cache under its own name, with its type; null when it cannot be read.
-private fun copyIn(context: Context, uri: Uri): Pair<File, String>? = runCatching {
+internal fun copyIn(context: Context, uri: Uri): Pair<File, String>? = runCatching {
     val resolver = context.contentResolver
     val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         ?.replace(SEPARATORS, "_")?.takeIf { it.isNotBlank() } ?: "file"
@@ -997,7 +997,7 @@ private fun handOut(context: Context, file: File, name: String): File? = runCatc
 // A message's photo or video as its small picture ([sha]), fetched once; a plain sign until it has come, asked again a
 // while later when it could not be had (no signal, or not sent up yet).
 @Composable
-private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
+internal fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
     val picture by produceState<ImageBitmap?>(null, sha) {
         repeat(THUMB_TRIES) {
             pathOf(sha)?.let { path -> withContext(Dispatchers.IO) { decodeSmall(path) } }?.let {
@@ -1024,7 +1024,7 @@ private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> Strin
 }
 
 // A small JPEG of a photo or video to send with it (protocol v1 11.3), next to it; null for other files or when it cannot be made.
-private fun thumbnailOf(file: File, type: String): File? = runCatching {
+internal fun thumbnailOf(file: File, type: String): File? = runCatching {
     val size = android.util.Size(THUMB_PX, THUMB_PX)
     val bitmap = when {
         type.startsWith("image/") -> ThumbnailUtils.createImageThumbnail(file, size, null)
@@ -1038,7 +1038,7 @@ private fun thumbnailOf(file: File, type: String): File? = runCatching {
 }.getOrNull()
 
 // A picture read no larger than about [max] pixels on its longer side, whatever size a sender gave it; null if it is none.
-private fun decodeSmall(path: String, max: Int = 2 * THUMB_PX): ImageBitmap? {
+internal fun decodeSmall(path: String, max: Int = 2 * THUMB_PX): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
