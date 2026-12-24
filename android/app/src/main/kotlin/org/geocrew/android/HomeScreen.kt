@@ -184,6 +184,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
                 withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
                 graph.firstSteps.look(listed.map { it.name }) { name -> graph.projectId(name) }
+                // All of them or none: one whose id cannot be read may be the one a conversation is about.
+                graph.assistant.tidy { listed.map { graph.projectId(it.name) }.takeIf { ids -> ids.isNotEmpty() && null !in ids }?.filterNotNull()?.toSet() }
             }
             is Outcome.Failed -> failure = if (listed.code == AppGraph.START_FAILED) startText.also { Log.w("GeoCrew", "start failed: ${listed.message}") } else said.of(listed)
             else -> failure = said.of(listed)

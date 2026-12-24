@@ -45,6 +45,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.android.AppGraph
+import org.geocrew.android.BarItem
 import org.geocrew.android.GeoCrewApplication
 import org.geocrew.android.LayerKind
 import org.geocrew.android.MainActivity
@@ -285,6 +286,9 @@ abstract class Walk {
 
     /** Whether something says [text] now, without waiting. */
     fun shows(text: String): Boolean = nodes(says(text)).isNotEmpty() || nodes(says(text), unmerged = true).isNotEmpty()
+
+    /** Whether something says more than [text], with that in it: for words still being written. */
+    fun showsPart(text: String): Boolean = nodes(hasText(text, substring = true)).isNotEmpty()
 
     /** Waits until nothing says [text]. */
     fun gone(text: String, seconds: Int = PATIENCE) = until("\"$text\" gone", seconds) { !shows(text) }
@@ -638,7 +642,7 @@ abstract class Walk {
             graph.root.listFiles().orEmpty().forEach { it.deleteRecursively() }
             File(Phone.context.filesDir, "thumbnails").deleteRecursively()
             graph.settings.changeAddKind(LayerKind.POINT)
-            graph.settings.changeToolbar(MapTool.DEFAULT)
+            graph.settings.changeToolbar(MapTool.DEFAULT.map(BarItem::Tool))
             graph.cameras.clear()
             graph.views.clear()
         }

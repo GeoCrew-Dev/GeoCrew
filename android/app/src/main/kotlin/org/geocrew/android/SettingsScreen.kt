@@ -83,7 +83,6 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var relocating by remember { mutableStateOf(false) }
     var reading by rememberSaveable { mutableStateOf(false) }
     var sampling by remember { mutableStateOf(false) }
-    var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
     // How much the map's tile cache holds; read again after it is cleared.
@@ -253,7 +252,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         )
                     },
                     leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
-                    modifier = Modifier.clickable { askAi = true },
+                    modifier = Modifier.clickable { graph.ai.asking = true },
                 )
             }
             item { SectionHeader(stringResource(R.string.settings_storage)) }
@@ -414,7 +413,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             confirmButton = { TextButton(onClick = { cacheFailed = false }) { Text(stringResource(R.string.ok)) } },
         )
     }
-    if (askAi) AiModelDialog(graph.ai) { askAi = false }
+    if (graph.ai.asking) AiModelsDialog(graph.ai)
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {
             TiandituKey.write(context, it)

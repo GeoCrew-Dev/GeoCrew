@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.ai.QuickButton
 import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
@@ -61,15 +62,21 @@ fun mapToolState(
 }
 
 /**
- * The map's toolbar: the tools the user put there ([MapTool]), translucent, in
- * [columns], the first at the right edge. A tool in use is shown on.
+ * The map's toolbar: the tools the user put there ([MapTool]) and buttons of
+ * their own, translucent, in [columns], the first at the right edge. A tool
+ * in use is shown on.
  */
 @Composable
-fun MapToolbar(columns: List<List<MapTool>>, stateOf: @Composable (MapTool) -> ToolState, onTool: (MapTool) -> Unit) {
+fun MapToolbar(columns: List<List<BarItem>>, stateOf: @Composable (MapTool) -> ToolState, onTool: (MapTool) -> Unit, onOwn: (QuickButton) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(TOOL_GAP), verticalAlignment = Alignment.Top) {
         for (column in columns.reversed()) {
             Column(verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
-                for (tool in column) {
+                for (item in column) {
+                    if (item is BarItem.Own) {
+                        OwnButton(item.button) { onOwn(item.button) }
+                        continue
+                    }
+                    val tool = (item as BarItem.Tool).tool
                     val shown = stateOf(tool)
                     RoundButton(
                         shown.icon, shown.label, onClick = { onTool(tool) }, enabled = shown.enabled,

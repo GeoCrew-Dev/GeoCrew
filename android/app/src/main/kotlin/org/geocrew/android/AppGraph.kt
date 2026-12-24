@@ -88,6 +88,10 @@ class AppGraph(private val app: Application) {
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
 
+    /** The conversation with the assistant about the open project. */
+    val assistant by lazy { Assistant(app, this) }
+
+
     /** The sample project, and what a newcomer tried on it. */
     val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
@@ -197,6 +201,7 @@ class AppGraph(private val app: Application) {
         // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
         org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
         registry.register(CoordinateTool)
+        registry.register(PhoneReadings(app, aside = registry))
         registry.register(QuestionAction(ws, here = { lastLocation(app, maxAgeMs = 120_000)?.let { it.longitude to it.latitude } }))
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
@@ -268,7 +273,10 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
+            registry.invoke(Caller.USER, action, params).also {
+                if (it !is Outcome.Done) return@also
+                firstSteps.saw(workspace?.current?.id, action, params)
+            }
         }
 
     /**

@@ -104,6 +104,12 @@ class StreamTest {
     }
 
     @Test
+    fun aLongestReplyReachedIsSaidAndNothingOfItRuns() {
+        val config = serve({ s, _ -> s.say(head + chunk("""{"content": "第一"}""") + chunk("{}", "\"length\"") + "data: [DONE]\n\n") })
+        assertEquals(Plan.Cut("第一"), Planner(ModelClient(config)).plan("x", emptyList(), ""))
+    }
+
+    @Test
     fun stoppedWhileItWrites() {
         val config = serve({ s, _ ->
             s.say(head + chunk("""{"content": "说到"}"""))
@@ -118,6 +124,7 @@ class StreamTest {
         // Stopped before it began, nothing is sent.
         assertFailsWith<Stopped> { ModelClient(config, HttpModelTransport(stop = stop)).chat(listOf(ChatMessage.User("y"))) }
         assertEquals(1, bodies.size)
+        assertFailsWith<Stopped> { Planner(ModelClient(config) { _, _, _ -> error("asked") }).plan("x", emptyList(), "", stop = stop) }
     }
 
     @Test

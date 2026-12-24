@@ -619,7 +619,7 @@ fun MapScreen(
             }
 
             Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
-                MapToolbar(toolColumns, stateOf, ::runTool)
+                MapToolbar(toolColumns, stateOf, ::runTool, onOwn = { graph.assistant.press(it, texts::of) })
             }
 
             MapBottomButtons(
@@ -634,7 +634,7 @@ fun MapScreen(
                 onReshaped = { edits.reshape(it) },
                 onMenu = { open.menu = true },
                 onAdd = adds::requestPlace,
-                onAi = { open.ai = true },
+                onAi = { graph.assistant.open = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
             if (credit != null) Credit(credit, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
@@ -688,12 +688,12 @@ fun MapScreen(
         onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )
-    AiSheets(graph, open, onRan = { edits.show(it) }, onFeature = { layer, fid ->
+    AiSheets(graph, form.selected, onRan = { edits.show(it) }, onFeature = { layer, fid ->
         scope.launch {
             fit(mapView.awaitMap(), JsonArray(listOfNotNull(featureOf(data.collections[layer], fid))), density)
             form.selected = layer to fid
         }
-    }, onTable = ::openCircled)
+    }, onTable = ::openCircled, onSay = { scope.launch { snackbar.tell(it) } })
     ExportSheets(graph, project, data, open, near = shown.center?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
     data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }

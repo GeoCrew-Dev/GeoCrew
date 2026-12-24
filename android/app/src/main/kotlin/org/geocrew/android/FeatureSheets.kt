@@ -233,6 +233,7 @@ private fun FeatureForms(
                     form.selected = null
                     form.moving = layer to fid
                 },
+                onAsk = { graph.assistant.open = true },
                 onShare = if (team.linked) {
                     {
                         form.selected = null

@@ -29,6 +29,12 @@ sealed interface Plan {
 
     /** The model asked for something the app does not have or wrote parameters that are not JSON: nothing runs. */
     data class Unclear(val what: String) : Plan
+
+    /** What has to be sent is more than the model takes ([ModelConfig.contextTokens]): it was not asked. */
+    data class TooLong(val needs: Int) : Plan
+
+    /** The model reached the longest reply it may give ([ModelConfig.maxTokens]) before its end: [text] is what came, no step runs. */
+    data class Cut(val text: String?) : Plan
 }
 
 /**
@@ -72,26 +78,34 @@ class Planner(
 
     /**
      * Asks the model what to do about [said]. [context] tells it where the
-     * user is (the open project, its layers), as the app knows it.
+     * user is (the open project, its layers), as the app knows it; [before]
+     * is what was said earlier, of which the latest that fits goes along.
+     * [onText] gets the model's words as they come. [stop] ends it between
+     * requests; one on its way, its transport does.
      */
-    fun plan(said: String, specs: List<ActionSpec>, context: String): Plan {
+    fun plan(said: String, specs: List<ActionSpec>, context: String, before: List<Turn> = emptyList(), stop: Stop = Stop(), onText: ((String) -> Unit)? = null): Plan {
         val open = open(specs)
         val manual = ActionManual(open)
         // Only what was offered: a call naming anything else is not run, whatever the model wrote.
         val byTool = open.associateBy { toolName(it.id) }
         val offered = LinkedHashSet(common.mapNotNull(manual::find))
-        val messages = mutableListOf(
-            ChatMessage.System(SYSTEM),
-            ChatMessage.System(manual.overview(common)),
-            ChatMessage.System("Where the user is now:\n$context"),
-            ChatMessage.User(said),
-        )
+        // What the reply and what is read on the way may take is kept free.
+        val room = client.contextTokens - client.maxTokens - tools(offered.toList()).sumOf(Tokens::of) - Tokens.of(DESCRIBE_TOOL)
+        fun fixed(overview: String) = listOf(ChatMessage.System(SYSTEM), ChatMessage.System(overview), ChatMessage.System("Where the user is now:\n$context"), ChatMessage.User(said))
         usage = null
+        // For a model that takes little, the manual without the names of every action: it can do the common ones.
+        val start = fixed(manual.overview(common)).takeIf { m -> m.sumOf(Tokens::of) + READING <= room }
+            ?: fixed(LITTLE).also { m -> m.sumOf(Tokens::of).let { if (it > room) return Plan.TooLong(client.contextTokens - room + it) } }
+        val messages = start.toMutableList()
+        messages.addAll(start.size - 1, Conversation.told(before, room - READING - start.sumOf(Tokens::of)))
         var rounds = 0
         var looks = 0
         while (rounds < MAX_ROUNDS) {
-            val reply = client.chat(messages, tools(offered.toList()) + DESCRIBE_TOOL)
+            stop.check()
+            val reply = client.chat(messages, tools(offered.toList()) + DESCRIBE_TOOL, onText)
             reply.promptTokens?.let { p -> usage = (usage?.first ?: 0) + p to (usage?.second ?: 0) + (reply.replyTokens ?: 0) }
+            stop.check()
+            if (reply.cut) return Plan.Cut(reply.text)
             if (reply.calls.isEmpty()) return Plan.Say(reply.text ?: "")
             val steps = mutableListOf<Step>()
             val learnt = LinkedHashSet<ActionSpec>()
@@ -126,7 +140,7 @@ class Planner(
                 if (ask != null && spec.risk == Risk.VIEW && spec.id in ASKED) {
                     val wrong = ask.invoke(spec.id, params)
                     if (wrong != null) looked = true else shown = true
-                    answers += wrong ?: "Answered on the user's screen. Do not ask it again."
+                    answers += wrong ?: ANSWERED
                     continue
                 }
                 steps += Step(spec.id, params, spec.name, spec.risk)
@@ -159,11 +173,20 @@ class Planner(
             "feature.add", "feature.values", "feature.delete", "layer.create", "layer.display", "layer.style",
             "map.show_all", "map.go_to", "map.measure", "track.start", "track.finish", "project.export", "sync.now", "app.undo",
             ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE, "tool.coordinates",
-            "data.query",
+            "data.query", "phone.read",
         )
 
         /** Actions that answer the user from what is on the phone. */
-        private val ASKED = setOf("data.query")
+        private val ASKED = setOf("data.query", "phone.read")
+
+        /** What the model is told of a question answered on the phone. */
+        internal const val ANSWERED = "Answered on the user's screen; you are not shown the answer. Do not ask it again."
+
+        // Tokens kept free for the definitions of actions the model may ask to read.
+        private const val READING = 3_000
+
+        // In place of the manual's overview where there is no room for it.
+        private const val LITTLE = "Only the actions among your tools are there. If none of them does what the user asks, say so in one sentence."
 
         // Actions called so look at nothing but their own parameters: worked out at once, with nothing for the user to agree to.
         private const val TOOL = "tool."
@@ -188,6 +211,7 @@ class Planner(
             When the request is unclear, or no action fits, do not call tools: ask one short question, in the user's language.
             Do not do arithmetic, convert units or coordinates, or count days yourself: call tool__calculate, tool__convert, tool__coordinates or tool__date, and use what they give as it is.
             You do not see the user's data. To answer a question about it (how many, which, the nearest, an average), call data__query: the app shows the answer itself.
+            For where the phone is, its height, its heading or the air pressure, call phone__read: the app shows them too.
             Field names must be the project's own, as listed; when none fits, ask. Never make up or guess a figure.
             Keep any words to one or two short sentences, in the user's language.
         """.trimIndent()

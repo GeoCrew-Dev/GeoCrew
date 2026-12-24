@@ -367,7 +367,13 @@ The toolbar column on the right can be set up the way you like:
 1. In the **Menu**, tap **Map** → **Edit toolbar**.
 2. The **On the toolbar** section has the buttons there now; you can **Move up**, **Move down** or **Take off** each one.
 3. The other tools are listed below by kind; tap **Put on** to add one to the toolbar.
-4. To go back to the default, tap **Default** at the top right.
+4. To go back to the default, tap **Default** at the top right. Your own buttons stay.
+
+**Buttons of your own**: tap **Add a button of your own**, give it a name and write a sentence. Tapped on the map, it says that to the AI assistant, for example "how many points did I collect today". The button shows the beginning of its name; hold it to see all of it.
+
+What the assistant has just done can become a button too: in the assistant, tap **Make it a button on the map** under it and pick **Do these steps again**. From then on one tap does the same again, with no model asked and without a signal; the layers, places and numbers in the steps are the same every time. If the steps delete or send something, which cannot be undone, they are shown first and done only when you tap **Do it**.
+
+Under **Edit toolbar**, tap a button of your own to change it; **Take off** deletes it.
 
 When one column isn't enough, a second column goes to its left, two at most. Buttons that don't fit in two columns aren't shown; the editing page still lists them under **On the toolbar** and says nothing about it. Use those tools from the menu, or move the ones you use often up. How many fit in a column depends on the screen's height; fewer fit in landscape. The button of a tool in use (measuring, locked rotation, a track being recorded) lights up. The toolbar is set on the phone and is the same in every project.
 

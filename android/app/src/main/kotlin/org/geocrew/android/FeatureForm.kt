@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -167,6 +168,8 @@ fun FeatureForm(
     onReshape: (() -> Unit)? = null,
     // The way to it, for a point already there.
     onWay: (() -> Unit)? = null,
+    // To the assistant, about this feature.
+    onAsk: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
@@ -343,6 +346,7 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        onAsk?.let { IconButton(onClick = it) { Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.map_ai)) } }
                         HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))

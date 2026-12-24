@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import org.geocrew.core.ai.QuickButton
 
 /** How the app is themed. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -135,13 +136,22 @@ class AppSettings(context: Context) {
         prefs.edit { putInt(SNAP_REACH, dp) }
     }
 
-    /** The tools on the map's toolbar, in order (MapTool); the default until the user changes it. */
-    var toolbar by mutableStateOf(prefs.getString(TOOLBAR, null)?.split(',')?.mapNotNull(MapTool::of)?.distinct() ?: MapTool.DEFAULT)
+    /** What is on the map's toolbar, in order: its tools and the user's own buttons; the default until the user changes it. */
+    var toolbar by mutableStateOf(BarItem.of(prefs.getString(TOOLBAR, null), QuickButton.read(prefs.getString(QUICK, null).orEmpty())))
         private set
 
-    fun changeToolbar(tools: List<MapTool>) {
-        toolbar = tools.distinct()
-        prefs.edit { putString(TOOLBAR, toolbar.joinToString(",") { it.id }) }
+    fun changeToolbar(items: List<BarItem>) {
+        toolbar = items.distinctBy { it.id }
+        prefs.edit {
+            putString(TOOLBAR, BarItem.ids(toolbar))
+            putString(QUICK, QuickButton.write(toolbar.mapNotNull { (it as? BarItem.Own)?.button }))
+        }
+    }
+
+    /** [button] goes on the toolbar, in place of the one it was changed from, or after all the others. */
+    fun putButton(button: QuickButton) {
+        val i = toolbar.indexOfFirst { it is BarItem.Own && it.button.id == button.id }
+        changeToolbar(if (i < 0) toolbar + BarItem.Own(button) else toolbar.toMutableList().also { it[i] = BarItem.Own(button) })
     }
 
     /** The most the map's tile cache may hold, in MB (MapCache). */
@@ -278,6 +288,7 @@ class AppSettings(context: Context) {
         const val LAST_SEVEN = "last_seven"
         const val FILE_SORT = "file_sort"
         const val TOOLBAR = "toolbar"
+        const val QUICK = "quick_buttons"
         const val MAP_CACHE = "map_cache_mb"
     }
 }

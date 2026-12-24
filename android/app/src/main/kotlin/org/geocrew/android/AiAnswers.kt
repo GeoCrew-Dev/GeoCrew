@@ -30,13 +30,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import org.geocrew.core.ai.Answered
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ask.Condition
 import org.geocrew.core.project.ask.Figure
 import org.geocrew.core.project.ask.Question
-
-/** A question the assistant put to the project's data (data.query): its [params] and what came of it. */
-data class Answered(val params: JsonObject, val output: JsonObject)
 
 private fun JsonObject.said(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 private fun JsonObject.list(key: String): List<JsonObject> = (this[key] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -49,7 +47,8 @@ private fun JsonObject.number(key: String): Int = (this[key] as? JsonPrimitive)?
  */
 @Composable
 fun AnswerCard(a: Answered, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit) {
-    val (asked, out) = a
+    val asked = a.params
+    val out = a.output
     val layers = (out["layers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     val count = out.number("count")
     val faint = MaterialTheme.colorScheme.onSurfaceVariant

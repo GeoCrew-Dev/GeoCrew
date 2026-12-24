@@ -10,16 +10,27 @@ The assistant needs an AI model service. You can use your own key, or the team's
 
 On the map, tap **AI assistant** at the bottom right.
 
-<!-- Screenshot: the AI assistant, with the box What should I do? and a confirm card -->
+The form of a point or line has **AI assistant** at the top right too. Opened from there, "this" and "it" mean that one.
+
+<!-- Screenshot: the AI assistant, with something said and a confirm card -->
 
 ## Setting a model service (with your own key)
 
-1. On the home screen, tap **Settings** at the top right, then **AI model service**. You can also tap **Set it** when the assistant tells you to set a model service first.
+1. On the home screen, tap **Settings** at the top right, then **AI model service**. While none is set, the assistant has **Set it** over the box you type in too.
 2. Fill in:
    - **Service address**: the address of the model service. Any service that works like OpenAI's will do.
    - **Model**: the model's name.
    - **Key**: the key you got from the service provider.
 3. Save.
+
+You can set several models: tap **AI model service** again, then **Add a model**. To change which one is used, tap the model's name over the box you type in.
+
+Under **More settings**, each model also has:
+
+- **Context length**: how much the model takes at a time (in tokens), as the service says. If you are not sure, leave it. GeoCrew uses it to decide how much of what was said before goes along; a model that takes very little gets only the common actions.
+- **Longest answer**: how long one answer may be. For a model that thinks first, its thinking counts too; too small, and it stops half way.
+- **Show the answer as it is written**: off, it shows once it is all there. Some services cannot send it bit by bit; GeoCrew then waits for the whole of it by itself.
+- **How hard it thinks**: chosen over the box you type in. Higher takes longer and uses more of your allowance, and not every model knows it. There are three levels, low, medium and high (sent as `reasoning_effort`). If your service has other words for it, tap a level and change its **Extra parameters**, or add a level, for example `{"enable_thinking": false}`.
 
 Notes:
 
@@ -30,11 +41,16 @@ Notes:
 
 ## Using the assistant
 
-1. Open the assistant, type a sentence in **What should I do?**, and tap **Ask**.
-2. **The first time**, it tells you which service what you type goes to, together with the names of this project, its layers and their fields, and that if the service is abroad, the data leaves the country. Only if you agree, tap **Agree**.
-3. The assistant answers with a confirm card that says **I will do this:** and lists the steps, for example **New layer**, **Add field**.
-4. Read it carefully. If it is right, tap **Do it**. If not, cancel and ask again in other words.
+1. Open the assistant, type a sentence in **What should I do?**, and tap **Ask** beside it. If you do not know what to say, tap an example and change it.
+2. **The first time**, it tells you which service what you type goes to, together with the names of this project, its layers and their fields, and the number of the feature you have selected, and that if the service is abroad, the data leaves the country. Only if you agree, tap **Agree**.
+3. The answer shows as it is written. If you do not want to wait, tap **Stop**; what was written stays. When there is something to do, the assistant answers with a confirm card that says **I will do this:** and lists the steps, for example **New layer**, **Add field**.
+4. Read it carefully. If it is right, tap **Do it**. If not, tap **Cancel**, or just say something else: a card you did not say yes to is dropped.
 5. When it is done it shows **Done:**, with ✓ or ✗ before each step, and the reason for any that failed. If a step fails, it stops and does not do the ones after it.
+6. If the answer breaks off (no signal, a problem at the service), it says why, with **Try again** below to ask the same once more.
+
+You can go on from there: "add a pH field too", "rename the point you just made to Old well". The assistant remembers what was said lately, and which feature it has just made.
+
+**Each project has its own conversation**, kept only in GeoCrew on this phone: it is not in the project's file, so it does not go along when you export, hand over or sync the project. The latest 100 things you said are kept; older ones go by themselves. **Clear the conversation** at the top right deletes all of it; when a project is deleted, its conversation goes a day later. An online project's conversation is not kept, and is gone when you leave GeoCrew.
 
 **The assistant only acts after you tap Do it, and what it does is the same as tapping the buttons yourself**: points it adds and values it changes are only written into the project when you tap **Save** on the map, and can be undone.
 
@@ -51,6 +67,7 @@ Notes:
 | Projects | Make a project, open a project, export a project |
 | Team | Sync now, send a message |
 | Sums | Sums (120 times the sine of 35 degrees), units (2.5 mu in square metres), dates (45 days from now, and which weekday), coordinates (degrees, minutes and seconds someone sent you, or metres of a three-degree or UTM zone, into every other way of writing them; metres need their zone, and you are asked for it when it is missing). These are worked out on the phone at once: they change no data and you do not have to confirm them |
+| The phone's readings | Where you are now (longitude, latitude, height above the ellipsoid, how exact), which way the phone points, the air pressure. They are shown to you only, not sent to the model; a phone without a pressure sensor says it cannot tell |
 
 Things you can say:
 
@@ -64,7 +81,7 @@ Things you can say:
 
 The assistant keeps to the same rules as you, such as allowed ranges and pick lists, and does not write values they do not allow. A team's read-only layers work as when you change them yourself: the phone does not stop it, and the server does not take it when syncing (chapter 6, "Read-only layers").
 
-**For now, change, delete and move existing points and lines yourself.** Each time, the assistant only knows the project name and layer names. It does not know which features a layer has, or their numbers (fid). Say "change D012's rock type to limestone", and it will most likely ask back. If the confirm card shows some fid, that number is a guess and most likely not D012: tap **Cancel**. (To be checked: what common models actually answer.)
+**To change, delete or move an existing point or line, open it first.** The assistant knows which one you have selected (its number, the fid), not which others the layer has. Tap D012 on the map, open the assistant at the top right of its form, then say "change its rock type to limestone". If you say "change D012 to limestone" without opening it, the assistant will most likely ask back; if the confirm card shows some fid, that number is a guess and most likely not D012: tap **Cancel**. (To be checked: what common models actually answer.)
 
 ### Asking about the project's data
 
@@ -110,7 +127,7 @@ With no model service set, or with no internet, the assistant only understands t
 
 These do not go through the model and send nothing out, but still show a confirm card first. It is the same when a model service is set and there is internet: if what you say is exactly one of these, the phone recognises it itself and does not ask the model.
 
-Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set you see **Set a model service first: the assistant needs your own key.**
+Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set, **AI model service** opens for you to set one.
 
 ## Using the team's model service
 
@@ -157,7 +174,11 @@ Once it is on:
 
 | Message | What it means and what to do |
 |---|---|
-| **Set a model service first: the assistant needs your own key.** | Tap **Set it** |
+| **The answer broke off. Tap Try again to ask once more.** | The network went, or the service stopped. What was written stays |
+| **The model service has a problem. Try again in a while.** | A problem at the service; wait a while |
+| **The model service takes no more questions now…** | Too many at once, or your allowance with the provider is used up |
+| **The answer reached the longest allowed…** | Raise **Longest answer** under **More settings**, or ask for a shorter one |
+| **This model takes too little at a time…** | **Context length** is set too low, or the model is too small: use another |
 | **Cannot reach the model service. Check the network and the address.** | No internet, or the service address is wrong |
 | **The model service refused. Check the key and the model.** | The key is wrong or out of date, or the model name is wrong |
 | **I did not understand that well enough to do it. Say it another way.** | Say it more exactly, for example with the layer's name |

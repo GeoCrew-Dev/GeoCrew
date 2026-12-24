@@ -1,7 +1,10 @@
 package org.geocrew.android
 
 import android.hardware.GeomagneticField
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +57,6 @@ internal class OpenSheets {
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)
-    var ai by mutableStateOf(false)
-    var aiModel by mutableStateOf(false)
 
     /** Leaving with edits not saved: saved, dropped or stayed with. */
     var leaving by mutableStateOf(false)
@@ -149,7 +150,7 @@ internal fun MapToolSheets(
         )
     }
     if (open.editingToolbar) {
-        ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { open.editingToolbar = false })
+        ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onButton = graph.settings::putButton, onDismiss = { open.editingToolbar = false })
     }
     if (open.choosingBasemap) {
         BasemapSheet(
@@ -269,20 +270,34 @@ internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> 
     }
 }
 
-/** The AI assistant and the choice of its model; [onRan] is given the project as it is once an action of the AI's has run. */
+/** The AI assistant, about what is [selected]; [onRan] is given the project as it is once an action of the AI's has run. */
 @Composable
-internal fun AiSheets(graph: AppGraph, open: OpenSheets, onRan: suspend (JsonObject) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit) {
-    if (open.ai) {
-        AiSheet(
-            graph,
-            onSettings = { open.aiModel = true },
-            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { onRan(it.output.jsonObject) } },
-            onFeature = { layer, fid -> open.ai = false; onFeature(layer, fid) },
-            onTable = { layer, fids -> open.ai = false; onTable(layer, fids) },
-            onDismiss = { open.ai = false },
+internal fun AiSheets(graph: AppGraph, selected: Pair<String, Long>?, onRan: suspend (JsonObject) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit, onSay: (String) -> Unit) {
+    val talk = graph.assistant
+    val reasons = failures()
+    val activity = LocalActivity.current
+    val seen = remember { talk.ran }
+    LaunchedEffect(talk.ran) { if (talk.ran != seen) ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject)?.let { onRan(it) } }
+    // It stays open while the phone turns, not when the user goes to another page or project.
+    talk.toConfirm?.let { b -> OwnButtonAsks(b, onDismiss = { talk.toConfirm = null }) { talk.play(b, reasons::of) } }
+    talk.played?.let { (b, results) ->
+        val wrong = results.lastOrNull()?.takeIf { !it.done }
+        val step = b.steps.getOrNull(results.size - 1)
+        val said = if (wrong == null || step == null) stringResource(R.string.quick_done, b.name) else stringResource(R.string.quick_failed, b.name, results.size, stepName(step), wrong.said.orEmpty())
+        LaunchedEffect(b, results) {
+            talk.played = null
+            onSay(said)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) talk.open = false } }
+    if (talk.open) {
+        AiScreen(
+            graph, whereTold(selected),
+            onFeature = { layer, fid -> talk.open = false; onFeature(layer, fid) },
+            onTable = { layer, fids -> talk.open = false; onTable(layer, fids) },
+            onDismiss = { talk.open = false },
         )
     }
-    if (open.aiModel) AiModelDialog(graph.ai) { open.aiModel = false }
 }
 
 /** Exporting the whole project: its format, for one DXF its CRS, then the file to share. */
