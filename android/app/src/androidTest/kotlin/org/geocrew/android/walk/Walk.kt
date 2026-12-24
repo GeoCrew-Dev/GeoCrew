@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -429,7 +430,9 @@ abstract class Walk {
         val window = nodes(hasClickAction()).filter { it.root == wanted.root }
         val after = window.dropWhile { it.id != wanted.id }.drop(1)
         val parts = after.filter { generateSequence(it.parent) { p -> p.parent }.any { p -> p.id == wanted.id } }.map { it.id }.toSet()
-        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow } ?: return null
+        // A field to pick from has something to tap laid over it, as big as itself, that opens the choice: that is the field.
+        fun same(a: Rect, b: Rect) = maxOf(abs(a.left - b.left), abs(a.right - b.right), abs(a.top - b.top), abs(a.bottom - b.bottom)) <= 24
+        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow && !same(it.boundsInWindow, wanted.boundsInWindow) } ?: return null
         return (over.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + over.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
             .joinToString(" ").ifEmpty { "a button" }
     }
@@ -528,7 +531,9 @@ abstract class Walk {
             if (!withoutPermissions) Phone.grantAll()
             Phone.set(look)
             if (withoutPermissions) return
-            // What the walk before left open goes, with its edits.
+            // What the walk before left open goes, with its edits and the track it was recording.
+            graph.tracks.discard()
+            graph.guide = null
             runBlocking {
                 graph.invoke(Editing.DISCARD_ALL)
                 val closed = graph.invoke(Workspace.CLOSE)
