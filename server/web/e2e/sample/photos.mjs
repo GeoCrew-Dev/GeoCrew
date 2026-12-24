@@ -1,6 +1,7 @@
 // Photos on some of the points, as phones attach them (protocol v1 9): most with their originals, one whose original has
-// not been uploaded yet, and one point with several.
+// not been uploaded yet, and one point with several; a film and a recording.
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { outcrop } from './picture.mjs'
 
 export async function photos(s) {
@@ -21,4 +22,13 @@ export async function photos(s) {
     await phone.push([{ layer: 'attachments', row, at: s.at(Math.floor(i / 9) - 6, 9 + (i % 9)), set }])
     s.photos.push({ row, point: i, waiting })
   }
+
+  // A film with its likeness (clip.mp4, two seconds of a test picture), and what was said at an outcrop.
+  const clip = await readFile(new URL('./clip.mp4', import.meta.url))
+  const said = await readFile(new URL('./voice.m4a', import.meta.url))
+  s.media = { video: s.id('photo:clip'), sound: s.id('photo:said') }
+  const { li, zhang } = s.people
+  const on = (i) => ({ target_layer: s.layers.points.id, target_row: s.id(`point:${i}`) })
+  await li.push([{ layer: 'attachments', row: s.media.video, at: s.at(-2, 11), set: { ...on(3), file: await li.upload(clip, 'video/mp4'), thumb: await li.upload(outcrop(30, 320, 240), 'image/png'), type: 'video/mp4', size: clip.length, name: 'VID_0301.mp4', meta: {} } }])
+  await zhang.push([{ layer: 'attachments', row: s.media.sound, at: s.at(-2, 12), set: { ...on(4), file: await zhang.upload(said, 'audio/mp4'), type: 'audio/mp4', size: said.length, name: '录音.m4a', meta: {} } }])
 }

@@ -2,13 +2,20 @@ import { kindOf } from './chat.js'
 import { filesOf, rowsOf } from './team.js'
 import { timeText } from './rows.js'
 
-// The photos on the rows that are there, of [layers] by id, the newest first: a photo is its file with the row and the
-// layer it hangs on.
+// What the wall shows of a file: a photo, a film or a recording; null for any other.
+const KINDS = { image: 'photo', video: 'video', voice: 'sound' }
+export const mediumOf = (f) => KINDS[kindOf(f)] ?? (/^audio\//.test(f.type) ? 'sound' : null)
+
+// The photos, films and recordings on the rows that are there, of [layers] by id, the newest first: each is its file with
+// what it is ([kind]), the row and the layer it hangs on.
 export function photosOf(team, layers) {
   const out = []
   for (const layer of layers) {
     for (const row of rowsOf(team, layer)) {
-      for (const f of filesOf(team, row.id)) if (kindOf(f) === 'image') out.push({ ...f, row: row.id, layer })
+      for (const f of filesOf(team, row.id)) {
+        const kind = mediumOf(f)
+        if (kind) out.push({ ...f, kind, row: row.id, layer })
+      }
     }
   }
   // One without a time comes last, not anywhere.

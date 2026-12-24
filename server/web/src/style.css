@@ -708,10 +708,18 @@ header .badge {
   background: rgb(0 0 0 / 85%);
   color: #fff;
 }
-.large img {
+.large img,
+.large video {
   max-width: 94vw;
   max-height: 84vh;
   object-fit: contain;
+}
+.large audio {
+  width: min(480px, 90vw);
+}
+.large span {
+  max-width: 90vw;
+  text-align: center;
 }
 .theirs {
   border-left: 3px solid var(--warn);
@@ -1703,6 +1711,7 @@ button.danger {
   min-width: 0;
 }
 .tiles-of-photos .tile {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1712,6 +1721,18 @@ button.danger {
   overflow: hidden;
   background: var(--card);
   border-radius: 8px;
+}
+.tiles-of-photos .tile .is {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  box-sizing: border-box;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 0.75rem;
 }
 .tiles-of-photos img {
   width: 100%;

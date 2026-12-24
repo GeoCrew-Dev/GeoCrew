@@ -272,16 +272,26 @@ function Picture({ ws, file, onLarge }) {
   )
 }
 
-// A picture over the whole page.
+// A picture over the whole page, or a film or a recording to play.
 export function Large({ ws, file, onClose }) {
   const box = useModal()
   const { url, error } = useFile(ws, file.sha256, file.type)
   return (
     <div class="large" ref={box} role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      {url ? <img src={url} alt={file.name || t('photo')} /> : <span>{error ? t('fileNotHere') : t('loading')}</span>}
+      {!url ? <span role="status">{error ? t('fileNotHere') : t('loading')}</span>
+        : /^image\//.test(file.type) ? <img src={url} alt={file.name || t('photo')} />
+        : <Player url={url} kind={/^video\//.test(file.type) ? 'video' : 'voice'} name={file.name} onClick={(e) => e.stopPropagation()} />}
       <button>{t('close')}</button>
     </div>
   )
+}
+
+// Plays what is read already; what this browser has no way to play (a phone's film can be of a newer kind) it says.
+function Player({ url, kind, name, onClick }) {
+  const [bad, setBad] = useState(false)
+  if (bad) return <span role="alert" onClick={onClick}>{t('cannotPlay')}</span>
+  const props = { src: url, controls: true, autoPlay: true, 'aria-label': name || t(kind === 'video' ? 'video' : 'recording'), onError: () => setBad(true), onClick }
+  return kind === 'video' ? <video {...props} /> : <audio {...props} />
 }
 
 // Sound and film are read when asked for, not before: a video can be large.
@@ -289,7 +299,7 @@ function Playable({ ws, file, kind }) {
   const [on, setOn] = useState(false)
   const { url, error } = useFile(ws, on ? file.sha256 : null, file.type)
   const thumb = useFile(ws, kind === 'video' ? file.thumb : null, 'image/jpeg')
-  if (url) return kind === 'voice' ? <audio src={url} controls autoPlay /> : <video src={url} controls autoPlay />
+  if (url) return <Player url={url} kind={kind} name={file.name} />
   const label = kind === 'voice' && file.duration_ms ? t('voice', { n: seconds(file) }) : `${file.name || t('video')} · ${sizeText(file.size)}`
   return (
     <button class={kind === 'video' ? 'photo' : 'where'} onClick={() => setOn(true)}>
