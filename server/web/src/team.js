@@ -5,7 +5,7 @@
 const SYSTEM_TABLES = new Set(['layers', 'attachments'])
 
 export function emptyTeam() {
-  return { seq: 0, layers: {}, rows: {}, byLayer: {}, stamps: {} }
+  return { seq: 0, layers: {}, rows: {}, byLayer: {}, stamps: {}, conflicts: {} }
 }
 
 function value(f) {
@@ -40,13 +40,18 @@ export function applyChanges(team, page) {
       const at = Date.parse(r.fields[k]?.at)
       if (at < made) made = at
     }
-    const row = { id: r.id, layer: r.layer, owner: r.owner, made: Date.parse(r.made_at) || (made === Infinity ? NaN : made), fields, deleted: value(r.deleted) === true }
+    const row = { id: r.id, layer: r.layer, owner: r.owner, seq: r.seq, made: Date.parse(r.made_at) || (made === Infinity ? NaN : made), fields, deleted: value(r.deleted) === true }
     team.rows[r.id] = row
     const of = (team.byLayer[r.layer] ??= new Map())
     if (row.deleted) of.delete(r.id)
     else of.set(r.id, row)
     touch(team, r.layer)
     came.push(r.id)
+  }
+  // Those nobody has settled (6.5, 8.2).
+  for (const c of page.conflicts || []) {
+    if (c.resolved) delete team.conflicts[c.id]
+    else team.conflicts[c.id] = c
   }
   team.seq = page.seq
   return came
