@@ -100,6 +100,7 @@ fun MapScreen(
     onTeam: () -> Unit,
     onChat: () -> Unit,
     onTasks: () -> Unit,
+    onCalls: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
@@ -482,6 +483,7 @@ fun MapScreen(
         onTeam = onTeam,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
     TasksOnMap(
         graph, project, mapView, desk, team.linked, team.taskReminders, shown.styleLoads, pictures,
         here = phone?.let { Shapes.Xy(it.longitude, it.latitude) },
@@ -571,6 +573,7 @@ fun MapScreen(
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
             MapTool.TASKS -> onTasks()
+            MapTool.CALLS -> onCalls()
             MapTool.GIVE_TASK -> if (measuring.mode?.picksTask == true) measuring.stop() else measures.start(MeasureMode.TASK_POINT)
             MapTool.WEB_LOGIN -> open.webLogin = true
             MapTool.LAN -> open.lan = true

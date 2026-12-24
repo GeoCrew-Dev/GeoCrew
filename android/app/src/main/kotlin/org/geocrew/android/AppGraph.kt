@@ -131,6 +131,9 @@ class AppGraph(private val app: Application) {
     // Work that outlives the screen that starts it.
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** The team's calls for help, roll calls and outings, whatever screen is up (protocol v1 11.6). */
+    val calls = CallDesk(this, background)
+
     /** Closes the open project soon, from a screen that is going away. */
     fun closeLater() {
         background.launch { invoke(Workspace.CLOSE) }
@@ -226,12 +229,12 @@ class AppGraph(private val app: Application) {
         val tasks = TaskActions(ws, File(app.noBackupFilesDir, "sync"), chat, lock = registry)
         tasks.actions.forEach(registry::register)
         // Calls for help, roll calls and outings (protocol v1 11.6).
-        val calls = CallActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
-        calls.actions.forEach(registry::register)
+        val callActions = CallActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
+        callActions.actions.forEach(registry::register)
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
-            calls.putAway(id)
+            callActions.putAway(id)
         }
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
@@ -239,7 +242,7 @@ class AppGraph(private val app: Application) {
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
             tasks.forget(id)
-            calls.forget(id)
+            callActions.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
         }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }).also {
             it.actions.forEach(registry::register)

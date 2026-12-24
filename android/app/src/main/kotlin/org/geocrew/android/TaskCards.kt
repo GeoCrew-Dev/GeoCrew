@@ -64,7 +64,7 @@ internal class TaskWays(val onGo: (JsonObject) -> Unit, val onShow: ((JsonObject
 internal typealias TaskAway = (JsonObject) -> Double?
 
 @Composable
-private fun shownTime(text: String?): String = text?.let { shownDateTime("datetime", it, LocalConfiguration.current.locales[0]) }.orEmpty()
+internal fun shownTime(text: String?): String = text?.let { shownDateTime("datetime", it, LocalConfiguration.current.locales[0]) }.orEmpty()
 
 private fun stepLabel(step: String?): Int = when (step) {
     "sent" -> R.string.task_step_sent
@@ -266,10 +266,7 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
     var text by remember { mutableStateOf(task?.text("text").orEmpty()) }
     var due by remember { mutableStateOf(task?.text("due")?.let { runCatching { Instant.parse(it) }.getOrNull() }) }
     val who = remember { mutableStateListOf<String>().apply { before.mapNotNullTo(this) { it.text("member") } } }
-    var day by remember { mutableStateOf<LocalDate?>(null) }
-    var pickingDay by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { desk.listPeople() }
-    val zone = ZoneId.systemDefault()
     val people = desk.people
     AppDialog(
         onDismissRequest = { if (text.isBlank() && who.isEmpty()) onDismiss() },
@@ -280,11 +277,7 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
                 place?.let { Text(placeText(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 OutlinedTextField(text, { text = it.take(MAX_TASK_TEXT) }, label = { Text(stringResource(R.string.task_what)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.task_when), style = MaterialTheme.typography.titleSmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(due?.let { shownTime(it.toString()) } ?: stringResource(R.string.task_when_none), modifier = Modifier.weight(1f))
-                    if (due != null) IconButton(onClick = { due = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.task_when_clear)) }
-                    TextButton(onClick = { pickingDay = true }) { Text(stringResource(R.string.task_when_set)) }
-                }
+                DueRow(due, clears = true) { due = it }
                 Text(stringResource(R.string.task_who), style = MaterialTheme.typography.titleSmall)
                 if (people == null && desk.refused == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                 // Those it was given to who have left are listed too, to be left on it or taken off.
@@ -311,6 +304,19 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !desk.busy) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** A moment to choose, shown and changed: a day, then a time of it. [clears]: none may be chosen too. */
+@Composable
+internal fun DueRow(due: Instant?, clears: Boolean, onDue: (Instant?) -> Unit) {
+    val zone = ZoneId.systemDefault()
+    var day by remember { mutableStateOf<LocalDate?>(null) }
+    var pickingDay by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(due?.let { shownTime(it.toString()) } ?: if (clears) stringResource(R.string.task_when_none) else "", modifier = Modifier.weight(1f))
+        if (due != null && clears) IconButton(onClick = { onDue(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.task_when_clear)) }
+        TextButton(onClick = { pickingDay = true }) { Text(stringResource(R.string.task_when_set)) }
+    }
     if (pickingDay) {
         DateDialog(due?.atZone(zone)?.toLocalDate(), onDismiss = { pickingDay = false }) {
             pickingDay = false
@@ -320,7 +326,7 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
     day?.let { d ->
         TimeDialog(due?.atZone(zone)?.toLocalTime() ?: LocalTime.of(18, 0), onDismiss = { day = null }) { time ->
             day = null
-            due = ZonedDateTime.of(d, time, zone).toInstant()
+            onDue(ZonedDateTime.of(d, time, zone).toInstant())
         }
     }
 }

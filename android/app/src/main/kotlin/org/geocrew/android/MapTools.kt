@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terrain
@@ -107,6 +108,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TASKS("tasks", R.string.project_section, R.string.task_title, Icons.Rounded.Checklist),
     GIVE_TASK("give_task", R.string.project_section, R.string.task_give, Icons.Rounded.AddTask),
+    CALLS("calls", R.string.project_section, R.string.call_title, Icons.Rounded.Sos),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),
     WEB_LOGIN("web_login", R.string.project_section, R.string.web_login_title, Icons.Rounded.Computer),
     LAN("lan", R.string.project_section, R.string.lan_title, Icons.Rounded.Hub),

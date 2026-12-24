@@ -445,6 +445,48 @@ On the card, whoever gave the task and the leader see for each person **Not seen
 
 **Change task** changes what to do, who does it and the due time. Someone taken off no longer has the task; what they reported stays. After **Cancel task**, those it was given to see **Cancelled**; **Bring back** undoes it. The leader, whoever gave the task, and those who may give tasks and rank above the giver can change and cancel it.
 
+## Calling for help, roll calls and going out
+
+All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
+
+<!-- Screenshot: the page, and the alarm over the screen when someone calls for help -->
+
+**Every member can use them**, read-only ones and those who may not write included, and the leader cannot turn that off. Only calling the roll needs its own permission.
+
+> **GeoCrew reaches your teammates through your team's server. It does not call the emergency services.** When a life is in danger and you can phone, phone them first.
+
+### Calling for help
+
+1. Write a few words if you can. You do not have to.
+2. **Hold "Hold 3 s for help"** until the ring is full. If you let go before that, nothing is sent.
+
+Once it is out:
+
+- Your position goes with it. Without one yet, it follows as soon as there is one, and it is updated when you move.
+- On teammates' phones, with GeoCrew in front, the whole screen turns red and the alarm sound plays, with the ringer off too. It says who and how far away. They tap **I am coming** or **I cannot**, and you see how many have seen it and who is on the way.
+- On the map, whoever calls for help is a red ring with their name.
+- A red strip stays at the top of everyone's screen; tap it for more.
+- Tap **I am fine now** when it is over. The leader can end it too.
+
+**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried every 10 seconds, and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal. **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
+
+**For now**, a teammate whose GeoCrew is not in front is not alarmed, and sees the call when opening the team project.
+
+### Calling the roll
+
+1. Tap **Call the roll**, write what everyone should do, and choose **Answer by**.
+2. Tap **Call the roll** in the dialog.
+
+Members tap **I am here**, or **I am here, with my position**. Only whoever called the roll, the leader and those who may see members' positions see that position. The card lists who has not answered, in red once the time is up. Tap **End roll call** when you no longer wait. Answers that come later are still noted.
+
+### Going out alone
+
+Before you go, tap **Report going out**, write **Where to**, choose **Back by**, and tap **Report**. Your position goes with it. Once back, tap **I am back**.
+
+**If you have not by then, the server tells the whole team**: an alarm over their screens, and the place you set out from on their maps. It does so even if your phone is dead or without signal. For someone back without a phone, the leader can tap **They are back**.
+
+Without signal the report waits, and goes once there is some. If it arrives after the time you gave, the server treats you as late at once.
+
 ## Sharing positions
 
 Lets teammates see where you are in the field. Only team projects can use it; in a project of your own the button is grey.

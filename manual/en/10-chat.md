@@ -14,7 +14,7 @@ On the map of a team project, tap **Menu** → **Project** → **Chat**. You can
 
 The chat list has:
 
-- **Lobby**: every team has one, with the whole team in it.
+- **Lobby**: every team has one, with the whole team in it. Calls for help, roll calls and reports of going out are here too: tap SOS at the top right, see chapter 9.
 - **Channels**: made by the leader, for example "Hydrology group" or "Supplies". Those marked **Only the leader posts** are for announcements.
 - **Private chats**: your conversation with one teammate.
 

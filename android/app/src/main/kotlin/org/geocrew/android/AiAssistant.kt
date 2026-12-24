@@ -552,6 +552,12 @@ internal val ACTION_LABELS = mapOf(
     "task.update" to R.string.ai_action_task_update,
     "task.cancel" to R.string.ai_action_task_cancel,
     "task.report" to R.string.ai_action_task_report,
+    "call.help" to R.string.ai_action_call_help,
+    "call.roll" to R.string.ai_action_call_roll,
+    "call.outing" to R.string.ai_action_call_outing,
+    "call.answer" to R.string.ai_action_call_answer,
+    "call.end" to R.string.ai_action_call_end,
+    "call.move" to R.string.ai_action_call_move,
     "app.undo" to R.string.ai_action_app_undo,
     "app.redo" to R.string.ai_action_app_redo,
 )
