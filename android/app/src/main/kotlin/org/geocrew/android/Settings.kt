@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -187,7 +188,12 @@ class AppSettings(context: Context) {
     /** Whether this phone shares its position with team project [projectId]'s members (protocol v1 10.3); off unless turned on. */
     fun sharingPosition(projectId: String): Boolean = prefs.getBoolean(SHARING_POSITION + projectId, false)
 
+    /** Goes up each time sharing is turned on or off, for the map to look again. */
+    var sharingTurns by mutableIntStateOf(0)
+        private set
+
     fun sharePosition(projectId: String, on: Boolean) {
+        sharingTurns++
         prefs.edit { putBoolean(SHARING_POSITION + projectId, on) }
     }
 

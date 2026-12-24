@@ -13,7 +13,8 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ import org.geocrew.core.files.PackWatch
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.CallActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
@@ -40,6 +42,8 @@ import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.TaskActions
+import org.geocrew.storage.TeamLines
+import org.geocrew.storage.TeamNews
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -58,6 +62,11 @@ data class Zoom(
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
 data class WebLink(val server: String, val code: String)
+
+/** What a team's notification is about: project [project], and there its [page]. */
+data class TeamLink(val project: String, val page: Page) {
+    enum class Page { MAP, CALLS, TASKS, CHAT }
+}
 
 /** An invite's QR code (protocol v1 3.4): the server, the invite code, and the key to pin when it has one. */
 data class JoinLink(val server: String, val code: String, val pin: String?)
@@ -129,6 +138,53 @@ class AppGraph(private val app: Application) {
 
     // Work that outlives the screen that starts it.
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // Said when the phone may have slept, or been without its network: whoever follows a team looks whether it still does.
+    private val wakes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The realtime channel of each team project (protocol v1 10): one for the map, the calls and the background alike. */
+    val lines = TeamLines(background) { project, outgoing, onMessage ->
+        withContext(Dispatchers.IO) { runCatching { start() } }
+        sync?.follow(project, outgoing, onMessage)
+    }
+
+    /** What the team projects that stay connected in the background have to tell. */
+    val news = TeamNews(File(app.noBackupFilesDir, "sync"))
+
+    /** Whether the app is on the screen, and there, which project and which channel's messages: what is seen is not notified. */
+    @Volatile
+    var inFront = false
+        private set
+
+    @Volatile
+    var shownProject: String? = null
+
+    @Volatile
+    var shownChannel: String? = null
+
+    /** What a team's notification opens, until the app takes it. */
+    var teamLink by mutableStateOf<TeamLink?>(null)
+
+    fun cameToFront(now: Boolean) {
+        inFront = now
+        if (!now) return
+        wake()
+        TeamLineService.refresh(app)
+    }
+
+    /** The phone may have slept: the teams' channels are looked after at once. */
+    fun wake() {
+        wakes.tryEmit(Unit)
+    }
+
+    /** The team projects that stay connected in the background: name by id. */
+    suspend fun stayConnected(): Map<String, String> = withContext(Dispatchers.IO) {
+        runCatching { start() }
+        sync?.background().orEmpty()
+    }
+
+    /** The team's calls for help, roll calls and outings, whatever screen is up (protocol v1 11.6). */
+    val calls = CallDesk(this, background)
 
     /** Closes the open project soon, from a screen that is going away. */
     fun closeLater() {
@@ -224,9 +280,13 @@ class AppGraph(private val app: Application) {
         // The team's tasks (protocol v1 14), whose photos go with the chat's files.
         val tasks = TaskActions(ws, File(app.noBackupFilesDir, "sync"), chat, lock = registry)
         tasks.actions.forEach(registry::register)
+        // Calls for help, roll calls and outings (protocol v1 11.6).
+        val callActions = CallActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
+        callActions.actions.forEach(registry::register)
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
+            callActions.putAway(id)
         }
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
@@ -234,8 +294,15 @@ class AppGraph(private val app: Application) {
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
             tasks.forget(id)
+            callActions.forget(id)
+            news.forget(id)
+            TeamLineService.refresh(app)
             File(app.cacheDir, "chat-open").deleteRecursively()
-        }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }).also {
+        }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }, network = networkOf(app), wakes = wakes, backgroundChanged = { id, _ ->
+            // Turned on (again), it tells what comes from now on.
+            news.forget(id)
+            TeamLineService.refresh(app)
+        }).also {
             it.actions.forEach(registry::register)
             // A copy of a team's project opened becomes a project of its own (ADR 0008).
             ws.afterOpen = it::adopt
@@ -247,12 +314,10 @@ class AppGraph(private val app: Application) {
 
     /**
      * Follows team project [project]'s realtime channel (protocol v1 10) until
-     * cancelled, each message to [onMessage]; nothing when the workspace cannot start.
+     * cancelled, each message to [onMessage], on the one connection all share;
+     * it ends when the phone is no longer in the team.
      */
-    suspend fun followTeam(project: String, outgoing: ReceiveChannel<String>? = null, onMessage: suspend (JsonObject) -> Unit) {
-        withContext(Dispatchers.IO) { runCatching { start() } }
-        sync?.follow(project, outgoing, onMessage)
-    }
+    suspend fun followTeam(project: String, onMessage: suspend (JsonObject) -> Unit) = lines.listen(project, onMessage)
 
     /** Runs an action for [caller], as the AI's on the user's yes (ADR 0010, 0011), off the main thread once the workspace is ready. */
     suspend fun invokeAs(caller: Caller, action: String, params: JsonObject): Outcome =

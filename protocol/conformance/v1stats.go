@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// v1StatsChecks cover statistics (v1 section 15) and when a row was made
+// v1StatsChecks cover statistics (v1 section 16) and when a row was made
 // (8.2) in the workspace v1Checks made, on a layer of their own.
 func (s *suite) v1StatsChecks() []check {
 	type cell struct {
@@ -45,7 +45,7 @@ func (s *suite) v1StatsChecks() []check {
 		return nil
 	}
 	return []check{
-		{section: "v1 §15", name: "统计按采集的那天、采的人、图层算条数和线长；改过、别人改过都不变，删了不算", v1: true, run: func() error {
+		{section: "v1 §16", name: "统计按采集的那天、采的人、图层算条数和线长；改过、别人改过都不变，删了不算", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err
 			}
@@ -128,7 +128,7 @@ func (s *suite) v1StatsChecks() []check {
 			}
 			return nil
 		}},
-		{section: "v1 §15", name: "统计：看不到的图层、没有的字段 404，写错的 400", v1: true, run: func() error {
+		{section: "v1 §16", name: "统计：看不到的图层、没有的字段 404，写错的 400", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err
 			}

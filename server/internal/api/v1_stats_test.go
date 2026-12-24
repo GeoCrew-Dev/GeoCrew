@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Statistics over HTTP (protocol 15): the JSON, the zones and the errors.
+// Statistics over HTTP (protocol 16): the JSON, the zones and the errors.
 func TestV1Stats(t *testing.T) {
 	e := newEnv(t)
 	var leader v1JoinedResp

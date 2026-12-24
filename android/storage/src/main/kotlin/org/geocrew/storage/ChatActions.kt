@@ -536,6 +536,8 @@ internal fun messageJson(m: Message, names: Map<String, String>, me: String, her
     m.ref?.let { put("ref", refJson(it, here)) }
     m.replyTo?.let { put("reply_to", it) }
     if (m.editedAt != null) put("edited", true)
+    // A call for help, a roll call or an outing (11.6), with what is known of it on its own page (call.list).
+    m.call?.let { c -> putJsonObject("call") { put("kind", c.kind.wire); put("open", c.open) } }
     putJsonObject("reactions") {
         for ((e, who) in m.reactions) put(e, buildJsonArray { who.forEach { add(JsonPrimitive(it)) } })
     }

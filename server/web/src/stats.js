@@ -1,4 +1,4 @@
-// Sums and pictures of the team's work, from the cells of GET /stats (protocol v1 15): { day, member, layer, value, other,
+// Sums and pictures of the team's work, from the cells of GET /stats (protocol v1 16): { day, member, layer, value, other,
 // rows, metres }. Pure. Every chart and the file are added up from the same cells, so their totals agree.
 
 const DAY = 86400e3

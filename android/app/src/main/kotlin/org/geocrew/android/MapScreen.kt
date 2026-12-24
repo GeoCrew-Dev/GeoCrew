@@ -100,6 +100,7 @@ fun MapScreen(
     onTeam: () -> Unit,
     onChat: () -> Unit,
     onTasks: () -> Unit,
+    onCalls: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
@@ -157,6 +158,7 @@ fun MapScreen(
         if (granted && team.wantsSharing) {
             team.sharing = true
             data.id?.let { graph.settings.sharePosition(it, true) }
+            TeamLineService.refresh(context)
         }
         team.wantsSharing = false
     }
@@ -482,6 +484,7 @@ fun MapScreen(
         onTeam = onTeam,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
     TasksOnMap(
         graph, project, mapView, desk, team.linked, team.taskReminders, shown.styleLoads, pictures,
         here = phone?.let { Shapes.Xy(it.longitude, it.latitude) },
@@ -553,8 +556,11 @@ fun MapScreen(
                     askForLocation()
                 } else {
                     team.sharing = !team.sharing
-                    data.id?.let { graph.settings.sharePosition(it, team.sharing) }
-                    if (!team.sharing) team.outgoing.trySend(STOP_SHARING)
+                    data.id?.let {
+                        graph.settings.sharePosition(it, team.sharing)
+                        if (!team.sharing) graph.lines.send(it, STOP_SHARING)
+                    }
+                    TeamLineService.refresh(context)
                 }
             }
             MapTool.CONVERT -> open.converting = true
@@ -571,6 +577,7 @@ fun MapScreen(
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
             MapTool.TASKS -> onTasks()
+            MapTool.CALLS -> onCalls()
             MapTool.GIVE_TASK -> if (measuring.mode?.picksTask == true) measuring.stop() else measures.start(MeasureMode.TASK_POINT)
             MapTool.WEB_LOGIN -> open.webLogin = true
             MapTool.LAN -> open.lan = true
@@ -735,7 +742,7 @@ fun MapScreen(
 }
 
 // What turns this phone's shared position off for the team (protocol v1 10.3).
-private const val STOP_SHARING = """{"type":"position_stop"}"""
+internal const val STOP_SHARING = """{"type":"position_stop"}"""
 
 private val NONE = JsonObject(emptyMap())
 

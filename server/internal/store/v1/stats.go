@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Stats is protocol section 15: what was collected, by day, member and layer.
+// Stats is protocol section 16: what was collected, by day, member and layer.
 type Stats interface {
 	// Stats counts the rows actor sees, deleted ones and attachments left out.
 	// A layer or field that is not there, or not theirs to see, is

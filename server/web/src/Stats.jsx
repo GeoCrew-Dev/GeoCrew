@@ -16,7 +16,7 @@ const km = (metres) => (metres / 1000).toLocaleString(locale, { minimumFractionD
 const count = (n) => n.toLocaleString(locale)
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10)
 
-// What the team collected (protocol v1 15), over the map: by day, by person, by layer or by the values of one of a layer's
+// What the team collected (protocol v1 16), over the map: by day, by person, by layer or by the values of one of a layer's
 // fields, and how far the lines go. [stamp] changes when rows come in. [layers] are those there are, [styles] by id.
 export function Stats({ ws, names, layers, styles, stamp, onClose }) {
   const [days, setDays] = useState('7')

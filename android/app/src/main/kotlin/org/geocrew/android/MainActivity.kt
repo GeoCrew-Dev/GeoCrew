@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             received = receivedUris(this, intent)
             finishTrackIfAsked(intent)
             takeWebLogin(intent)
+            takeTeamLink(intent)
         }
         setContent { GeoCrewTheme(graph.settings) { App(graph, resumed, received, onReceived = { received = emptyList() }) } }
     }
@@ -86,6 +87,25 @@ class MainActivity : ComponentActivity() {
         receivedUris(this, intent).takeIf { it.isNotEmpty() }?.let { received = it }
         finishTrackIfAsked(intent)
         takeWebLogin(intent)
+        takeTeamLink(intent)
+    }
+
+    // A team's notification tapped: what it is about, taken once.
+    private fun takeTeamLink(intent: Intent) {
+        val project = intent.getStringExtra(EXTRA_TEAM_PROJECT) ?: return
+        val page = TeamLink.Page.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_TEAM_PAGE) } ?: TeamLink.Page.MAP
+        intent.removeExtra(EXTRA_TEAM_PROJECT)
+        graph.teamLink = TeamLink(project, page)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        graph.cameToFront(true)
+    }
+
+    override fun onStop() {
+        graph.cameToFront(false)
+        super.onStop()
     }
 
     // The web console's QR code, scanned with the camera (protocol v1 12.1): its server and code, for the app to take.
@@ -138,6 +158,7 @@ private sealed interface Screen {
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
     data class Chat(val name: String) : Screen { override val key = "project-chat:$name" }
     data class Tasks(val name: String) : Screen { override val key = "project-tasks:$name" }
+    data class Calls(val name: String) : Screen { override val key = "project-calls:$name" }
 
     // A conversation: the channel's id has no "/", its title (any character) comes last.
     data class Conversation(val name: String, val channel: String, val title: String) : Screen { override val key = "project-conversation:$name/$channel/$title" }
@@ -155,6 +176,7 @@ private sealed interface Screen {
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
             key.startsWith("project-tasks:") -> Tasks(key.removePrefix("project-tasks:"))
+            key.startsWith("project-calls:") -> Calls(key.removePrefix("project-calls:"))
             key.startsWith("project-chat:") -> Chat(key.removePrefix("project-chat:"))
             key.startsWith("project-conversation:") -> key.removePrefix("project-conversation:").split("/", limit = 3).let { Conversation(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             key.startsWith("project-table:") -> key.removePrefix("project-table:").split("/", limit = 2).let { Table(it[0], it.getOrElse(1) { "" }) }
@@ -247,6 +269,23 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             else -> linkChoices = link to names
         }
     }
+    // A team's notification: its project, open already or opened now, and there the page it is about.
+    LaunchedEffect(graph.teamLink, top is Screen.Permissions) {
+        val link = graph.teamLink ?: return@LaunchedEffect
+        if (top is Screen.Permissions) return@LaunchedEffect
+        graph.teamLink = null
+        val map = stack.indexOfLast { it == Screen.Project(link.project).key }
+        val under = if (map >= 0) stack.take(map + 1) else listOf(Screen.Home.key, Screen.Project(link.project).key)
+        stack = under + listOfNotNull(
+            when (link.page) {
+                TeamLink.Page.MAP -> null
+                TeamLink.Page.CALLS -> Screen.Calls(link.project).key
+                TeamLink.Page.TASKS -> Screen.Tasks(link.project).key
+                TeamLink.Page.CHAT -> Screen.Chat(link.project).key
+            },
+        )
+    }
+
     linkChoices?.let { (link, names) ->
         AppDialog(
             onDismissRequest = { linkChoices = null },
@@ -277,20 +316,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     BackHandler(enabled = stack.size > 1 && top !is Screen.Project) { pop() }
     // A team's online project (ADR 0018), on any of its pages: no screenshots, no screen recording, a blank thumbnail
     // among the recent apps.
-    val shownProject = when (top) {
-        is Screen.Project -> top.name
-        is Screen.ProjectSettings -> top.name
-        is Screen.Team -> top.name
-        is Screen.Members -> top.name
-        is Screen.Conflicts -> top.name
-        is Screen.Rejected -> top.name
-        is Screen.Layers -> top.name
-        is Screen.Table -> top.name
-        is Screen.Chat -> top.name
-        is Screen.Tasks -> top.name
-        is Screen.Conversation -> top.name
-        else -> null
-    }
+    val shownProject = projectOf(top)
     // Looked at again when a sync moves the project in or out of the online ones.
     val secure = graph.storageMoves.let { shownProject != null && graph.isOnline(shownProject) }
     val activity = LocalActivity.current
@@ -300,6 +326,21 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         onDispose {}
     }
 
+    // The way to a place, on the project's map.
+    fun lead(way: Guide) {
+        graph.taskWay = way
+        backToMap(null)
+    }
+    // Help called for reaches the user on any page, the settings opened over the map too.
+    val openProject = stack.mapNotNull { projectOf(Screen.of(it)) }.lastOrNull()
+    val channel = (top as? Screen.Conversation)?.channel
+    DisposableEffect(openProject, channel) {
+        graph.shownProject = openProject
+        graph.shownChannel = channel
+        onDispose {}
+    }
+    TeamCalls(graph, openProject, onWay = ::lead)
+    UnderCallStrip(graph.calls, onOpen = { if (openProject != null && top !is Screen.Calls) push(Screen.Calls(openProject)) }) {
     AnimatedContent(
         targetState = top,
         transitionSpec = { (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 10 }) togetherWith fadeOut(tween(150)) },
@@ -340,6 +381,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
                 onTasks = { push(Screen.Tasks(screen.name)) },
+                onCalls = { push(Screen.Calls(screen.name)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
@@ -375,16 +417,15 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                     graph.giveTaskIn = screen.name
                     backToMap(null)
                 },
-                onWay = {
-                    graph.taskWay = it
-                    backToMap(null)
-                },
+                onWay = ::lead,
                 onShow = ::backToMap,
             )
+            is Screen.Calls -> CallsScreen(graph, screen.name, onBack = ::pop, onWay = ::lead)
             is Screen.Chat -> ChatListScreen(graph, screen.name, onBack = ::pop, onOpen = { channel, title -> push(Screen.Conversation(screen.name, channel, title)) })
             is Screen.Conversation -> ConversationScreen(
                 graph, screen.name, screen.channel, screen.title, onBack = ::pop,
                 onPlace = { lon, lat -> backToMap(Zoom("", bounds = listOf(lon, lat, lon, lat))) },
+                onCalls = { push(Screen.Calls(screen.name)) },
                 onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) },
             )
             is Screen.Table -> AttributeTableScreen(
@@ -396,6 +437,24 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             )
         }
     }
+    }
+}
+
+// The project whose page [screen] is; null for a page of none.
+private fun projectOf(screen: Screen): String? = when (screen) {
+    is Screen.Project -> screen.name
+    is Screen.ProjectSettings -> screen.name
+    is Screen.Team -> screen.name
+    is Screen.Members -> screen.name
+    is Screen.Conflicts -> screen.name
+    is Screen.Rejected -> screen.name
+    is Screen.Layers -> screen.name
+    is Screen.Table -> screen.name
+    is Screen.Chat -> screen.name
+    is Screen.Tasks -> screen.name
+    is Screen.Calls -> screen.name
+    is Screen.Conversation -> screen.name
+    else -> null
 }
 
 // While files from another app are copied in: a big one takes a while.

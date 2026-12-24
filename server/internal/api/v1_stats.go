@@ -11,7 +11,7 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-// Statistics (protocol v1 section 15).
+// Statistics (protocol v1 section 16).
 
 func (s *Server) v1StatsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/workspaces/{ws}/stats", s.v1Auth(s.v1Stats))

@@ -380,7 +380,9 @@ type Store interface {
 	AI
 	// Tasks is protocol section 14.
 	Tasks
-	// Stats is protocol section 15.
+	// Reviews is protocol section 15.
+	Reviews
+	// Stats is protocol section 16.
 	Stats
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with

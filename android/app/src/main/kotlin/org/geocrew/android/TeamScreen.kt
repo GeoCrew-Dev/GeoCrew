@@ -360,6 +360,7 @@ fun TeamScreen(
                         modifier = Modifier.clickable(enabled = !busy) { syncNow() },
                     )
                 }
+                item { StayConnected(graph, team, enabled = !busy, colors = clear) { on -> setting(SyncActions.BACKGROUND, buildJsonObject { put("on", on) }) } }
                 // What the members were given to do (protocol v1 14).
                 item {
                     ListItem(

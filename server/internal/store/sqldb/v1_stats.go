@@ -16,7 +16,7 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-// Statistics (protocol v1 section 15). The rows are read one after the other
+// Statistics (protocol v1 section 16). The rows are read one after the other
 // and only counted, so the memory taken goes with the cells, not the rows;
 // and a page of them at a time, as SQLite answers no one else meanwhile.
 

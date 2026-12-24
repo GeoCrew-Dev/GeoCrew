@@ -280,6 +280,13 @@ func (p *push) apply(ctx context.Context, c v1.Change, row v1.Row, cur *merge.Ro
 	if err != nil {
 		return v1.Result{}, err
 	}
+	reviewed := c.Row
+	if c.Layer == v1.TableAttachments {
+		reviewed = jsonString(merged.Fields["target_row"].Value)
+	}
+	if err := p.unreview(ctx, reviewed); err != nil {
+		return v1.Result{}, err
+	}
 	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(ctx, c, seq)
 }
 

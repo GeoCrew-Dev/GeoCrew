@@ -4,17 +4,27 @@ import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -72,6 +82,12 @@ class SyncActions(
     private val lock: Aside = Aside.DIRECT,
     // Whether photos and other files may go to [server] now, not their thumbnails alone: the user may keep them for Wi-Fi.
     private val originals: (server: String) -> Boolean = { true },
+    // The network the phone is on, each connection to one by a number of its own; null for none, or not known.
+    private val network: StateFlow<Long?> = MutableStateFlow(null),
+    // That the phone may have slept, or could not use the network: whether a channel is still there is to be asked, not believed.
+    private val wakes: SharedFlow<Unit> = MutableSharedFlow(),
+    // The user had a project stay connected in the background, or no longer.
+    private val backgroundChanged: (projectId: String, on: Boolean) -> Unit = { _, _ -> },
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -425,6 +441,7 @@ class SyncActions(
                         put("server", it.server)
                         put("workspace", it.workspace)
                         it.pin?.let { pin -> put("fingerprint", pin) }
+                        put("background", it.background)
                         // As the last sync found them: who leads, and whether the team dissolved.
                         val team = accounts.teamOf(project.id)
                         put("leader", team?.leader == it.member)
@@ -484,6 +501,21 @@ class SyncActions(
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"), leader = accounts.teamOf(project.id)?.leader == account.member)) })
+        },
+        SyncAction(
+            BACKGROUND, "Stay connected in the background",
+            "Whether the open team project stays connected while GeoCrew is not in front ([on]), so that calls for help, roll calls, messages to " +
+                "the user and tasks reach them, and their shared position goes on; it uses more battery. On this phone only",
+            Risk.EDIT, ON_PARAMS, """{"on": true}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val on = p.text("on") == "true"
+            if (on != account.background) {
+                accounts.put(project.id, account.copy(background = on))
+                backgroundChanged(project.id, on)
+            }
+            ActionResult.Done(buildJsonObject { put("on", on) })
         },
         SyncAction(
             TEAMS_ON, "Team projects on a server",
@@ -889,11 +921,22 @@ class SyncActions(
         filters(sync.filtersUnsure, sync.filtersCleared)
     }
 
+    /** The team projects that stay connected in the background, by id, with the name each has on this phone. */
+    fun background(): Map<String, String> {
+        val kept = accounts.all().filterValues { it.background }.keys
+        // A project deleted from the phone leaves its sign-in behind: nothing is told of it.
+        return if (kept.isEmpty()) emptyMap() else workspace.projectIds().entries.filter { it.value in kept }.associate { it.value to it.key }
+    }
+
     /**
      * Follows the realtime channel (protocol v1 section 10) of team project
      * [project] until cancelled, handing each message to [onMessage]: after a
      * connection drops it tries again in 1, 2, 4... seconds, a minute at most,
-     * with some jitter, from 1 again once a hello came. It ends when the
+     * with some jitter, from 1 again once a hello came. On another network,
+     * or on one again after none, it connects anew at once: the connection of
+     * the network before is dead, though nothing says so. After the phone
+     * slept ([wakes]) it tries again at once, or asks the server for a sign
+     * of life and connects anew when none comes. It ends when the
      * project syncs with no workspace, or the server says this phone is no
      * longer in (401, 4401). Data itself is pulled: the channel only reminds.
      * A connection that had said hello and dropped is told as a message of
@@ -907,6 +950,7 @@ class SyncActions(
         var wait = 1_000L
         while (isActive) {
             val account = accounts.of(project) ?: return@withContext
+            val on = network.value
             val socket = try {
                 runInterruptible { LiveSocket.open(account.server, account.workspace, account.token, account.pin) }
             } catch (e: LiveRefused) {
@@ -919,12 +963,29 @@ class SyncActions(
             }
             if (socket != null) {
                 coroutineScope {
-                    // A read blocked on the socket ends only when it closes: being cancelled closes it.
-                    val watch = launch {
+                    // A read blocked on the socket ends only when it closes: being cancelled closes it. Begun at once: one
+                    // cancelled before it ran would close nothing, and the read would go on for a minute.
+                    val watch = launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
                             awaitCancellation()
                         } finally {
                             socket.close()
+                        }
+                    }
+                    val moving = launch {
+                        var last = on
+                        network.collect {
+                            if (it != null && last != null && it != last) socket.close()
+                            last = it ?: last
+                        }
+                    }
+                    val heard = AtomicLong()
+                    // Listening before the server can have said hello: a wake right after it counts.
+                    val waking = launch(start = CoroutineStart.UNDISPATCHED) {
+                        wakes.collect {
+                            val before = heard.get()
+                            if (runCatching { socket.send(PING) }.isSuccess) delay(ANSWER_MS)
+                            if (heard.get() == before) socket.close()
                         }
                     }
                     val sending = outgoing?.let { out -> launch { for (m in out) runCatching { socket.send(m) } } }
@@ -932,6 +993,7 @@ class SyncActions(
                     try {
                         while (isActive) {
                             val text = socket.receive() ?: break
+                            heard.incrementAndGet()
                             val message = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
                             if (message.text("type") == "hello") {
                                 wait = 1_000L
@@ -943,6 +1005,8 @@ class SyncActions(
                         // Dropped: tried again below.
                     } finally {
                         sending?.cancel()
+                        moving.cancel()
+                        waking.cancel()
                         watch.cancel()
                         socket.close()
                     }
@@ -950,8 +1014,8 @@ class SyncActions(
                 }
                 if (socket.closeCode == LiveSocket.GONE) return@withContext
             }
-            delay(wait + Random.nextLong(wait / 4 + 1))
-            wait = (wait * 2).coerceAtMost(60_000L)
+            val sooner = withTimeoutOrNull(wait + Random.nextLong(wait / 4 + 1)) { merge(network.filter { it != null && it != on }, wakes).first() }
+            wait = if (sooner != null) 1_000L else (wait * 2).coerceAtMost(60_000L)
         }
     }
 
@@ -1229,6 +1293,10 @@ class SyncActions(
 
         /** The type of [follow]'s own message when a connection drops; never a server's (protocol v1 10.2). */
         const val LIVE_LOST = "geocrew.connection_lost"
+
+        // The app's own ping (10.1), and how long its answer may take on a poor signal.
+        private const val PING = """{"type": "ping"}"""
+        private const val ANSWER_MS = 10_000L
         const val REPIN = "sync.repin"
         const val DELETED_LAYERS = "sync.deleted_layers"
         const val LAYER_RESTORE = "sync.layer.restore"
@@ -1239,6 +1307,7 @@ class SyncActions(
         const val TEAM_AI_LOGS = "sync.team_ai_logs"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
         const val TEAMS_ON = "sync.teams_on"
+        const val BACKGROUND = "sync.background"
         const val WEB_LOGIN = "sync.web_login"
 
         /** A failure: the web login code is wrong, used or out of time (protocol v1 12.1). */
@@ -1417,6 +1486,7 @@ class SyncActions(
                 "properties": {"enabled": {"type": "boolean"}, "days": {"type": "integer", "minimum": 1, "maximum": 30}}}""",
         )
         private val TEAM_AI_LOGS_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"before": {"type": "string"}}}""")
+        private val ON_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["on"], "properties": {"on": {"type": "boolean"}}}""")
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }
 }

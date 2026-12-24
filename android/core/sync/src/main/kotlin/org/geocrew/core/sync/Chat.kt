@@ -87,6 +87,8 @@ data class Message(
     val editedAt: Instant? = null,
     val deleted: Boolean = false,
     val reactions: Map<String, List<String>> = emptyMap(),
+    /** What makes it a call for help, a roll call or an outing (11.6). */
+    val call: TeamCall? = null,
 )
 
 /** What a member sends; [id] is made on the phone so a resend after no signal is the same message. */
@@ -261,6 +263,7 @@ internal fun messageOf(o: JsonObject) = Message(
     editedAt = time(o.text("edited_at")),
     deleted = (o["deleted"] as? JsonPrimitive)?.booleanOrNull == true,
     reactions = (o["reactions"] as? JsonObject)?.mapValues { (_, v) -> (v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.orEmpty(),
+    call = TeamCall.of(o),
 )
 
 internal fun messageFilesOf(e: JsonElement?): List<MessageFile> = (e as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { f ->

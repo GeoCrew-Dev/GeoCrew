@@ -15,7 +15,7 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-// Statistics (protocol 15), and when a row was made (8.2).
+// Statistics (protocol 16), and when a row was made (8.2).
 
 // lineOf writes the cells of st in a line each, members by their names.
 func lineOf(st v1.TeamStats, names map[string]string) string {

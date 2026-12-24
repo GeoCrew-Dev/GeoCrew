@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
@@ -362,7 +363,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
 }
 
 @Composable
-private fun FailureDialog(text: String, onDismiss: () -> Unit) {
+internal fun FailureDialog(text: String, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
@@ -380,7 +381,7 @@ private fun FailureDialog(text: String, onDismiss: () -> Unit) {
 @Composable
 fun ConversationScreen(
     graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit,
-    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit,
+    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onCalls: () -> Unit,
 ) {
     val messages = remember { mutableStateListOf<JsonObject>() }
     var more by remember { mutableStateOf(false) }
@@ -598,6 +599,8 @@ fun ConversationScreen(
             TopAppBar(
                 title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                // In the lobby (ADR 0022), in the bar: those who may not write there may call for help all the same.
+                actions = { if (channel == "lobby") IconButton(onClick = onCalls) { Icon(Icons.Rounded.Sos, stringResource(R.string.call_title), tint = MaterialTheme.colorScheme.error) } },
             )
         },
         bottomBar = {
@@ -750,7 +753,7 @@ fun ConversationScreen(
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, player.playing, onPlace, onFeature, ::openFile, ::pathOf, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, onFeature, onCalls, ::openFile, ::pathOf, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -851,7 +854,7 @@ private fun JsonObject.reactors(e: String): List<String> =
 @Composable
 private fun Bubble(
     m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit,
-    onFeature: (String, Long) -> Unit, onFile: (JsonObject) -> Unit,
+    onFeature: (String, Long) -> Unit, onCalls: () -> Unit, onFile: (JsonObject) -> Unit,
     pathOf: suspend (String) -> String?, onReact: (String, Boolean) -> Unit, modifier: Modifier,
 ) {
     val mine = m.text("mine") == "true"
@@ -885,6 +888,11 @@ private fun Bubble(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
+                }
+                // A call for help, a roll call or an outing (11.6): what it is, and the way to who answered.
+                (m["call"] as? JsonObject)?.let { c ->
+                    val name = stringResource(when (c.text("kind")) { "help" -> R.string.call_help; "rollcall" -> R.string.call_roll; else -> R.string.call_outing })
+                    AssistChip(onClick = onCalls, label = { Text(name) }, leadingIcon = { Icon(callIcon(c), null, tint = if (c.text("kind") == "help") colors.error else colors.primary) })
                 }
                 m.text("text")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 for (f in m["files"]?.jsonArray.orEmpty().map { it.jsonObject }) {

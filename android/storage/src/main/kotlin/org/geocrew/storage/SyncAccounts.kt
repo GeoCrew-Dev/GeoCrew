@@ -20,8 +20,17 @@ import org.geocrew.core.sync.MyAccess
  * [pin] is the server's key the phone takes, when no certificate authority
  * vouches for it (ADR 0014). [path] is the folder of the project the account
  * was made for: a project with its id elsewhere is a copy (ADR 0008).
+ * [background]: the user keeps it connected while the app is not in front.
  */
-data class SyncAccount(val server: String, val workspace: String, val member: String, val token: String, val pin: String? = null, val path: String? = null)
+data class SyncAccount(
+    val server: String,
+    val workspace: String,
+    val member: String,
+    val token: String,
+    val pin: String? = null,
+    val path: String? = null,
+    val background: Boolean = false,
+)
 
 /**
  * Each project's [SyncAccount], by project id, in [dir]: the app's own
@@ -34,7 +43,7 @@ internal class SyncAccounts(private val dir: File) {
         if (!file.isFile) return null
         val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
         fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
-        return SyncAccount(text("server") ?: return null, text("workspace") ?: return null, text("member") ?: return null, text("token") ?: return null, text("pin"), text("path"))
+        return SyncAccount(text("server") ?: return null, text("workspace") ?: return null, text("member") ?: return null, text("token") ?: return null, text("pin"), text("path"), text("background") == "true")
     }
 
     // Written under another name first: a file cut short never stands for an account.
@@ -47,6 +56,7 @@ internal class SyncAccounts(private val dir: File) {
             put("token", account.token)
             account.pin?.let { put("pin", it) }
             account.path?.let { put("path", it) }
+            if (account.background) put("background", true)
         }
         val part = File(dir, "${file(project).name}.part")
         part.writeText(json.toString())
@@ -130,10 +140,7 @@ internal class SyncAccounts(private val dir: File) {
      */
     fun repin(server: String, old: String, new: String): Int {
         var n = 0
-        // An account's own file: the project's safe name and .json, no other dot (members, team and chat files have two).
-        for (f in dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") && it.name.count { c -> c == '.' } == 1 }) {
-            val project = f.name.removeSuffix(".json")
-            val account = of(project) ?: continue
+        for ((project, account) in all()) {
             if (account.server == server && account.pin == old) {
                 put(project, account.copy(pin = new))
                 n++
@@ -141,6 +148,12 @@ internal class SyncAccounts(private val dir: File) {
         }
         return n
     }
+
+    /** Every account on this phone, by project id. */
+    fun all(): Map<String, SyncAccount> =
+        // An account's own file: the project's safe name and .json, no other dot (members, team and chat files have two).
+        dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") && it.name.count { c -> c == '.' } == 1 }
+            .map { it.name.removeSuffix(".json") }.sorted().mapNotNull { id -> of(id)?.let { id to it } }.toMap()
 
     private fun file(project: String) = File(dir, safe(project) + ".json")
 

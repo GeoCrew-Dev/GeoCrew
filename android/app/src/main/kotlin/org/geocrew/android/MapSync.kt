@@ -205,7 +205,7 @@ internal fun TeamLive(
                 sync.now(quiet = true).join()
             }
         }
-        graph.followTeam(id, team.outgoing) { message ->
+        graph.followTeam(id) { message ->
             when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
                 "changes", "access_changed", "workspace_changed" -> {
                     reminders.trySend(Unit)
@@ -234,12 +234,16 @@ internal fun TeamLive(
     // No team, no teammates: the dots go once the project is no longer a team's.
     LaunchedEffect(team.linked) { if (!team.linked) team.teammates.clear() }
 
+    // Sharing stopped from the notification that says it goes on.
+    LaunchedEffect(graph.settings.sharingTurns) { data.id?.let { team.sharing = team.linked && graph.settings.sharingPosition(it) } }
+
     // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
-    // turned off (protocol v1 10.3).
+    // turned off (protocol v1 10.3). Elsewhere it goes on only for a project that stays connected (TeamLineService).
     LaunchedEffect(team.sharing, team.linked, inFront) {
         if (!team.sharing || !team.linked || !inFront) return@LaunchedEffect
         while (true) {
-            phone()?.let { team.outgoing.trySend(positionMessage(it)) }
+            val id = data.id
+            phone()?.let { at -> if (id != null) graph.lines.share(id, SHARE_EVERY_MS / 2) { positionMessage(at) } }
             delay(SHARE_EVERY_MS)
         }
     }
