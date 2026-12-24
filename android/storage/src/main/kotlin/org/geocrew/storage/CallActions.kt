@@ -47,7 +47,8 @@ import org.geocrew.core.sync.Untrusted
  * v1 11.6). What the user does is kept on the phone first and sent after, so
  * that a call for help without signal, or cut short by the phone going off,
  * still goes: [FLUSH] sends what waits, of every project, open or not. What
- * the team said is kept too, to find the way to someone without signal.
+ * the team said is kept too, to find the way to someone without signal. They
+ * are all urgent ([ActionSpec]): no analysis or import under way holds them up.
  */
 class CallActions(
     private val workspace: Workspace,
@@ -61,6 +62,15 @@ class CallActions(
     // The projects whose waiting calls are being sent: one pass over them at a time.
     private val flushing = ConcurrentHashMap.newKeySet<String>()
 
+    // The actions here run beside each other: what they keep is read and written again under this.
+    private val files = Any()
+
+    // What the phone had no room to write, by project: it goes from here, as long as the app runs.
+    private val unwritten = ConcurrentHashMap<String, Outbox>()
+
+    // The projects whose server cannot be got at for something in the way, or that is too old, and the code of it.
+    private val inTheWay = ConcurrentHashMap<String, String>()
+
     val actions: List<Action> = listOf(
         CallAction(
             LIST, "Calls", "The open team project's calls for help, roll calls and people out on their own: what is open and what ended within a day, what matters most first; who answered (seen, coming, cannot, here), " +
@@ -71,17 +81,18 @@ class CallActions(
             val heard = (p["heard"] as? JsonArray)?.mapNotNull { it as? JsonObject }
             if (heard != null) {
                 // The channel gives each as this member sees it: no need to ask again.
-                putBook(c, book(c).filter { m -> heard.none { it.text("id") == m.text("id") } } + heard.filter { TeamCall.of(it) != null })
+                changeBook(c) { book -> book.filter { m -> heard.none { it.text("id") == m.text("id") } } + heard.filter { TeamCall.of(it) != null } }
             } else if (!p.flag("cached")) {
                 try {
                     val list = c.calls.list(c.account.workspace, c.account.token)
-                    stillHere(c)
-                    putBook(c, list)
+                    changeBook(c) { list }
                     // What was told of calls long over is not kept for ever.
-                    val out = outbox(c.project)
-                    val told = list.mapNotNull(TeamCall::of).map(TeamCall::alarmOf).filter { it in out.told }.toSet()
-                    if (told != out.told) putOutbox(c.project, out.copy(told = told))
+                    changeOutbox(c.project) { out -> out.copy(told = list.mapNotNull(TeamCall::of).map(TeamCall::alarmOf).filter { it in out.told }.toSet()) }
                 } catch (e: IOException) {
+                    offline = true
+                } catch (e: ServerError) {
+                    // A network's sign-in page is no answer. Only a path not known is told apart: the server may be too old.
+                    if (e.own || e.code == NO_CALLS) throw e
                     offline = true
                 }
             }
@@ -103,7 +114,7 @@ class CallActions(
             val call = known(c, p.text("call"))
             val place = placeOf(p["place"] as? JsonObject)
             if (call != null && place != null && call.by == c.account.member && call.open && call.kind == CallKind.HELP && place.worthTelling(call.place)) {
-                putQueue(c.project, queue(c.project).move(call.id, place, Instant.now()))
+                change(c.project) { it.move(call.id, place, Instant.now()) }
                 flush(c.project)
             }
             ActionResult.Done()
@@ -112,38 +123,45 @@ class CallActions(
             ANSWER, "Answer a call", "Answers [call]: to a call for help seen, coming or cannot; to a roll call here, with [place] if the user wants to say where. Waits on the phone without signal", Risk.SEND, ANSWER_PARAMS,
         ) { p, c ->
             val call = known(c, p.text("call")) ?: return@CallAction ActionResult.Failed(NOT_FOUND, "no such call")
-            putQueue(c.project, queue(c.project).answer(CallSend(call.id, CallSend.Op.ANSWER, Instant.now(), text = p.text("text").orEmpty().trim(), state = p.text("state").orEmpty(), place = placeOf(p["place"] as? JsonObject))))
+            change(c.project) { it.answer(CallSend(call.id, CallSend.Op.ANSWER, Instant.now(), text = p.text("text").orEmpty().trim(), state = p.text("state").orEmpty(), place = placeOf(p["place"] as? JsonObject))) }
             done(c, call.id)
         },
         CallAction(
             END, "End a call", "Ends [call]: help is no longer needed, the roll call is over, or the one who went out is back. Whoever made it, or the leader. One that has not gone yet is dropped", Risk.SEND, CALL_PARAMS,
         ) { p, c ->
             val call = known(c, p.text("call")) ?: return@CallAction ActionResult.Failed(NOT_FOUND, "no such call")
-            putQueue(c.project, queue(c.project).end(call.id, Instant.now()))
+            change(c.project) { it.end(call.id, Instant.now()) }
             done(c, call.id)
         },
         CallAction(TOLD, "Alarm shown", "The user was shown the alarm of [call]: it does not sound again. For help, whoever calls sees that it was seen", Risk.VIEW, CALL_PARAMS) { p, c ->
             val call = known(c, p.text("call")) ?: return@CallAction ActionResult.Done()
-            val out = outbox(c.project)
             val seen = call.kind == CallKind.HELP && call.by != c.account.member && call.open && call.answerOf(c.account.member) == null
-            putOutbox(c.project, out.copy(
-                told = out.told + TeamCall.alarmOf(call),
-                queue = if (seen) out.queue.answer(CallSend(call.id, CallSend.Op.ANSWER, Instant.now(), state = CallAnswers.SEEN)) else out.queue,
-            ))
+            changeOutbox(c.project) { out ->
+                out.copy(
+                    told = out.told + TeamCall.alarmOf(call),
+                    queue = if (seen) out.queue.answer(CallSend(call.id, CallSend.Op.ANSWER, Instant.now(), state = CallAnswers.SEEN)) else out.queue,
+                )
+            }
             if (seen) flush(c.project)
             ActionResult.Done()
         },
         object : Action {
             override val spec = ActionSpec(
-                FLUSH, "Send waiting calls", "Sends the user's calls and answers that waited on this phone for signal, of every team project; waiting: how many still wait, help: whether one of them calls for help",
-                NONE, Risk.SEND, Stability.PREVIEW,
+                FLUSH, "Send waiting calls", "Sends the user's calls and answers that waited on this phone for signal, of every team project; waiting: how many still wait, help: whether one of them calls for help; help_failed: why one that calls for help was refused, and reaches no one; refused: why another was, now",
+                NONE, Risk.SEND, Stability.PREVIEW, urgent = true,
             )
 
             override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
-                val projects = accountsDir.listFiles().orEmpty().filter { it.name.endsWith(QUEUE) }.mapNotNull { read(it)?.text("project") }
-                projects.forEach { if (queue(it).next != null) flush(it) }
-                val left = projects.flatMap { queue(it).items }.filter { it.failed == null }
-                return ActionResult.Done(buildJsonObject { put("waiting", left.size); put("help", left.any { it.kind == CallKind.HELP }) })
+                val projects = accountsDir.listFiles().orEmpty().filter { it.name.endsWith(QUEUE) }.mapNotNull { read(it)?.text("project") }.toSet() + unwritten.keys
+                val refused = projects.filter { queue(it).next != null }.map(::flush).flatMap { it.entries }
+                val all = projects.flatMap { queue(it).items }
+                val (stopped, left) = all.partition { it.failed != null }
+                return ActionResult.Done(buildJsonObject {
+                    put("waiting", left.size)
+                    put("help", left.any { it.kind == CallKind.HELP })
+                    stopped.firstOrNull { it.kind == CallKind.HELP }?.let { put("help_failed", it.failed) }
+                    refused.firstOrNull { (call, _) -> stopped.none { it.call == call } }?.let { put("refused", it.value) }
+                })
             }
         },
     )
@@ -153,13 +171,15 @@ class CallActions(
     // Makes a call: kept first, then sent if there is signal. What the server refuses at once is said, not kept, but for a call for help, which stays and says so.
     private fun start(c: Context, p: JsonObject, kind: CallKind): ActionResult {
         val s = CallSend(UUID.randomUUID().toString(), CallSend.Op.START, Instant.now(), kind, p.text("text").orEmpty().trim(), p.time("due"), place = placeOf(p["place"] as? JsonObject))
-        putQueue(c.project, queue(c.project).start(s))
+        change(c.project) { it.start(s) }
         flush(c.project)
         val left = queue(c.project).of(s.call, CallSend.Op.START)
         val failed = left?.failed
-        if (failed != null && kind != CallKind.HELP) {
-            putQueue(c.project, CallQueue(queue(c.project).items.filterNot { it.call == s.call }))
-            return ActionResult.Failed(if (failed == NO_CALLS) OLD_SERVER else failed, "the server refused")
+        // A roll call or an outing the network or an old server is in the way of is said at once, with the form still open.
+        val stopped = failed ?: inTheWay[c.project]?.takeIf { left != null }
+        if (stopped != null && kind != CallKind.HELP) {
+            change(c.project) { q -> CallQueue(q.items.filterNot { it.call == s.call }) }
+            return ActionResult.Failed(stopped, "the server refused")
         }
         return ActionResult.Done(buildJsonObject { put("call", s.call); put("unsent", left != null); failed?.let { put("failed", it) } })
     }
@@ -184,22 +204,31 @@ class CallActions(
                 val s = queue(project).next ?: break
                 val client = CallClient(AsideTransport(transport(account.server, account.pin), lock))
                 // Marked before it goes: once out, the team may have it whatever comes back.
-                if (s.op == CallSend.Op.START && !s.tried) putQueue(project, queue(project).trying(s))
+                if (s.op == CallSend.Op.START && !s.tried) change(project) { it.trying(s) }
                 try {
                     val message = client.send(account.workspace, account.token, s)
                     if (accounts.of(project)?.token != account.token) break
-                    putQueue(project, queue(project).sent(s))
-                    open(project)?.let { c -> putBook(c, book(c).filter { it.text("id") != s.call } + message) }
+                    change(project) { it.sent(s) }
+                    inTheWay.remove(project)
+                    open(project)?.let { c -> changeBook(c) { book -> book.filter { it.text("id") != s.call } + message } }
                 } catch (e: IOException) {
+                    inTheWay.remove(project)
                     break
                 } catch (e: ServerError) {
                     if (accounts.of(project)?.token != account.token) break
+                    // Not the server's own word: a Wi-Fi to sign in to, a router out of credit, or a server too old. No
+                    // refusal, so it is tried again: over the next network it goes.
+                    if (!e.own) {
+                        inTheWay[project] = if (e.code == NO_CALLS) OLD_SERVER else IN_THE_WAY
+                        break
+                    }
+                    inTheWay.remove(project)
                     // The server's own trouble, or the phone's sign-in's: it goes another time.
                     if (e.status >= 500 || e.status == 429 || e.status == 401) break
                     // One tried without an answer, and ended since, never arrived: it is over all the same.
                     val nothing = s.op == CallSend.Op.END && e.code == NOT_FOUND
                     if (!nothing) refused[s.call] = e.code
-                    putQueue(project, queue(project).refused(s, e.code))
+                    change(project) { it.refused(s, e.code) }
                 }
             }
         } finally {
@@ -228,31 +257,49 @@ class CallActions(
 
     private fun book(c: Context): List<JsonObject> = (kept.read(c.project, c.folder, c.online)?.get("calls") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
-    private fun putBook(c: Context, calls: List<JsonObject>) = kept.write(c.project, c.folder, c.online, buildJsonObject { put("calls", JsonArray(calls)) })
+    private fun changeBook(c: Context, change: (List<JsonObject>) -> List<JsonObject>) = synchronized(files) {
+        stillHere(c)
+        kept.write(c.project, c.folder, c.online, buildJsonObject { put("calls", JsonArray(change(book(c)))) })
+    }
 
     private fun queueFile(project: String) = File(accountsDir, kept.safe(project) + QUEUE)
 
     private fun read(f: File): JsonObject? = kept.read(f)
 
-    private fun outbox(project: String): Outbox {
+    private fun outbox(project: String): Outbox = unwritten[project] ?: synchronized(files) {
         val o = read(queueFile(project))
-        return Outbox(CallQueue.of(o?.get("queue") as? JsonArray), (o?.get("told") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet())
+        Outbox(CallQueue.of(o?.get("queue") as? JsonArray), (o?.get("told") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet())
     }
 
-    private fun putOutbox(project: String, out: Outbox) = kept.write(queueFile(project), buildJsonObject {
-        put("project", project)
-        put("queue", out.queue.json())
-        putJsonArray("told") { out.told.forEach { add(JsonPrimitive(it)) } }
-    })
+    // A phone with no room left still calls for help: what cannot be written goes on from memory.
+    private fun changeOutbox(project: String, change: (Outbox) -> Outbox) = synchronized(files) {
+        val was = outbox(project)
+        val out = change(was)
+        if (out == was && !unwritten.containsKey(project)) return@synchronized
+        try {
+            kept.write(queueFile(project), buildJsonObject {
+                put("project", project)
+                put("queue", out.queue.json())
+                putJsonArray("told") { out.told.forEach { add(JsonPrimitive(it)) } }
+            })
+            unwritten.remove(project)
+        } catch (e: IOException) {
+            unwritten[project] = out
+        } catch (e: IllegalStateException) {
+            unwritten[project] = out
+        }
+    }
 
     private fun queue(project: String) = outbox(project).queue
 
-    private fun putQueue(project: String, queue: CallQueue) = putOutbox(project, outbox(project).copy(queue = queue))
+    private fun change(project: String, change: (CallQueue) -> CallQueue) = changeOutbox(project) { it.copy(queue = change(it.queue)) }
 
     /** Everything of [project]'s calls on this phone deleted: for a team the phone is no longer in. */
     fun forget(project: String) {
         kept.delete(project)
         queueFile(project).delete()
+        unwritten.remove(project)
+        inTheWay.remove(project)
     }
 
     /** Online [project] is closed: what the team said goes; what is still to send stays. */
@@ -328,14 +375,17 @@ class CallActions(
                 // That it was seen goes by itself, and is nothing to wait for.
                 val waits = out.queue.items.filter { it.call == call.id && !(it.op == CallSend.Op.ANSWER && it.state == CallAnswers.SEEN) && it.op != CallSend.Op.PLACE }
                 if (waits.isNotEmpty()) put("unsent", true)
-                waits.firstNotNullOfOrNull { it.failed }?.let { put("failed", if (it == NO_CALLS) OLD_SERVER else it) }
+                val failed = waits.firstNotNullOfOrNull { it.failed }
+                // failed: it goes no more. in_the_way: it is tried on, and this is what stops it now.
+                if (failed != null) put("failed", failed) else if (waits.isNotEmpty()) inTheWay[c.project]?.let { put("in_the_way", it) }
+                if (waits.isNotEmpty() && unwritten.containsKey(c.project)) put("no_room", true)
             }
         }
         putJsonArray("alarms") { TeamCall.alarms(all, me, out.told).forEach { add(JsonPrimitive(it.id)) } }
     }
 
     private inner class CallAction(id: String, name: String, description: String, risk: Risk, params: JsonObject, private val body: suspend (JsonObject, Context) -> ActionResult) : Action {
-        override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW)
+        override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW, urgent = true)
 
         override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
             // What the channel said is the app's to pass on, not anyone's to make up.
@@ -374,6 +424,9 @@ class CallActions(
         /** Failure codes besides the chat's and the server's own. */
         const val NOT_FOUND = "not_found"
         const val OLD_SERVER = "old_server"
+
+        /** Something other than the server answered: a Wi-Fi to sign in to, say. */
+        const val IN_THE_WAY = "in_the_way"
 
         // The path itself is not known there: a server from before calls (protocol 3.3).
         private const val NO_CALLS = "http_404"

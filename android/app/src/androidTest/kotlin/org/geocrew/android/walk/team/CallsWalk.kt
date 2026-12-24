@@ -48,6 +48,11 @@ class CallsWalk : Walk() {
         type(R.string.call_outing_where, if (look.chinese) "北坡三号沟" else "Gully three, north slope")
         shot("outing-typing")
         hideKeyboard()
+        // When they are back is theirs to say.
+        tap(R.string.task_when_set)
+        tap(R.string.ok)
+        tap(R.string.ok)
+        shot("outing-form")
         tap(R.string.call_outing_send)
         see(R.string.call_outing_back)
         shot("outing")

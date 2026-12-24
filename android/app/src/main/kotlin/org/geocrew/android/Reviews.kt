@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import java.time.Instant
@@ -339,7 +341,7 @@ private fun ReturnDialog(busy: Boolean, failure: String?, onDismiss: () -> Unit,
         title = { Text(stringResource(R.string.review_return_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(why, { if (it.length <= MAX_REVIEW_NOTE) why = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.review_return_hint)) }, minLines = 2)
+                OutlinedTextField(why, { if (it.length <= MAX_REVIEW_NOTE) why = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.review_return_hint)) }, minLines = 2)
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -377,9 +379,9 @@ internal fun ReviewLayerDialog(graph: AppGraph, layer: String, onDismiss: () -> 
                 if (was == null) {
                     CircularProgressIndicator()
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.toggleable(on, enabled = !busy, role = Role.Switch) { on = it }, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.review_layer_switch), modifier = Modifier.weight(1f))
-                        Switch(on, { on = it }, enabled = !busy)
+                        Switch(on, onCheckedChange = null, enabled = !busy)
                     }
                     Text(stringResource(R.string.review_layer_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

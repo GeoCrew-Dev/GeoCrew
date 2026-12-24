@@ -49,6 +49,10 @@ class CallDesk(private val graph: AppGraph, private val scope: CoroutineScope) {
     var helpUnsent by mutableStateOf(false)
         private set
 
+    /** Why a call for help of the user's was refused for good: it reaches no one, and is not tried on. */
+    var helpFailed by mutableStateOf<String?>(null)
+        private set
+
     // Those that rang since the app started: each once, before the phone has even noted it.
     private val rung = HashSet<String>()
 
@@ -104,7 +108,12 @@ class CallDesk(private val graph: AppGraph, private val scope: CoroutineScope) {
             while (true) {
                 val done = graph.invoke(CallActions.FLUSH)
                 val out = (done as? Outcome.Done)?.output as? JsonObject
-                out?.let { helpUnsent = it.text("help") == "true" }
+                out?.let {
+                    helpUnsent = it.text("help") == "true"
+                    helpFailed = it.text("help_failed")
+                    // That help is no longer needed, or that the user is coming, did not get through for good: they must know.
+                    it.text("refused")?.let { code -> failure = if (code == "forbidden") NOT_YOURS else code }
+                }
                 load(cached = true)
                 val left = out?.text("waiting")?.toIntOrNull() ?: 1
                 if (left == 0) break
@@ -182,6 +191,7 @@ class CallDesk(private val graph: AppGraph, private val scope: CoroutineScope) {
 @Composable
 internal fun callFailure(code: String): String = when (code) {
     CallActions.OLD_SERVER -> stringResource(R.string.call_fail_old_server)
+    CallActions.IN_THE_WAY -> stringResource(R.string.call_fail_in_the_way)
     "forbidden" -> stringResource(R.string.call_fail_forbidden)
     CallDesk.NOT_YOURS -> stringResource(R.string.call_fail_ended)
     "archived" -> stringResource(R.string.call_fail_archived)

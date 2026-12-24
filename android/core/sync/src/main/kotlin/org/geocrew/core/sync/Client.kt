@@ -52,7 +52,14 @@ data class Reply(val status: Int, val body: String, val headers: Map<String, Str
  * the [body] with any keys the code brings (a stale layer, the missing
  * permission); its message is for people.
  */
-class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message)
+class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message) {
+    /**
+     * Whether the team's server itself said so. Without its JSON it may be a
+     * Wi-Fi's sign-in page, a router out of credit, or a proxy in between, and
+     * just as well a server from before the call: nothing to give up over.
+     */
+    val own: Boolean get() = body?.get("error") != null
+}
 
 /**
  * A workspace (protocol v1 5.1): its name, its leader's member id, whether it

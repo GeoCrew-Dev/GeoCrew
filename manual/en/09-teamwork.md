@@ -23,6 +23,7 @@ The team page from top to bottom:
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
 | **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
 | **Tasks** | Tasks given to you and by you; see "Tasks" below |
+| **Review** | Features returned to you, and those still to be reviewed; see "Review" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
 | **Team type** | The leader can change it; others can only look |
@@ -446,6 +447,40 @@ On the card, whoever gave the task and the leader see for each person **Not seen
 
 **Change task** changes what to do, who does it and the due time. Someone taken off no longer has the task; what they reported stays. After **Cancel task**, those it was given to see **Cancelled**; **Bring back** undoes it. The leader, whoever gave the task, and those who may give tasks and rank above the giver can change and cancel it.
 
+## Review
+
+The leader can have every feature collected in a layer reviewed: passed, or returned saying what is missing. Other layers stay as they are.
+
+<!-- Screenshot: the review page with a feature returned to me and what is missing; on the map, the red arrow beside a returned point -->
+
+### Setting it up (the leader)
+
+1. On the layers page, open the layer's menu and choose **Under review**.
+2. Turn on **Features are passed or returned one by one** and tap **Save**. This needs the server.
+
+Turn it off the same way. What was decided is kept, and is back when it is turned on again.
+
+### Reviewing features
+
+This needs the review permission; the leader always has it.
+
+1. Open **Menu** → **Project** → **Review** and tap one under **To review**: the map goes to it. Or tap a feature on the map.
+2. The top of its form says where it stands. Tap **Pass**, or **Return**, write what is missing and tap **Return** again.
+
+- Tapped the wrong one? **Take back** makes it not reviewed again.
+- If someone changed it while you were looking, you are told so: sync, look at it as it is now, then review it.
+- Reviewing needs signal.
+
+To review many at once, the web console on a computer is quicker.
+
+### Returned to you
+
+- On the map a dot with an arrow stands beside a returned feature: red for one you collected, orange for someone else's.
+- The **Review** page starts with **Returned to me**: what is missing and who returned it. Tap one and the map goes to it.
+- Complete it, save and sync as usual. Once changed it waits to be reviewed again, and the reviewer sees why it was returned. Adding a photo counts as a change.
+
+A review is not a field: it is in no attribute table and no exported file.
+
 ## Calling for help, roll calls and going out
 
 All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
@@ -469,7 +504,11 @@ Once it is out:
 - A red strip stays at the top of everyone's screen; tap it for more.
 - Tap **I am fine now** when it is over. The leader can end it too.
 
-**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried again every ten seconds or so (with signal coming and going, one try may take half a minute to tell), and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal. **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
+**Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried again every ten seconds or so (with signal coming and going, one try may take half a minute to tell), and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal.
+
+**On a Wi-Fi that wants a sign-in, or a router out of credit**, the strip says **this network does not reach the server**: sign in to the Wi-Fi, or turn it off and use mobile data; GeoCrew goes on trying. If it says **Your call for help cannot go out**, the server refused it (the team was dissolved, for one) and it is not tried again: reach them another way at once.
+
+ **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
 
 **With GeoCrew not in front**, only those who turned on "Staying connected in the background" (below) are alarmed; the others see the call when they open the team project. **Before going out, everyone should turn it on.**
 
@@ -482,7 +521,7 @@ Members tap **I am here**, or **I am here, with my position**. Only whoever call
 
 ### Going out alone
 
-Before you go, tap **Report going out**, write **Where to**, choose **Back by**, and tap **Report**. Your position goes with it. Once back, tap **I am back**.
+Before you go, tap **Report going out**, write **Where to**, choose **Back by** (GeoCrew does not fill it in for you), and tap **Report**. Your position goes with it. Once back, tap **I am back**.
 
 **If you have not by then, the server tells the whole team**: an alarm over their screens, and the place you set out from on their maps. It does so even if your phone is dead or without signal. For someone back without a phone, the leader can tap **They are back**.
 

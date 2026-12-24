@@ -4,20 +4,29 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionResult
+import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.action.Risk
+import org.geocrew.core.action.Stability
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.Transport
 import org.junit.Before
@@ -170,14 +179,87 @@ class CallActionsTest {
         assertEquals(listOf(true, false), server.asked.map { "place" in it.second!! })
         server.old = true
         val refused = output(run(CallActions.HELP))
-        assertEquals("true" to CallActions.OLD_SERVER, refused.str("unsent") to list().all().first { it.str("id") == refused.str("call") }.str("failed"))
+        // The server may be too old, or a Wi-Fi's page answered: said, and tried on.
+        assertEquals("true" to CallActions.OLD_SERVER, refused.str("unsent") to list().all().first { it.str("id") == refused.str("call") }.str("in_the_way"))
         assertEquals(CallActions.OLD_SERVER, (run(CallActions.LIST) as Outcome.Failed).code)
         // It goes away when the user says so; a roll call refused is only said.
         run(CallActions.END, """{"call": "${refused.str("call")}"}""")
         server.old = false
+        run(CallActions.FLUSH)
         server.refuse = Reply(403, """{"error": "forbidden", "message": "", "permission": "start_rollcall"}""")
         assertEquals("forbidden", (run(CallActions.ROLL, """{"due": "2026-12-24T18:00:00+08:00"}""") as Outcome.Failed).code)
         assertEquals(listOf(made.str("call")), list().all().map { it.str("id") })
+    }
+
+    @Test
+    fun aWifiThatWantsASignInIsNoRefusal() {
+        // A camp router, a Wi-Fi's sign-in page, a card out of credit: a web page in the server's place.
+        for (page in listOf(302, 403, 511)) {
+            server.refuse = Reply(page, "<html>请先登录</html>")
+            val made = output(run(CallActions.HELP))
+            assertEquals("true" to null, made.str("unsent") to made.str("failed"), "$page")
+            assertEquals(CallActions.IN_THE_WAY, list().all().single { it.str("id") == made.str("call") }.str("in_the_way"))
+            server.refuse = Reply(page, "<html>请先登录</html>")
+            assertEquals("1" to "true", output(run(CallActions.FLUSH)).let { it.str("waiting") to it.str("help") })
+            assertEquals("0", output(run(CallActions.FLUSH)).str("waiting"), "over the next network it goes")
+            assertTrue(made.str("call") in server.calls)
+            // That help is no longer needed is not lost there either: the team would go on looking.
+            server.refuse = Reply(page, "<html>请先登录</html>")
+            assertEquals("true", output(run(CallActions.END, """{"call": "${made.str("call")}"}""")).str("unsent"))
+            run(CallActions.FLUSH)
+            assertTrue("\"ended_at\": \"" in server.calls.getValue(made.str("call")!!))
+        }
+        // A roll call or an outing is said at once, with what was typed still in the form.
+        server.refuse = Reply(302, "")
+        assertEquals(CallActions.IN_THE_WAY, (run(CallActions.OUTING, """{"text": "北沟", "due": "2026-12-24T18:00:00+08:00"}""") as Outcome.Failed).code)
+        assertEquals("0", output(run(CallActions.FLUSH)).str("waiting"))
+    }
+
+    @Test
+    fun aPhoneWithNoRoomLeftStillCallsForHelp() {
+        // Nothing can be written: a folder stands where the file would go.
+        val file = File(accountsDir, workspace.current!!.id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".callsend.json.part").apply { mkdirs() }
+        assertEquals("false", output(run(CallActions.HELP, "{$spot}")).str("unsent"))
+        assertEquals(1, server.calls.size)
+        server.calls.clear()
+        server.offline = true
+        val waits = output(run(CallActions.HELP))
+        assertEquals("true" to "true", list().all().single { it.str("id") == waits.str("call") }.let { it.str("unsent") to it.str("no_room") })
+        server.offline = false
+        assertEquals("0", output(run(CallActions.FLUSH)).str("waiting"), "it goes from memory")
+        assertTrue(waits.str("call") in server.calls)
+        file.delete()
+    }
+
+    @Test
+    fun helpDoesNotWaitForAnAnalysis() = runBlocking {
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        registry.register(object : Action {
+            override val spec = ActionSpec(
+                "test.long", "Long", "Takes minutes", Json.parseToJsonElement("""{"type": "object"}""").jsonObject, Risk.VIEW, Stability.STABLE,
+            )
+
+            override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+                started.countDown()
+                finish.await()
+                return ActionResult.Done()
+            }
+        })
+        val long = launch(Dispatchers.IO) { registry.invoke(Caller.USER, "test.long") }
+        started.await()
+        val help = withTimeoutOrNull(10_000) { registry.invoke(Caller.USER, CallActions.HELP) }
+        finish.countDown()
+        long.join()
+        assertEquals("false", output(help ?: error("help waited for the analysis")).str("unsent"))
+    }
+
+    @Test
+    fun aRefusedCallForHelpIsSaidWithItsProjectClosed() {
+        server.refuse = Reply(403, """{"error": "archived", "message": ""}""")
+        run(CallActions.HELP)
+        run(Workspace.CLOSE)
+        assertEquals(listOf("0", "false", "archived"), output(run(CallActions.FLUSH)).let { o -> listOf("waiting", "help", "help_failed").map { o.str(it) } })
     }
 
     @Test

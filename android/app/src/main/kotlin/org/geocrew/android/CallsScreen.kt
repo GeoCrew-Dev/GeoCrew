@@ -1,10 +1,14 @@
 package org.geocrew.android
 
+import android.Manifest
 import android.location.Location
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,18 +54,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.Instant
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -85,7 +90,9 @@ internal fun callIcon(c: JsonObject): ImageVector = when (c.text("kind")) {
 fun CallsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onWay: (Guide) -> Unit) {
     val context = LocalContext.current
     val desk = graph.calls
-    val phone by rememberPhonePosition(remember { mayLocate(context) })
+    var located by remember { mutableStateOf(mayLocate(context)) }
+    val phone by rememberPhonePosition(located)
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { located = mayLocate(context) }
     var words by remember { mutableStateOf("") }
     var rolling by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -104,6 +111,17 @@ fun CallsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onWay: (Gu
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (desk.offline) item(key = "offline") { Text(stringResource(R.string.call_offline), color = MaterialTheme.colorScheme.error) }
             if (desk.oldServer) item(key = "old") { Text(stringResource(R.string.call_fail_old_server), color = MaterialTheme.colorScheme.error) }
+            // Asked for before it is needed: help called for without it tells no one where.
+            if (!located) {
+                item(key = "locate") {
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.call_help_no_permission), color = MaterialTheme.colorScheme.error)
+                            Button(onClick = { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text(stringResource(R.string.call_allow_location)) }
+                        }
+                    }
+                }
+            }
             // One call for help at a time: the one under way is among those below, first.
             if (desk.mine == null) {
                 item(key = "help") {
@@ -153,21 +171,38 @@ private fun HoldForHelp(onHelp: () -> Unit) {
             shape = CircleShape,
             color = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
-            modifier = Modifier.size(172.dp).semantics { contentDescription = label }.pointerInput(Unit) {
-                detectTapGestures(onPress = {
+            modifier = Modifier.size(172.dp).semantics {
+                contentDescription = label
+                role = Role.Button
+                // A screen reader's double tap and hold; a double tap alone does not call everyone out.
+                onLongClick(label) {
+                    done()
+                    true
+                }
+            }.pointerInput(Unit) {
+                // The finger may move, in a glove or walking: every move is taken here, so the page under it does not
+                // scroll and take the touch away. Only letting go calls it off.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
                     val filling = scope.launch {
                         held.animateTo(1f, tween(HOLD_MS, easing = LinearEasing))
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         done()
                         held.snapTo(0f)
                     }
-                    tryAwaitRelease()
-                    // Let go in time, nothing was sent; the ring runs back.
-                    if (held.value < 1f) {
-                        filling.cancel()
-                        scope.launch { held.animateTo(0f, tween(200)) }
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        // Let go in time, nothing was sent; the ring runs back.
+                        if (held.value < 1f) {
+                            filling.cancel()
+                            scope.launch { held.animateTo(0f, tween(200)) }
+                        }
                     }
-                })
+                }
             },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(16.dp)) {
@@ -205,10 +240,13 @@ private fun CallCard(project: String, c: JsonObject, desk: CallDesk, phone: Loca
             }
             c.text("text")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             if (c.text("failed") != null) {
-                Text(stringResource(R.string.call_failed_line, callFailure(c.text("failed").orEmpty())), color = alarm)
+                Text(if (kind == "help" && mine) callLine(c) else stringResource(R.string.call_failed_line, callFailure(c.text("failed").orEmpty())), color = alarm)
+            } else if (c.text("in_the_way") != null) {
+                Text(if (kind == "help" && mine && open) callInTheWay(c.text("in_the_way")) else stringResource(R.string.call_unsent), color = alarm)
             } else if (c.text("unsent") == "true") {
                 Text(stringResource(if (kind == "help" && mine && open) R.string.call_help_unsent else R.string.call_unsent), color = alarm)
             }
+            if (c.text("no_room") == "true") Text(stringResource(R.string.call_no_room), color = alarm)
             c.text("due")?.let { due ->
                 val by = stringResource(if (kind == "rollcall") R.string.call_roll_by_when else R.string.call_outing_until, clock(due))
                 val gone = when {
@@ -221,7 +259,8 @@ private fun CallCard(project: String, c: JsonObject, desk: CallDesk, phone: Loca
                 gone?.let { Text(it, color = alarm) }
             }
             if (kind == "help") {
-                if (open && mine && placeOf(c) == null) Text(stringResource(R.string.call_help_no_place), color = alarm)
+                // Without the permission no place ever comes: not said as if one did.
+                if (open && mine && placeOf(c) == null) Text(stringResource(if (mayLocate(LocalContext.current)) R.string.call_help_no_place else R.string.call_help_no_permission), color = alarm)
                 if (open && c.text("unsent") != "true" || c.people("answers").isNotEmpty()) Text(seenBy(c), style = MaterialTheme.typography.bodyMedium)
             }
             if (!mine) metresToCall(c, phone?.let { Shapes.Xy(it.longitude, it.latitude) })?.takeIf { open }?.let { Text(stringResource(R.string.task_distance, distanceText(it))) }
@@ -280,7 +319,10 @@ internal fun CallAnswers(c: JsonObject, onWay: ((JsonObject) -> Unit)? = null) {
 private fun CallForm(outing: Boolean, desk: CallDesk, onDismiss: () -> Unit, onSend: (String, Instant) -> Unit) {
     val usual = stringResource(R.string.call_roll_default)
     var text by remember { mutableStateOf(if (outing) "" else usual) }
-    var due by remember { mutableStateOf(usualDue(outing, Instant.now(), ZoneId.systemDefault())) }
+    // When someone is back is theirs to say: a time put there for them may go out as if they had.
+    var due by remember { mutableStateOf(if (outing) null else rollDue(Instant.now())) }
+    val now = rememberMinute()
+    val past = due?.isAfter(now) == false
     AppDialog(
         onDismissRequest = { if (outing && text.isBlank()) onDismiss() },
         title = { Text(stringResource(if (outing) R.string.call_outing else R.string.call_roll)) },
@@ -290,22 +332,19 @@ private fun CallForm(outing: Boolean, desk: CallDesk, onDismiss: () -> Unit, onS
                 OutlinedTextField(text, { text = it.take(MAX_TASK_TEXT) }, label = { Text(stringResource(if (outing) R.string.call_outing_where else R.string.call_roll_text)) }, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(if (outing) R.string.call_outing_due else R.string.call_roll_due), style = MaterialTheme.typography.titleSmall)
                 DueRow(due, clears = false) { at -> at?.let { due = it } }
+                // Past already, everyone's phone would ring at once.
+                if (past) Text(stringResource(R.string.call_due_past), color = MaterialTheme.colorScheme.error)
                 if (outing) Text(stringResource(R.string.call_outing_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSend(text, due) }, enabled = !desk.busy && (!outing || text.isNotBlank())) { Text(stringResource(if (outing) R.string.call_outing_send else R.string.call_roll_send)) }
+            TextButton(onClick = { due?.takeIf { it.isAfter(Instant.now()) }?.let { onSend(text, it) } }, enabled = !desk.busy && due != null && !past && (!outing || text.isNotBlank())) { Text(stringResource(if (outing) R.string.call_outing_send else R.string.call_roll_send)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
-/** The time a form starts with at [now]: half an hour for a roll call; for an outing six in the evening, or two hours on when that is nearer than an hour or past. On a whole five minutes. */
-internal fun usualDue(outing: Boolean, now: Instant, zone: ZoneId): Instant {
-    val evening = ZonedDateTime.of(now.atZone(zone).toLocalDate(), LocalTime.of(18, 0), zone).toInstant()
-    if (outing && evening.isAfter(now.plusSeconds(3_600))) return evening
-    val on = now.plusSeconds(if (outing) 7_200 else 1_800).epochSecond
-    return Instant.ofEpochSecond((on + 299) / 300 * 300)
-}
+/** The time a roll call starts with at [now]: half an hour on, on a whole five minutes. */
+internal fun rollDue(now: Instant): Instant = Instant.ofEpochSecond((now.epochSecond + 1_800 + 299) / 300 * 300)
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

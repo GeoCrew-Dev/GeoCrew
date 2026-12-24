@@ -88,6 +88,15 @@
     <string name="call_help_hint">全组的手机都会响，看得到你在哪</string>
     <string name="call_help_text">说一句（可以不写）</string>
     <string name="call_help_unsent">求助还没发出去，正在一直重试。让同勘开着，往有信号的地方走</string>
+    <string name="call_help_failed">求助发不出去：%1$s</string>
+    <string name="call_help_in_the_way">求助还没发出去：这个网络到不了服务器。先登录 Wi-Fi，或者换成流量。正在一直重试</string>
+    <string name="call_help_old_server">求助还没发出去：服务器的版本太旧，或者这个网络要先登录。用别的办法联系，同勘还在重试</string>
+    <string name="call_fail_in_the_way">这个网络到不了服务器：先登录 Wi-Fi，或者换成流量</string>
+    <string name="call_help_no_permission">没有定位权限，队友看不到你在哪</string>
+    <string name="call_allow_location">允许定位</string>
+    <string name="call_no_room">手机存满了。别关同勘，关了就不再发</string>
+    <string name="call_due_past">这个时间已经过了</string>
+    <string name="call_answer_unsent">你的回应还没发出去</string>
     <string name="call_help_sent">求助已经发出去了</string>
     <string name="call_help_no_one">还没有人看到</string>
     <string name="call_help_counts">%1$d 人看到了，%2$d 人正在过去</string>

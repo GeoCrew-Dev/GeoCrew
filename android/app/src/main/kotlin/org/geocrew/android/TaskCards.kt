@@ -306,6 +306,14 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
     )
 }
 
+/** The time the clock starts at for [day], at [now]: six in the evening, or when that is nearer than an hour or past, two hours on, still that day. */
+internal fun usualTime(day: LocalDate, now: ZonedDateTime): LocalTime {
+    val evening = LocalTime.of(18, 0)
+    if (day != now.toLocalDate() || now.toLocalTime().isBefore(LocalTime.of(17, 0))) return evening
+    val on = now.plusHours(2)
+    return if (on.toLocalDate() == day) LocalTime.of(on.hour, on.minute / 5 * 5) else LocalTime.of(23, 55)
+}
+
 /** A moment to choose, shown and changed: a day, then a time of it. [clears]: none may be chosen too. */
 @Composable
 internal fun DueRow(due: Instant?, clears: Boolean, onDue: (Instant?) -> Unit) {
@@ -324,7 +332,7 @@ internal fun DueRow(due: Instant?, clears: Boolean, onDue: (Instant?) -> Unit) {
         }
     }
     day?.let { d ->
-        TimeDialog(due?.atZone(zone)?.toLocalTime() ?: LocalTime.of(18, 0), onDismiss = { day = null }) { time ->
+        TimeDialog(due?.atZone(zone)?.toLocalTime() ?: usualTime(d, ZonedDateTime.now(zone)), onDismiss = { day = null }) { time ->
             day = null
             onDue(ZonedDateTime.of(d, time, zone).toInstant())
         }

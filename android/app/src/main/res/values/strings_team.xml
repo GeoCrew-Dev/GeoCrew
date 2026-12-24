@@ -88,6 +88,15 @@
     <string name="call_help_hint">Everyone’s phone rings, and shows where you are</string>
     <string name="call_help_text">A few words (optional)</string>
     <string name="call_help_unsent">Your call for help has NOT gone out. It is tried again and again: keep GeoCrew open and move to where there is signal</string>
+    <string name="call_help_failed">Your call for help cannot go out: %1$s</string>
+    <string name="call_help_in_the_way">Your call for help has not gone out: this network does not reach the server. Sign in to the Wi-Fi, or switch to mobile data. Still trying</string>
+    <string name="call_help_old_server">Your call for help has not gone out: the server is too old, or this network wants a sign-in first. Reach them another way; still trying</string>
+    <string name="call_fail_in_the_way">This network does not reach the server: sign in to the Wi-Fi, or switch to mobile data</string>
+    <string name="call_help_no_permission">GeoCrew may not use the location: teammates cannot see where you are</string>
+    <string name="call_allow_location">Allow location</string>
+    <string name="call_no_room">The phone’s storage is full. Do not close GeoCrew, or this will not be sent</string>
+    <string name="call_due_past">This time has passed</string>
+    <string name="call_answer_unsent">your answer has not gone out yet</string>
     <string name="call_help_sent">Your call for help is out</string>
     <string name="call_help_no_one">No one has seen it yet</string>
     <string name="call_help_counts">Seen by %1$d, %2$d on the way</string>

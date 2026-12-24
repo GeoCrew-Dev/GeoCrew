@@ -54,7 +54,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     /** [jpeg], a picture of online project [name]'s map as it was left, kept sealed for its card; the file goes. */
     fun keepCardPicture(name: String, jpeg: File) = projects.keepCardPicture(name, jpeg)
 
-    /** The open project, if any. Read it inside an action, while no other runs. */
+    /** The open project, if any. Read it inside an action, while no other runs; an urgent one reads only what it is. */
+    @Volatile
     var current: Project? = null
         private set
 

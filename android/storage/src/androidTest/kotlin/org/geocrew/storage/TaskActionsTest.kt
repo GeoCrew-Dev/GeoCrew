@@ -230,9 +230,13 @@ class TaskActionsTest {
         server.refuse = Reply(503, "busy")
         assertEquals("2", output(run(TaskActions.FLUSH)).str("left"))
         assertNull(mine("t1").str("failed"), "the server's own trouble is no refusal")
+        // A Wi-Fi's sign-in page is no refusal: the report, and its photos, go another time.
+        server.refuse = Reply(403, "<html>login</html>")
+        assertEquals("2", output(run(TaskActions.FLUSH)).str("left"))
+        assertNull(mine("t1").str("failed"))
         server.refuse = Reply(404, """{"error": "not_found", "message": ""}""")
         run(TaskActions.FLUSH)
-        assertEquals(3, server.reports.size, "the first refusal does not hold up the next")
+        assertEquals(4, server.reports.size, "the first refusal does not hold up the next")
         server.refuse = null
         serve(3, gone = "\"t1\"")
         val shown = list()
@@ -240,7 +244,7 @@ class TaskActionsTest {
         assertEquals("true", shown.tasks().first { it.str("id") == "t1" }.str("gone"))
         // Not sent again by itself; put away once read.
         run(TaskActions.FLUSH)
-        assertEquals(3, server.reports.size)
+        assertEquals(4, server.reports.size)
         run(TaskActions.DISCARD, """{"task": "t1"}""")
         assertEquals(listOf("t2"), list("""{"cached": true}""").tasks().map { it.str("id") })
         // Kept across a restart of the app: the files say it all.

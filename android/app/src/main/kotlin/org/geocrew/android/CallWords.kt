@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.WayTo
+import org.geocrew.storage.CallActions
 
 // What the calls of call.list are in words, and which of them the strip over every screen tells of.
 
@@ -65,6 +66,9 @@ internal fun callLine(c: JsonObject): String {
     return when (c.text("kind")) {
         "help" -> when {
             !mine -> stringResource(R.string.call_help_by, callerOf(c))
+            // Refused, it is not tried on: walking to where there is signal would not help.
+            c.text("failed") != null -> stringResource(R.string.call_help_failed, callFailure(c.text("failed").orEmpty()))
+            c.text("in_the_way") != null -> callInTheWay(c.text("in_the_way"))
             c.flag("unsent") -> stringResource(R.string.call_help_unsent)
             else -> stringResource(R.string.call_help_sent) + " · " + seenBy(c)
         }
@@ -72,6 +76,10 @@ internal fun callLine(c: JsonObject): String {
         else -> if (mine) stringResource(R.string.call_outing_late_mine) else stringResource(R.string.call_outing_late, callerOf(c), clock(c.text("due")))
     }
 }
+
+/** Why a call for help is still on this phone though there is a network: [code] says what answers in the server's place. */
+@Composable
+internal fun callInTheWay(code: String?): String = stringResource(if (code == CallActions.OLD_SERVER) R.string.call_help_old_server else R.string.call_help_in_the_way)
 
 /** Who has seen the call for help [c], and who is on the way, counted. */
 @Composable

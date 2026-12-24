@@ -109,7 +109,8 @@ class TaskActions(
             } else {
                 Place((p["geometry"] as? JsonObject) ?: return@TaskAction ActionResult.Failed(NOWHERE, "a task is somewhere: give a geometry or a feature"), null)
             }
-            val made = c.tasks.create(c.account.workspace, c.account.token, UUID.randomUUID().toString(), text, p.time("due"), place.geometry, place.ref, p.strings("assignees").orEmpty())
+            // Tried again with the same [id] after an answer that was lost, it is the same task there.
+            val made = c.tasks.create(c.account.workspace, c.account.token, p.text("id") ?: UUID.randomUUID().toString(), text, p.time("due"), place.geometry, place.ref, p.strings("assignees").orEmpty())
             answered(c, made)
         },
         TaskAction(
@@ -243,8 +244,8 @@ class TaskActions(
                 } catch (e: IOException) {
                     break
                 } catch (e: ServerError) {
-                    // The server's own trouble, or the phone's sign-in's: it goes another time.
-                    if (e.status >= 500 || e.status == 429 || e.status == 401) break
+                    // The server's own trouble, the phone's sign-in's, or not the server's word at all (a Wi-Fi to sign in to): it goes another time.
+                    if (!e.own || e.status >= 500 || e.status == 429 || e.status == 401) break
                     refused[r.id] = e
                     putReports(c.project, reports(c.project).map { if (it.id == r.id) it.copy(failed = e.code) else it })
                 }
@@ -465,7 +466,7 @@ class TaskActions(
         private val LIST_PARAMS = obj("", """"cached": {"type": "boolean"}, "again": {"type": "boolean"}""")
         private val CREATE_PARAMS = obj(
             "\"text\", \"assignees\"",
-            """$TEXT, $DUE, $WHO, "geometry": {"type": "object", "required": ["type", "coordinates"], "properties": {"type": {"type": "string"}, "coordinates": {"type": "array"}}},
+            """"id": {"type": "string", "format": "uuid"}, $TEXT, $DUE, $WHO, "geometry": {"type": "object", "required": ["type", "coordinates"], "properties": {"type": {"type": "string"}, "coordinates": {"type": "array"}}},
                 "feature": {"type": "object", "required": ["layer", "fid"], "properties": {"layer": {"type": "string"}, "fid": {"type": "integer"}}}""",
         )
         private val UPDATE_PARAMS = obj("\"task\"", """$TASK, $TEXT, $DUE, $WHO, "version": {"type": "integer"}""")

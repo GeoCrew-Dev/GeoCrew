@@ -1,7 +1,9 @@
 package org.geocrew.android
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -52,13 +54,18 @@ class CallWordsTest {
     }
 
     @Test
-    fun theTimeAFormStartsWith() {
-        val zone = ZoneId.of("Asia/Shanghai")
-        fun due(outing: Boolean, at: String) = usualDue(outing, Instant.parse(at), zone).toString()
-        assertEquals("2026-12-24T10:00:00Z", due(true, "2026-12-24T01:12:00Z")) // 09:12 there: six in the evening
-        assertEquals("2026-12-24T11:35:00Z", due(true, "2026-12-24T09:31:00Z")) // 17:31: 19:31 and on to the five minutes
-        assertEquals("2026-12-24T01:45:00Z", due(false, "2026-12-24T01:12:00Z"))
-        assertEquals("2026-12-24T01:45:00Z", due(false, "2026-12-24T01:15:00Z"))
+    fun theTimeARollCallStartsWith() {
+        assertEquals("2026-12-24T01:45:00Z", rollDue(Instant.parse("2026-12-24T01:12:00Z")).toString())
+        assertEquals("2026-12-24T01:45:00Z", rollDue(Instant.parse("2026-12-24T01:15:00Z")).toString())
+    }
+
+    @Test
+    fun theTimeTheClockStartsAt() {
+        fun at(now: String, day: String = "2026-12-24") = usualTime(LocalDate.parse(day), ZonedDateTime.parse("2026-12-24T$now+08:00")).toString()
+        assertEquals("18:00", at("09:12:00"))
+        assertEquals("19:30", at("17:31:00"))
+        assertEquals("23:55", at("22:40:00"), "not a time already past")
+        assertEquals("18:00", at("22:40:00", day = "2026-12-25"))
     }
 
     @Test
