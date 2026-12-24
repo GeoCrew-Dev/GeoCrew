@@ -213,4 +213,22 @@
     </plurals>
     <string name="crs_beijing_datum">只有鄂尔多斯、塔里木、珠江口、北部湾、黄海换得准，别处可能差几十米</string>
     <string name="tool_torn">图层一部分在鄂尔多斯、塔里木、珠江口、北部湾或黄海（有北京 54 的换算参数），一部分在外面（没有）：在边界上里外错开了 45 到 75 米，跨边界的线会折一下。要对齐，在「实际是什么坐标系」里填当地的七参数，再转一次。</string>
+    <string name="form_leave_title">不保存就关掉？</string>
+    <string name="form_leave">刚才写的字、加的照片、改的坐标都不留。</string>
+    <string name="form_leave_do">不保存，关掉</string>
+    <string name="half_title">上次有没存的</string>
+    <string name="half_point">%2$s，在「%1$s」里放了一个点，表单还没存。</string>
+    <string name="half_feature">%2$s，「%1$s」里有一个要素改了，还没存。</string>
+    <string name="half_drawing_line">%2$s，在「%1$s」里画了一半的线。</string>
+    <string name="half_drawing_area">%2$s，在「%1$s」里画了一半的面。</string>
+    <string name="half_line">%2$s，在「%1$s」里画好了一条线，表单还没存。</string>
+    <string name="half_area">%2$s，在「%1$s」里画好了一个面，表单还没存。</string>
+    <string name="half_go_on">接着填</string>
+    <string name="half_drop">不要了</string>
+    <string name="half_layer_gone">这个图层已经不在了。可以放到别的图层，或者把写过的字复制下来。</string>
+    <string name="half_feature_gone">这个要素已经不在了（可能是队友删的）。写过的字可以复制下来。</string>
+    <string name="half_copy">复制写过的字</string>
+    <string name="half_other_layer">放到别的图层</string>
+    <string name="half_pick_layer">放到哪个图层</string>
+    <string name="half_homeless">这些字段改了名或者删了，上次写在里面的字放不回去。要的话，复制到别的字段里：</string>
 </resources>

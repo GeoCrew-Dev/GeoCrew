@@ -224,4 +224,22 @@
     </plurals>
     <string name="crs_beijing_datum">Converts well only in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf and the Yellow Sea; elsewhere it may be tens of metres off</string>
     <string name="tool_torn">Part of the layer is in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, where Beijing 1954 has parameters to convert by, and part outside, where it has none: at the edge the two are 45 to 75 m apart, and a line across it bends. To bring them together, give the place’s seven parameters under “What it is really in” and convert again.</string>
+    <string name="form_leave_title">Close without saving?</string>
+    <string name="form_leave">What you just wrote, the photos you added and the coordinates you changed are not kept.</string>
+    <string name="form_leave_do">Close, don’t save</string>
+    <string name="half_title">Something was not saved</string>
+    <string name="half_point">%2$s: a point placed in “%1$s”, its form not saved.</string>
+    <string name="half_feature">%2$s: changes to a feature in “%1$s”, not saved.</string>
+    <string name="half_drawing_line">%2$s: a line in “%1$s”, half drawn.</string>
+    <string name="half_drawing_area">%2$s: an area in “%1$s”, half drawn.</string>
+    <string name="half_line">%2$s: a line drawn in “%1$s”, its form not saved.</string>
+    <string name="half_area">%2$s: an area drawn in “%1$s”, its form not saved.</string>
+    <string name="half_go_on">Go on with it</string>
+    <string name="half_drop">Discard it</string>
+    <string name="half_layer_gone">That layer is not there any more. Put it into another layer, or copy what you wrote.</string>
+    <string name="half_feature_gone">That feature is not there any more; a teammate may have deleted it. You can copy what you wrote.</string>
+    <string name="half_copy">Copy what I wrote</string>
+    <string name="half_other_layer">Put into another layer</string>
+    <string name="half_pick_layer">Into which layer</string>
+    <string name="half_homeless">These fields were renamed or deleted, so what you wrote in them has no place. Copy it into another field if you want it:</string>
 </resources>

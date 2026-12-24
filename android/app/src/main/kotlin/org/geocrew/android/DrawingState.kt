@@ -35,6 +35,12 @@ class DrawingState {
         drawing = Drawing(layer, area)
     }
 
+    /** Goes on with a shape from before the app was closed; cancelling it asks. */
+    fun goOn(d: Drawing) {
+        history = listOf(d.copy(vertices = emptyList()))
+        drawing = d
+    }
+
     /**
      * A tap: on a [vertex] picks it (or puts it down); on the [middle] of a
      * side puts a vertex in there, picked; elsewhere puts the pick down, or

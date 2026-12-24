@@ -669,6 +669,17 @@ fun MapScreen(
         project = project,
         onGuide = ::leadTo,
     )
+    HalfDoneKeeper(
+        graph, data, adding, draw, form, edits, drawables,
+        onAgain = adds::placeAgain,
+        onShow = { places ->
+            val map = mapView.awaitMap()
+            val (west, east) = places.minOf { it.first } to places.maxOf { it.first }
+            val (south, north) = places.minOf { it.second } to places.maxOf { it.second }
+            if (east - west + north - south > 1e-6) map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (64 * density).toInt()))
+            else map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(south, west), maxOf(map.cameraPosition.zoom, 16.0)))
+        },
+    )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(graph, open)
     TrackSheets(

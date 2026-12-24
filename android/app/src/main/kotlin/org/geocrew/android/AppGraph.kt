@@ -34,6 +34,7 @@ import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.DraftActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -234,6 +235,7 @@ class AppGraph(private val app: Application) {
         // The analysis tools, each a new layer made from saved features (ADR 0017).
         AnalysisActions(ws).actions.forEach(registry::register)
         CalculateActions(ws).actions.forEach(registry::register)
+        DraftActions(ws).actions.forEach(registry::register)
         StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
