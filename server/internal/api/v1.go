@@ -22,8 +22,8 @@ import (
 // merge and conflicts with members and permissions (sections 4-8),
 // attachments (9), the realtime channel (10), chat (11), the web console
 // (12), the team's AI service (13), tasks (14), calls for help (11.6), reviews
-// (15) and statistics (16).
-var v1Capabilities = []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls", "review", "stats"}
+// (15), statistics (16) and desktop GIS (17).
+var v1Capabilities = []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls", "review", "stats", "ogc"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
@@ -46,6 +46,8 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1CallRoutes(mux)
 	s.v1ReviewRoutes(mux)
 	s.v1StatsRoutes(mux)
+	s.v1OGCTokenRoutes(mux)
+	s.v1OGCRoutes(mux)
 	// The web console itself, at the same address (ADR 0020, 0023).
 	page := webui.Handler()
 	mux.Handle("GET /{$}", page)

@@ -42,6 +42,8 @@ type Server struct {
 
 	// V1 serves protocol v1 next to v0 (M3); nil leaves the v1 routes out.
 	V1 v1.Store
+	// ogcCache keeps where each layer lies, for desktop GIS.
+	ogcCache ogcBoundsCache
 	// Fingerprint is the SHA-256 of the TLS certificate's public key that
 	// phones pin (protocol v1 3.4); empty when the server speaks plain HTTP.
 	Fingerprint string
@@ -185,7 +187,7 @@ func lanOnly(next http.Handler) http.Handler {
 // a team's data may be one members are not to keep.
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasPrefix(r.URL.Path, ogcPath) {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)

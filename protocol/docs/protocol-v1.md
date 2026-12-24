@@ -67,7 +67,6 @@
 | 413 | `batch_too_large` | 一次提交的条数超过 `max_push_batch` |
 | 413 | `too_large` | 请求体或文件超过上限 |
 | 409 | `too_many` | 个数到了上限（17.1） |
-| 501 | `unknown_crs` | 服务端不认识图层的坐标系，换算不了（17.4） |
 | 429 | `rate_limited` | 请求太频繁；`Retry-After` 头写明多少秒后再试 |
 
 提交里单条修改被拒，不按整个请求出错，见 8.1。
@@ -1124,7 +1123,7 @@ QGIS、ArcGIS、GDAL 这些桌面软件用标准接口直接读团队的数据�
 - `POST /ogc-tokens` `{name}`：建一枚，`201`，返回 `{id, name, created_at, token}`。`name` 是给人看的，比如"办公室的 QGIS"，1 到 64 个字。`token` 只在这里返回一次，服务端只存哈希。
   - 要有 `export_data`（4.2），否则 `403 forbidden`：接上桌面软件，数据就能存走。
   - 每人最多 20 枚有效的，再建返回 `409 too_many`；工作区已归档返回 `409 archived`。
-- `GET /ogc-tokens`：`[{id, name, member, created_at, last_used_at}]`，没作废的，先建的在前。每个人看到自己的，组长看到全组的。`last_used_at` 是最近用它的时间，精确到分钟，没用过是 `null`。
+- `GET /ogc-tokens`：`{tokens: [{id, name, member, created_at, last_used_at}], unread: [图层 id]}`。`tokens` 是没作废的，先建的在前，每个人看到自己的，组长看到全组的；`last_used_at` 是最近用它的时间，精确到分钟，没用过是 `null`。`unread` 是请求人能导出、可是桌面软件里不会出现的图层，因为服务端换算不了它的坐标系（17.4），界面上要说一声。
 - `DELETE /ogc-tokens/{id}`：作废，马上生效，`204`。本人和组长可以。别人的、没有的都是 `404 not_found`。
 - 令牌是 `XXXXX-XXXXX-XXXXX-XXXXX`，用的字符和邀请码一样：可能要照着手机屏幕敲进电脑，所以不分大小写，空格和 `-` 可有可无。
 - 这枚令牌在 `/api/v1/` 下没有用（`401`），手机的令牌在 `/ogc` 下也没有用。成员离开或被移出，他的令牌一起失效。
@@ -1163,11 +1162,11 @@ QGIS、ArcGIS、GDAL 这些桌面软件用标准接口直接读团队的数据�
 | `/ogc/collections/{id}/items` | 要素 |
 | `/ogc/collections/{id}/items/{行 id}` | 一个要素 |
 
-- 要素的 `id` 是行的 UUID，属性名是字段名，值的类型照 7.2。另外多两个属性：`collected_by`（采的人的名字）、`collected_at`（采的时间，`made_at`，8.2）。图层自己有同名的字段时，加的这个叫 `collected_by_2`。
+- 要素的 `id` 是行的 UUID，属性名是字段名，值的类型照 7.2。另外多两个属性：`collected_by`（采的人的名字）、`collected_at`（采的时间，`made_at`，8.2，精确到毫秒）。图层自己有同名的字段时，加的这个叫 `collected_by_2`。
 - 没有几何的图层也是一个集合，要素的 `geometry` 是 `null`。附件不在里面。
 - **坐标系**：默认 `http://www.opengis.net/def/crs/OGC/1.3/CRS84`（经度在前）。`crs=` 可以选 CRS84、`EPSG/0/4326`、`EPSG/0/4490`、`EPSG/0/3857`，以及图层自己的坐标系（`storageCrs`，图层的 `crs` 写成 `EPSG:代码` 时才有）；图层自己的坐标系给出的是存着的原数。坐标顺序按各自的定义：4326、4490 和国内的高斯投影都是北在前。回答带 `Content-Crs` 头。
   - 高程照原样放在第三位。
-  - 服务端不认识图层的坐标系（认识的同第 16 节，除了只写明单位是米的那种）、换算不了时，集合照样列出，`description` 里说明，要它的要素返回 `501 unknown_crs`。
+  - 服务端换算不了图层的坐标系时，这个图层不列出（有一个集合读了报错，GDAL 整批复制就停下来），`/ogc` 和 `/ogc/collections` 的 `description` 里写明是哪几个。换算得了的有：WGS 84、CGCS2000、西安 80、北京 54 的经纬度和它们的高斯投影带，UTM，Web 墨卡托，香港 1980，以及 WKT 写的这几种基准上的经纬度和横轴墨卡托。
 - **`items` 的参数**：
   - `limit`：一页最多几个，默认 1000，最多 10000，超过的按 10000 算。要素很大时一页会更少，跟着 `next` 走就是全部。
   - `bbox`：`西,南,东,北`（或者带高程的六个数，高程不看），`bbox-crs` 说是哪个坐标系，默认 CRS84，可以选的和 `crs` 一样，数的顺序也按那个坐标系。西大于东表示跨过 180°。给的是图形真的碰到这个框的，不是外包框碰到就算；没有几何的不给。

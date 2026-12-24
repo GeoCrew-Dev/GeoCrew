@@ -2368,7 +2368,12 @@ paths:
           description: The tokens, oldest first, without the tokens themselves
           content:
             application/json:
-              schema: { type: array, items: { $ref: "#/components/schemas/V1OgcToken" } }
+              schema:
+                type: object
+                required: [tokens, unread]
+                properties:
+                  tokens: { type: array, items: { $ref: "#/components/schemas/V1OgcToken" } }
+                  unread: { type: array, items: { type: string }, description: "Ids of layers the caller may take away that no token reads, as the server cannot convert their coordinate systems" }
     post:
       tags: [v1]
       operationId: v1CreateOgcToken
@@ -2495,7 +2500,6 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "501": { $ref: "#/components/responses/Error" }
   /ogc/collections/{collection}/items/{feature}:
     parameters:
       - $ref: "#/components/parameters/ogcCollection"
@@ -2517,7 +2521,6 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "501": { $ref: "#/components/responses/Error" }
   /api/v1/workspaces/{ws}/tasks:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2867,7 +2870,6 @@ components:
       properties:
         id: { type: string, description: The layer's id }
         title: { type: string }
-        description: { type: string }
         links: { type: array, items: { type: object } }
         extent: { type: object, description: "Of the rows the token's member may take away: spatial.bbox in CRS84, temporal.interval" }
         itemType: { type: string, const: feature }
