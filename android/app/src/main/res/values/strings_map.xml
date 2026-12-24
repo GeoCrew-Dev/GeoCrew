@@ -282,4 +282,94 @@
         <item quantity="one">no corrections for %1$d second</item>
         <item quantity="other">no corrections for %1$d seconds</item>
     </plurals>
+    <string name="photos_title">Photos to points</string>
+    <string name="photos_about">Pick some photos: each becomes a point with the photo on it. A photo that knows where it was taken goes there; one that does not is looked up in a track by its time.</string>
+    <string name="photos_pick">Pick photos</string>
+    <string name="photos_pick_more">Pick more</string>
+    <string name="photos_joined">, </string>
+    <string name="photos_layer">Save into which layer</string>
+    <string name="photos_no_layer">This project has no layer for points yet. Make one first.</string>
+    <string name="photos_new_layer">New layer</string>
+    <string name="photos_pick_layer_first">Pick a layer first</string>
+    <string name="photos_names">Point names</string>
+    <string name="photos_names_on">Go on from the layer’s numbers</string>
+    <string name="photos_names_file">Use the photo’s file name</string>
+    <string name="photos_tracks">Track to look up photos without a position</string>
+    <string name="photos_no_tracks">This project has no track with times. You can pick a GPX file.</string>
+    <string name="photos_track_now">The track being recorded</string>
+    <string name="photos_track_reading">Reading…</string>
+    <string name="photos_track_no_times">No times in it, so it cannot be used</string>
+    <string name="photos_pick_gpx">Pick a GPX file</string>
+    <string name="photos_clock">Was the camera’s clock right?</string>
+    <string name="photos_clock_about">If the camera’s time differs from the phone’s, say by how much. It only matters for photos looked up in a track.</string>
+    <string name="photos_guess_ahead">Camera %1$s fast? Tap here: %2$s</string>
+    <string name="photos_guess_behind">Camera %1$s slow? Tap here: %2$s</string>
+    <string name="photos_behind">Camera was slow</string>
+    <string name="photos_ahead">Camera was fast</string>
+    <string name="photos_hours">Hours</string>
+    <string name="photos_minutes">Min</string>
+    <string name="photos_seconds">Sec</string>
+    <string name="photos_clock_bad">Whole numbers from 0 to 9999 only</string>
+    <string name="photos_list">Photos</string>
+    <string name="photos_reading">Reading…</string>
+    <string name="photos_unreadable">This photo cannot be read</string>
+    <string name="photos_own_place">Has its own position</string>
+    <string name="photos_own_place_off">Has its own position, off by about %1$s m</string>
+    <string name="photos_track_place">Found by the track</string>
+    <string name="photos_no_place">No position in the photo. Pick a track above to look it up by its time</string>
+    <string name="photos_no_place_hidden">No position came with it. If your gallery shows one: grant Files under Settings → Permissions on the home page, then pick it again</string>
+    <string name="photos_no_time">No position in the photo, and no time either</string>
+    <string name="photos_gap">The track was paused or lost when this was taken</string>
+    <string name="photos_before">Taken %1$s before the track began</string>
+    <string name="photos_after">Taken %1$s after the track ended</string>
+    <string name="photos_there">This layer has this photo already</string>
+    <string name="photos_on_map">Show on the map</string>
+    <string name="photos_keeping">Saving photos: %1$d of %2$d</string>
+    <string name="photos_back">Back to change</string>
+    <string name="photos_save_into">Save into “%1$s”</string>
+    <string name="photos_drop_title">Leave without saving?</string>
+    <string name="photos_drop_body">The photos you picked are not points yet. The photos themselves stay as they are.</string>
+    <string name="photos_drop">Leave</string>
+    <string name="photos_stay">Stay</string>
+    <string name="photos_not_kept">Some photos could not be kept, most likely for want of space on the phone. No point was added; make room, then tap again.</string>
+    <string name="photos_added">Added %1$d points to “%2$s”</string>
+    <string name="photos_by_photo_value">Photo</string>
+    <string name="photos_by_track_value">Track, by time</string>
+    <string name="ai_action_feature_add_several">Add features</string>
+    <plurals name="photos_save">
+        <item quantity="one">Save %1$d point</item>
+        <item quantity="other">Save %1$d points</item>
+    </plurals>
+    <plurals name="photos_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="photos_count_own">
+        <item quantity="one">%1$d with a position</item>
+        <item quantity="other">%1$d with a position</item>
+    </plurals>
+    <plurals name="photos_count_track">
+        <item quantity="one">%1$d found by track</item>
+        <item quantity="other">%1$d found by track</item>
+    </plurals>
+    <plurals name="photos_count_nowhere">
+        <item quantity="one">%1$d without a place</item>
+        <item quantity="other">%1$d without a place</item>
+    </plurals>
+    <plurals name="photos_count_going">
+        <item quantity="one">%1$d point to add</item>
+        <item quantity="other">%1$d points to add</item>
+    </plurals>
+    <plurals name="photos_guess_finds">
+        <item quantity="one">finds %1$d photo</item>
+        <item quantity="other">finds %1$d photos</item>
+    </plurals>
+    <plurals name="photos_some_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="photos_shown">
+        <item quantity="one">The orange point is not saved yet</item>
+        <item quantity="other">The %1$d orange points are not saved yet</item>
+    </plurals>
 </resources>

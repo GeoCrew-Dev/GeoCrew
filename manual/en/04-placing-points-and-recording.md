@@ -190,6 +190,30 @@ A video stops like a recording when you switch to another app, and what was film
 
 - **The video was not taken. Try again.**: less than a second does not count; a full phone does this too, so make room first.
 
+## Photos to points
+
+Put a day's photos, from a camera or the phone, on the map at once: each becomes a point with the photo on it.
+
+1. On the map: **Menu** → **Edit** → **Photos to points** → **Pick photos**. Pick as many as you like, and **Pick more** later.
+2. Pick the layer they go into, or **New layer** if there is none for points yet.
+3. Pick the names: **Go on from the layer’s numbers** (D013 after D012), or **Use the photo’s file name**.
+4. The list says of each photo where it will go:
+   - **Has its own position**: most phone photos do. The point goes where the photo was taken.
+   - **No position in the photo**: most camera photos. Under **Track to look up photos without a position**, tick the track you recorded that day: the photo goes where you were at that time. It can be a track saved in this project, the one being recorded, or one from other software with **Pick a GPX file**.
+   - One that cannot be placed says why, and becomes no point. Untick what you do not want.
+5. **Show on the map**: the orange points are the ones to be added. Check them; **Back to change** goes back.
+6. Tap **Save N points**. They are like points placed by hand: one undo takes them all back, and they go into the project's file when you tap **Save** at the top right of the map.
+
+**When the camera's clock was wrong**: a minute off is sixty or seventy metres on foot. Take a photo of the phone's clock showing seconds, compare it with that photo's time, and say how much it differs under **Was the camera’s clock right?**. If the camera was on another time zone, off by whole hours, the page asks **Camera 8 hours fast?**; tap it to fill that in.
+
+Notes:
+
+- Your photos stay as they are; the project keeps a copy.
+- Pick the same photos again and those already on this layer say so, and are not ticked.
+- Photos sent through WeChat or QQ have mostly lost their position and time (sometimes not when sent as originals), and cannot become points.
+- If your gallery shows a position but this page finds none: grant **Files** under **Settings** → **Permissions** on the home page, then pick it again. Without it, Android takes the position out of a photo before handing it to another app.
+- If the layer has the fields for how a point was found, they say **Photo** or **Track, by time**, and how far off it may be.
+
 ## Attitudes
 
 When a layer has two number fields for dip direction and dip, the form has a **Measure attitude** compass button. When adding a field, choose the **Attitude** kind to add both whole-number fields, dip direction and dip, at once.

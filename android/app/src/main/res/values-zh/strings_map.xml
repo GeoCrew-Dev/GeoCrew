@@ -266,4 +266,85 @@
     <plurals name="rtk_strip_silent">
         <item quantity="other">差分断了 %1$d 秒</item>
     </plurals>
+    <string name="photos_title">照片变成点</string>
+    <string name="photos_about">选一批照片，每张照片变成一个点，照片挂在点上。照片里有位置的，就落在那里；没有的，按拍摄时间到轨迹上找。</string>
+    <string name="photos_pick">选照片</string>
+    <string name="photos_pick_more">再选几张</string>
+    <string name="photos_joined">，</string>
+    <string name="photos_layer">存到哪个图层</string>
+    <string name="photos_no_layer">这个工程里还没有放点的图层，先新建一个。</string>
+    <string name="photos_new_layer">新建图层</string>
+    <string name="photos_pick_layer_first">先选存到哪个图层</string>
+    <string name="photos_names">点名</string>
+    <string name="photos_names_on">接着图层里的编号</string>
+    <string name="photos_names_file">用照片的文件名</string>
+    <string name="photos_tracks">没有位置的照片，按哪条轨迹找</string>
+    <string name="photos_no_tracks">这个工程里没有带时间的轨迹。可以选一个 GPX 文件。</string>
+    <string name="photos_track_now">正在记的轨迹</string>
+    <string name="photos_track_reading">正在读…</string>
+    <string name="photos_track_no_times">读不出时间，用不了这条</string>
+    <string name="photos_pick_gpx">选 GPX 文件</string>
+    <string name="photos_clock">相机的钟准不准</string>
+    <string name="photos_clock_about">相机的时间和手机差多少，填在这里。只影响按轨迹找位置的照片。</string>
+    <string name="photos_guess_ahead">相机快了 %1$s？点这里，%2$s</string>
+    <string name="photos_guess_behind">相机慢了 %1$s？点这里，%2$s</string>
+    <string name="photos_behind">相机慢了</string>
+    <string name="photos_ahead">相机快了</string>
+    <string name="photos_hours">小时</string>
+    <string name="photos_minutes">分</string>
+    <string name="photos_seconds">秒</string>
+    <string name="photos_clock_bad">只能填 0 到 9999 的整数</string>
+    <string name="photos_list">照片</string>
+    <string name="photos_reading">正在读…</string>
+    <string name="photos_unreadable">读不出这张照片</string>
+    <string name="photos_own_place">照片里有位置</string>
+    <string name="photos_own_place_off">照片里有位置，误差约 %1$s 米</string>
+    <string name="photos_track_place">按轨迹找到了位置</string>
+    <string name="photos_no_place">照片里没有位置。在上面选一条轨迹，按拍摄时间找</string>
+    <string name="photos_no_place_hidden">没读到位置。相册里能看到它的位置的话：到主页的「设置 → 权限」给「文件」授权，再选一次</string>
+    <string name="photos_no_time">照片里没有位置，也没有拍摄时间</string>
+    <string name="photos_gap">拍的时候轨迹停着或断了，找不到位置</string>
+    <string name="photos_before">轨迹开始前 %1$s拍的，对不上</string>
+    <string name="photos_after">轨迹结束后 %1$s拍的，对不上</string>
+    <string name="photos_there">这个图层里已经有这张照片了</string>
+    <string name="photos_on_map">在地图上看</string>
+    <string name="photos_keeping">正在存照片：%1$d / %2$d</string>
+    <string name="photos_back">回去改</string>
+    <string name="photos_save_into">存进「%1$s」</string>
+    <string name="photos_drop_title">不存了吗？</string>
+    <string name="photos_drop_body">选好的照片还没有变成点。照片本身不受影响。</string>
+    <string name="photos_drop">不存了</string>
+    <string name="photos_stay">留下</string>
+    <string name="photos_not_kept">有照片存不进工程，多半是手机空间不够。一个点也没有加；腾出空间后再点一次就行。</string>
+    <string name="photos_added">加了 %1$d 个点，在「%2$s」里</string>
+    <string name="photos_by_photo_value">照片里的位置</string>
+    <string name="photos_by_track_value">按轨迹时间</string>
+    <string name="ai_action_feature_add_several">添加一批要素</string>
+    <plurals name="photos_save">
+        <item quantity="other">存成 %1$d 个点</item>
+    </plurals>
+    <plurals name="photos_count">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <plurals name="photos_count_own">
+        <item quantity="other">%1$d 张有位置</item>
+    </plurals>
+    <plurals name="photos_count_track">
+        <item quantity="other">%1$d 张按轨迹找到</item>
+    </plurals>
+    <plurals name="photos_count_nowhere">
+        <item quantity="other">%1$d 张找不到位置</item>
+    </plurals>
+    <plurals name="photos_count_going">
+        <item quantity="other">会加 %1$d 个点</item>
+    </plurals>
+    <plurals name="photos_guess_finds">
+        <item quantity="other">能对上 %1$d 张</item>
+    </plurals>
+    <plurals name="photos_some_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
+    <plurals name="photos_shown">
+        <item quantity="other">橙色的 %1$d 个点还没存</item>
+    </plurals>
 </resources>

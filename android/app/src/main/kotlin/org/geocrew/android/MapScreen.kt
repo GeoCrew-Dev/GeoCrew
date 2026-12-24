@@ -74,6 +74,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.maps.Credit as MapCredit
 import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
+import org.geocrew.core.project.tracks.PhotoPlace
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
@@ -517,6 +518,7 @@ fun MapScreen(
             MapTool.MEASURE_AREA -> measures.startOrStop(MeasureMode.AREA)
             MapTool.AZIMUTH -> measures.startOrStop(MeasureMode.AZIMUTH)
             MapTool.PICK -> measures.startOrStop(MeasureMode.PICK)
+            MapTool.PHOTOS -> graph.photoPoints = graph.photoPoints?.takeIf { it.project == project }?.also { it.onMap = false } ?: PhotoPoints(project)
             MapTool.CIRCLE -> measures.startOrStop(MeasureMode.CIRCLE)
             MapTool.CLINOMETER -> open.clinometer = true
             MapTool.LINEATION -> open.lineation = true
@@ -550,6 +552,31 @@ fun MapScreen(
             MapTool.WEB_LOGIN -> open.webLogin = true
             MapTool.LAN -> open.lan = true
             MapTool.CLOSE_PROJECT -> requestLeave()
+        }
+    }
+
+    // Photos on their way to becoming points: on their page, or shown on the map.
+    val photos = graph.photoPoints?.takeIf { it.project == project && data.id != null }
+    val going = photos?.takeIf { it.onMap }?.let { batch -> batch.fates(remember(batch.using, batch.lines.toMap()) { batch.line() }).filter { it.goes } }.orEmpty()
+    MapPreview(mapView, shown.styleLoads, going)
+    var photoLayer by remember { mutableStateOf(false) }
+    val notKeptText = stringResource(R.string.photos_not_kept)
+    val photoHow = mapOf(PhotoPlace.By.PHOTO to stringResource(R.string.photos_by_photo_value), PhotoPlace.By.TRACK to stringResource(R.string.photos_by_track_value))
+    val photosAddedText = stringResource(R.string.photos_added)
+    fun savePhotos(batch: PhotoPoints, wanted: List<PhotoFate>) {
+        val layer = batch.layer ?: return
+        if (batch.kept != null || wanted.isEmpty()) return
+        scope.launch {
+            val files = batch.store(context, graph, wanted)
+            if (files == null) {
+                data.failure = notKeptText
+                return@launch
+            }
+            val places = wanted.map { it.place!!.spot!!.let { s -> s.longitude to s.latitude } }
+            if (!edits.addPoints(layer, places, photoValues(data.collections[layer], wanted, batch.numbered) { photoHow.getValue(it) }, files)) return@launch
+            graph.photoPoints = null
+            fit(mapView.awaitMap(), previewFeatures(wanted), density)
+            snackbar.showSnackbar(photosAddedText.format(wanted.size, layer), duration = SnackbarDuration.Long)
         }
     }
 
@@ -624,6 +651,12 @@ fun MapScreen(
                 form.replay?.takeIf { !adding.placing && draw.drawing == null && measuring.mode == null }?.let { again ->
                     ReplayPanel(mapView, shown.styleLoads, again, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size)) { form.replay = null }
                 }
+                photos?.takeIf { it.onMap && !adding.placing && draw.drawing == null }?.let { batch ->
+                    PhotoPointsPanel(
+                        going.size, batch.kept, batch.layer, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
+                        onBack = { batch.onMap = false }, onSave = { savePhotos(batch, going) },
+                    )
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,
@@ -689,6 +722,38 @@ fun MapScreen(
                 adding.averaging = false
                 scope.launch { placeAt(fix) }
             }
+        }
+    }
+    photos?.takeIf { !it.onMap }?.let { batch ->
+        PhotoPointsPage(
+            graph, batch,
+            layers = drawables.filter { it.visible && it.geometry == "POINT" },
+            track = ownTrack,
+            nameOf = { layer, fid -> featureOf(data.collections[layer], fid)?.let { f -> featureName(f["properties"] as? JsonObject, data.collections[layer], null) } },
+            named = { nameField(data.collections[it]) != null },
+            onNewLayer = { photoLayer = true },
+            onMap = {
+                batch.onMap = true
+                scope.launch { fit(mapView.awaitMap(), previewFeatures(batch.fates(batch.line()).filter { it.goes }), density) }
+            },
+            onSave = { savePhotos(batch, it) },
+            onDismiss = { graph.photoPoints = null },
+        )
+        if (photoLayer) {
+            NewLayerDialog(
+                existing = data.layers.mapNotNull { it.name() },
+                suggested = stringResource(R.string.layer_default_name),
+                onDismiss = { photoLayer = false },
+                onCreate = { name, srs, _ ->
+                    photoLayer = false
+                    edits.once {
+                        val params = buildJsonObject { put("name", name); put("language", AppLanguage.speaking(context)); srs?.let { put("srs", it) } }
+                        if (edits.make(Workspace.LAYER_CREATE, params) != null) batch.layer = name
+                    }
+                },
+                graph = graph,
+                near = shown.center?.let { it.longitude to it.latitude },
+            )
         }
     }
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })

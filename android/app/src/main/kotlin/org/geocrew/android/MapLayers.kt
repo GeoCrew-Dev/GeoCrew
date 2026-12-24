@@ -176,6 +176,7 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.circleStrokeWidth(3f),
         ),
     )
+    addPreviewLayer(style)
     addTrackLayers(style)
     addGuideLayer(style)
     addTeamLayers(style)

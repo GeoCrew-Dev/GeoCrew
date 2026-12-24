@@ -127,6 +127,12 @@ class AppGraph(private val app: Application) {
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
 
+    /** Photos on their way to becoming points, until they are in or the user gives them up. */
+    internal var photoPoints by mutableStateOf<PhotoPoints?>(null)
+
+    /** A walk through the app has photos of its own here, in place of the system's picker. */
+    internal var photoPicker: (() -> List<android.net.Uri>)? = null
+
     /** A web console login the phone was asked for by its QR code, until a team project takes it. */
     var webLink by mutableStateOf<WebLink?>(null)
 
@@ -211,6 +217,7 @@ class AppGraph(private val app: Application) {
         mapSourceActions.actions.forEach(registry::register)
         mapListActions.actions.forEach(registry::register)
         receiverActions.actions.forEach(registry::register)
+        PhotoActions { root }.actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.

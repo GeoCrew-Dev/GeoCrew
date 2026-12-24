@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -240,26 +241,58 @@ internal class MapEdits(
         }
     }
 
+    /** Points [at] places in degrees into [layer], each with its values and files, all in one step of undo; whether they are in, and said when not. Waits for what is being done. */
+    suspend fun addPoints(layer: String, at: List<Pair<Double, Double>>, values: List<JsonObject>, files: List<JsonObject>): Boolean = data.busy.withLock {
+        if (!startEditing(layer)) return@withLock false
+        val own = data.layers.firstOrNull { it.name() == layer }?.text("srs") ?: Crs.LONGITUDE_LATITUDE
+        val places = if (Crs.same(own, Crs.LONGITUDE_LATITUDE)) at.map { (x, y) -> round7(x) to round7(y) } else moved(at, own)
+        if (places == null) {
+            data.failure = words.outside
+            return@withLock false
+        }
+        act(
+            Editing.ADD_SEVERAL,
+            buildJsonObject {
+                put("layer", layer)
+                putJsonArray("features") {
+                    for ((i, place) in places.withIndex()) add(
+                        buildJsonObject {
+                            put("geometry", point(place))
+                            put("properties", values[i])
+                            put("attachments", JsonArray(listOf(files[i])))
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    // Places in degrees in CRS [to]; null when any of them does not convert.
+    private suspend fun moved(degrees: List<Pair<Double, Double>>, to: String): List<Pair<Double, Double>>? {
+        val done = invoke(
+            Workspace.CRS_TRANSFORM,
+            buildJsonObject {
+                put("from", Crs.LONGITUDE_LATITUDE)
+                put("to", to)
+                putJsonArray("xy") { for ((x, y) in degrees) { add(x); add(y) } }
+            },
+        )
+        val xy = ((done as? Outcome.Done)?.output?.jsonObject?.get("xy") as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull }
+        if (xy == null || xy.size != degrees.size * 2 || xy.any { it == null || !it.isFinite() }) return null
+        return xy.chunked(2).map { it[0]!! to it[1]!! }
+    }
+
     /** The drawn vertices in the layer's CRS, as GeoJSON; null (and said) when they don't convert. */
     private suspend fun shapeInLayer(d: Drawing): JsonObject? {
         val own = data.layers.firstOrNull { it.name() == d.layer }?.text("srs") ?: Crs.LONGITUDE_LATITUDE
         // Degrees are kept to the seventh decimal; converted ones keep full precision, so a projected layer's vertices come back as they were.
         if (Crs.same(own, Crs.LONGITUDE_LATITUDE)) return shapeGeoJson(d.vertices.map { round7(it.longitude) to round7(it.latitude) }, d.area)
-        val degrees = d.vertices.map { it.longitude to it.latitude }
-        val moved = invoke(
-            Workspace.CRS_TRANSFORM,
-            buildJsonObject {
-                put("from", Crs.LONGITUDE_LATITUDE)
-                put("to", own)
-                putJsonArray("xy") { for ((x, y) in degrees) { add(x); add(y) } }
-            },
-        )
-        val xy = ((moved as? Outcome.Done)?.output?.jsonObject?.get("xy") as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull }
-        if (xy == null || xy.size != degrees.size * 2 || xy.any { it == null || !it.isFinite() }) {
+        val xy = moved(d.vertices.map { it.longitude to it.latitude }, own)
+        if (xy == null) {
             data.failure = words.outside
             return null
         }
-        return shapeGeoJson(xy.chunked(2).map { it[0]!! to it[1]!! }, d.area)
+        return shapeGeoJson(xy, d.area)
     }
 
     fun reshape(d: Drawing) = once {

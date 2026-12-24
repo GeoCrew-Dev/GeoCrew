@@ -37,7 +37,7 @@ fun mapToolState(
     return when (tool) {
         MapTool.UNDO -> plain.copy(enabled = history.first)
         MapTool.REDO -> plain.copy(enabled = history.second)
-        MapTool.ADD_FEATURE -> plain.copy(enabled = opened)
+        MapTool.ADD_FEATURE, MapTool.PHOTOS -> plain.copy(enabled = opened)
         MapTool.SNAP -> plain.copy(on = settings.snapping)
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
