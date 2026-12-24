@@ -28,6 +28,8 @@
 - `cd android && ./gradlew assembleDebug test lintDebug`
 - 仪器测试要连着手机或模拟器：`./gradlew :storage:connectedDebugAndroidTest`。用到原生库的代码放安卓库模块（现在是 `storage`），它们只编译时引用 AAR，由 `app` 打包。
 - 界面走查（ADR 0016）：`app/src/androidTest/` 里像用户一样从打开应用点起，每一步截图。新加、改动的页面都要有一段，写法看 `walk/Walk.kt`。只能在模拟器上跑（会删光工程、改系统设置）：`scripts/device-tests.sh walks`，图在 `build/walks/`；CI 上是产物 `walk-screenshots-api-31-1`、`-31-2`、`-36-1`、`-36-2`（每个安卓版本两台模拟器，各跑一半），下载下来看过才算做完。
+- 快慢和内存：`scripts/speed.sh`，对着 [docs/budgets.md](../docs/budgets.md) 看。地图上的名字每一个是一张小图，超过 2000 个要素的图层只给看得到的画（`MapCrowd.kt`）：给地图加新的一种名字、符号时照着做，不要给每个要素各画一张。
+- 能点的东西都要让读屏软件说得出是什么、开没开：一行里的单选用 `Modifier.choice`，开关用 `Modifier.switched`，单独站着的开关、滑块用 `Modifier.named`（`Components.kt`），`SpokenNamesTest` 会查。
 - 同步客户端和真的服务端联调：在 `server/` 下 `go run ./cmd/geocrew-server -data /tmp/geocrew-live -push=false -tls=off`，再 `GEOCREW_TEST_SERVER=http://127.0.0.1:8080 ./gradlew :core:sync:test --rerun-tasks`；不设这个变量时联调测试跳过。
 - 同步存储在模拟器上和真的服务端联调（照片上传、删除）：服务端同上，加上 `-join-per-minute 1000`（一轮联调里建工作区、加入的次数超过默认的每分钟 10 次，会被限流），再 `./gradlew :storage:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.geocrew.storage.LiveSyncTest -Pandroid.testInstrumentationRunnerArguments.geocrewServer=http://10.0.2.2:8080`；不给 `geocrewServer` 时跳过。
 - 改了同步，再跑一遍三台手机随机乱改的测试：同上，类换成 `LiveConvergenceTest`，`-Pandroid.testInstrumentationRunnerArguments.convergenceSeeds=1..20` 给随机种子的范围（不给是 1..3）；两边不一样时报出种子和每一步。
