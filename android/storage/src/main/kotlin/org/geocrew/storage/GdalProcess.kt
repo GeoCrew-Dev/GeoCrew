@@ -119,13 +119,19 @@ class GdalProcess(private val context: Context) : GdalRunner {
         override fun close() {
             runCatching { context.unbindService(connection) }
             // Unbound first, or Android starts it again.
-            if (pid != 0) Process.killProcess(pid)
+            if (pid == 0) return
+            Process.killProcess(pid)
+            // Until it is gone, the next session could be given the one that is dying.
+            runCatching { repeat(GONE_WITHIN) { if (answers.poll(LOOK_EVERY_MS, TimeUnit.MILLISECONDS)?.gone == true) return } }
         }
     }
 
     private companion object {
         const val LOOK_EVERY_MS = 100L
         const val START_SECONDS = 30L
+
+        /** How many looks to wait for the process to be gone. */
+        const val GONE_WITHIN = 20
     }
 }
 
