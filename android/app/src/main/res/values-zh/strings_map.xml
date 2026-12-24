@@ -352,4 +352,28 @@
     <plurals name="photos_shown">
         <item quantity="other">橙色的 %1$d 个点还没存</item>
     </plurals>
+    <string name="walk_button">沿这条线走</string>
+    <string name="walk_title">沿「%1$s」走</string>
+    <string name="walk_length">全长 %1$s</string>
+    <string name="walk_from">从哪头走</string>
+    <string name="walk_from_start">从起点</string>
+    <string name="walk_from_end">从终点往回</string>
+    <string name="walk_end_away">%1$s（离你 %2$s）</string>
+    <string name="walk_limit">偏出多远提醒</string>
+    <string name="walk_metres">%1$d 米</string>
+    <string name="walk_locked">偏出去时手机会振动，并说往哪边走。锁屏以后也要提醒的话，先点「记录轨迹」。</string>
+    <string name="walk_locked_short">没在记轨迹，锁屏后不提醒</string>
+    <string name="walk_start">开始走</string>
+    <string name="walk_left">还剩 %1$s</string>
+    <string name="walk_done">走了 %1$s</string>
+    <string name="walk_off_now">离线 %1$d 米</string>
+    <string name="walk_off">偏出路线 %1$d 米</string>
+    <string name="walk_off_go">偏出路线 %1$d 米，往%2$s走</string>
+    <string name="walk_back">回到路线上了</string>
+    <string name="walk_arrived">到路线的头了</string>
+    <string name="walk_hush">不说话，只振动</string>
+    <string name="walk_aloud">说出来</string>
+    <string name="walk_turn">反着走</string>
+    <string name="walk_stop">不走了</string>
+    <string name="walk_channel">偏出路线的提醒</string>
 </resources>

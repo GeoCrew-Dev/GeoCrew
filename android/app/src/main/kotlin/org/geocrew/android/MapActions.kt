@@ -48,6 +48,9 @@ interface MapControl {
 
     /** Leads the user on foot to [longitude], [latitude] (WGS84 degrees), called [name]: a line on the map, how far and which way. */
     suspend fun guide(longitude: Double, latitude: Double, name: String)
+
+    /** Leads the user along the line feature [fid] of [layer], from its other end with [backwards]; false when it is no line, or the app may not ask where the phone is. */
+    suspend fun walk(layer: String, fid: Long, backwards: Boolean): Boolean
 }
 
 /**
@@ -140,6 +143,18 @@ class MapActions {
             map.guide(longitude!!, latitude!!, (p["name"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             ActionResult.Done()
         },
+        MapAction(
+            WALK, "Lead along a line",
+            "Leads the user on foot along the line feature fid of layer (a planned route, a track, a line drawn): the map shows how far they have come and how far it still is, and the phone buzzes and speaks when they " +
+                "stray too far from it. From its end to its beginning with backwards",
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "fid"],
+                "properties": {"layer": {"type": "string"}, "fid": {"type": "integer"}, "backwards": {"type": "boolean"}}}""",
+            """{"layer": "路线", "fid": 3}""",
+        ) { map, p ->
+            val layer = (p["layer"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val fid = (p["fid"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: -1
+            if (map.walk(layer, fid, (p["backwards"] as? JsonPrimitive)?.contentOrNull == "true")) ActionResult.Done() else ActionResult.Failed(NO_LINE, "that is no line on the map, or the app may not ask where the phone is")
+        },
         trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project, or goes on with a paused one; the user may first be asked for location", TrackStep.START),
         trackAction(TRACK_PAUSE, "Pause track", "Stops recording the GPS track for a while; it stays, to go on with or to save", TrackStep.PAUSE),
         trackAction(TRACK_RESUME, "Resume track", "Goes on recording a paused GPS track", TrackStep.RESUME),
@@ -190,8 +205,10 @@ class MapActions {
         const val TRACK_FINISH = "track.finish"
         const val MEASURE = "map.measure"
         const val GUIDE = "map.guide"
+        const val WALK = "map.walk"
 
         const val NO_MAP = "no_map"
+        const val NO_LINE = "no_line"
         const val INVALID = "invalid"
         const val NO_TRACK = "no_track"
         const val TRACK_ELSEWHERE = "track_elsewhere"

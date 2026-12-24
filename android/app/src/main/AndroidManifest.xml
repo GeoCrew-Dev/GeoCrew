@@ -32,6 +32,13 @@
     <!-- Whether the network counts the data: nightly builds come down at once only on one that does not. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- The phone's own voice says when the user strays from a line being followed; without this the app cannot see that there is one. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- largeHeap: a project's layers are held whole while it is open, and an imported one may have tens of thousands of features. -->
     <application
         android:name=".GeoCrewApplication"

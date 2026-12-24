@@ -141,7 +141,7 @@ private const val DEGREES_CRS = "EPSG:4490"
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
  * changed; [onDelete] deletes it and [onMove] moves it to another layer;
- * [onShare] sends it into the team's chat, [onWay] shows the way there.
+ * [onShare] sends it into the team's chat, [onWay] shows the way there, [onWalk] leads along it.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS. The fields a layer has for how
  * a point was found ([PositionField]) are then filled in, and emptied again
@@ -171,6 +171,8 @@ fun FeatureForm(
     onReshape: (() -> Unit)? = null,
     // The way to it, for a point already there.
     onWay: (() -> Unit)? = null,
+    // To be led along it, for a line already there.
+    onWalk: (() -> Unit)? = null,
     // A recorded track's times and heights, looked at.
     onTrack: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
@@ -527,6 +529,14 @@ fun FeatureForm(
                             Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.way_button))
+                        }
+                    }
+                    if (onWalk != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onWalk, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.walk_button))
                         }
                     }
                     if (onReshape != null) {

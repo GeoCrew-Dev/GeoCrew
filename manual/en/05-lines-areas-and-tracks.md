@@ -148,6 +148,22 @@ If no points were recorded, you see **No track recorded**.
 - **Phones from Chinese brands**: some brands are strict about apps running in the background, and a long time with the screen off may still stop the recording. For each brand's background settings, see the last section of that brand's page in the install guide on the website. (To be checked: each brand's settings. For now this is not handled specially; see the to-do list.)
 - **Recording for a very long time**: while recording, GeoCrew keeps the phone from going fully to sleep, but for 16 hours at most, so that a track you forget to finish does not drain the battery. Whether a recording longer than 16 hours in one go stops with the screen off after that is still to be checked. Tapping **Pause** and then **Continue** starts the 16 hours again.
 
+## Following a line
+
+A route drawn beforehand, a track somebody else walked, a survey line: the phone can lead you along it. Open the line and tap **Follow this line** in its form.
+
+1. Choose which end to start from: how far you are from each is written there.
+2. Choose how far off is too far: 20, 30, 50 or 100 m.
+3. Tap **Start**. The line turns thick and green on the map; in the panel above it an arrow points the way, with how far it still is, how far you have come and how far off the line you are.
+
+When you stray, the panel turns red and says how far off you are and which way to go, and a line on the map leads back. The phone buzzes (with a notification) and says so aloud, and again after a minute if you are still away. It also tells you when you are back on the line and when you reach its end.
+
+- **To be told with the screen locked, tap Record track first**: a phone does not let an app that records no track go on taking positions once it is locked. The panel says so while no track is being recorded.
+- Tap the loudspeaker on the panel to have it only buzz. A phone with no English voice beeps instead.
+- Tap **Go the other way** to turn round, and **×** to stop. The line itself is not changed.
+- What the position itself may be off does not count as straying: with an error of 15 m, you are 30 m off at 45 m from the line. With an error over 50 m nothing is said.
+- On a line that goes out and back the same way, or crosses itself, you are followed on from where you were, not from the other stretch.
+
 ## Common situations
 
 - **Finish is grey and cannot be tapped**: a line has fewer than two vertices, or an area fewer than three. Add more.

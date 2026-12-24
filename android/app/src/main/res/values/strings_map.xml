@@ -377,4 +377,28 @@
         <item quantity="one">The orange point is not saved yet</item>
         <item quantity="other">The %1$d orange points are not saved yet</item>
     </plurals>
+    <string name="walk_button">Follow this line</string>
+    <string name="walk_title">Follow %1$s</string>
+    <string name="walk_length">%1$s long</string>
+    <string name="walk_from">Start from</string>
+    <string name="walk_from_start">Its beginning</string>
+    <string name="walk_from_end">Its end, backwards</string>
+    <string name="walk_end_away">%1$s (%2$s from you)</string>
+    <string name="walk_limit">Warn when this far off</string>
+    <string name="walk_metres">%1$d m</string>
+    <string name="walk_locked">When you stray, the phone buzzes and says which way to go. To be warned with the screen locked too, start recording a track first.</string>
+    <string name="walk_locked_short">No track recording: no warning with the screen locked</string>
+    <string name="walk_start">Start</string>
+    <string name="walk_left">%1$s to go</string>
+    <string name="walk_done">%1$s done</string>
+    <string name="walk_off_now">%1$d m off</string>
+    <string name="walk_off">%1$d m off the route</string>
+    <string name="walk_off_go">%1$d m off the route, go %2$s</string>
+    <string name="walk_back">Back on the route</string>
+    <string name="walk_arrived">End of the route</string>
+    <string name="walk_hush">Buzz only, do not speak</string>
+    <string name="walk_aloud">Say it aloud</string>
+    <string name="walk_turn">Go the other way</string>
+    <string name="walk_stop">Stop following</string>
+    <string name="walk_channel">Off the route</string>
 </resources>

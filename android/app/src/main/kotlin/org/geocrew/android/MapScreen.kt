@@ -319,7 +319,11 @@ fun MapScreen(
             // The card keeps the picture it had.
         }
         when (val closed = graph.invoke(Workspace.CLOSE)) {
-            is Outcome.Done -> onBack()
+            is Outcome.Done -> {
+                // Nobody could stop it from elsewhere.
+                if (graph.walker.line?.project == project) graph.walker.stop()
+                onBack()
+            }
             else -> data.failure = texts.of(closed)
         }
     }
@@ -429,10 +433,25 @@ fun MapScreen(
     // Leads the user to a place; the phone's position is asked for when the map may not have it yet.
     val guide = graph.guide?.takeIf { it.project == project }
     fun leadTo(to: Guide) {
+        graph.walker.stop()
         graph.guide = to
         if (!mayLocate(context)) askForLocation()
     }
     GuideLine(mapView, shown.styleLoads, guide, phone)
+    val walker = graph.walker
+    val walked = walker.line?.takeIf { it.project == project }
+    WalkLine(mapView, shown.styleLoads, walked, walker.place.takeIf { walked != null }, walker.at)
+    fun walkAlong(line: LineToWalk) {
+        if (receiverOf(context) == null && !mayLocate(context)) {
+            askForLocation()
+            return
+        }
+        // One of the two leads at a time.
+        graph.guide = null
+        form.walkAlong = null
+        walker.start(line)
+    }
+    form.walkAlong?.let { line -> WalkDialog(line, graph.settings, onStart = ::walkAlong, onDismiss = { form.walkAlong = null }) }
 
     // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
     // the screen; each as this screen has it now.
@@ -442,6 +461,11 @@ fun MapScreen(
     val stepTrack by rememberUpdatedState(tracks::step)
     val measureOnMap by rememberUpdatedState(measures::show)
     val leadOnMap by rememberUpdatedState(::leadTo)
+    val walkOnMap by rememberUpdatedState { layer: String, fid: Long, backwards: Boolean ->
+        val feature = featureOf(data.collections[layer], fid)
+        val line = linePartsOf(feature)?.let { LineToWalk(project, featureName(feature?.get("properties") as? JsonObject, data.collections[layer], null) ?: layer, it) }
+        line != null && (receiverOf(context) != null || mayLocate(context)).also { if (it) walkAlong(if (backwards) line.reversed() else line) else askForLocation() }
+    }
     DisposableEffect(graph) {
         val control = object : MapControl {
             override suspend fun showAll() = showEverything().join()
@@ -457,6 +481,8 @@ fun MapScreen(
 
             override suspend fun guide(longitude: Double, latitude: Double, name: String) =
                 withContext(Dispatchers.Main) { leadOnMap(Guide(project, name, longitude, latitude)) }
+
+            override suspend fun walk(layer: String, fid: Long, backwards: Boolean): Boolean = withContext(Dispatchers.Main) { walkOnMap(layer, fid, backwards) }
         }
         graph.mapActions.map = control
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
@@ -658,6 +684,9 @@ fun MapScreen(
                         going.size, batch.kept, batch.layer, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                         onBack = { batch.onMap = false }, onSave = { savePhotos(batch, going) },
                     )
+                }
+                if (walked != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
+                    WalkPanel(walker, graph.settings, heading, tracking = track?.recording == true, modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size))
                 }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(

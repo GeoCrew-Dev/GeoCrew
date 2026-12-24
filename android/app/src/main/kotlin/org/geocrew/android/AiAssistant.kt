@@ -538,6 +538,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.NORTH_UP to R.string.tool_north_up,
     MapActions.MEASURE to R.string.ai_action_map_measure,
     MapActions.GUIDE to R.string.ai_action_map_guide,
+    MapActions.WALK to R.string.walk_button,
     org.geocrew.storage.Workspace.LAYER_COPY to R.string.ai_action_layer_copy,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,

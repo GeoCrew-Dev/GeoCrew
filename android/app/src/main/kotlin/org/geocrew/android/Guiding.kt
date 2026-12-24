@@ -192,7 +192,7 @@ internal fun GuidePanel(guide: Guide, position: Location?, heading: Float?, modi
 }
 
 // The compass gives magnetic north, the way is from true north.
-private fun Location.trueHeading(magnetic: Float?): Double? =
+internal fun Location.trueHeading(magnetic: Float?): Double? =
     magnetic?.let { it.toDouble() + GeomagneticField(latitude.toFloat(), longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
 
 /** Draws the straight line from the phone at [position] to [guide], while there are both; again on each new style ([styleLoads]). */

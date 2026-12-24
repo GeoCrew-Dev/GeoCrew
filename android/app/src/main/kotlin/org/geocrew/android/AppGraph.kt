@@ -127,6 +127,9 @@ class AppGraph(private val app: Application) {
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
 
+    /** Leads the user along a line, whichever page shows. */
+    internal val walker by lazy { LineWalker(app, settings) }
+
     /** Photos on their way to becoming points, until they are in or the user gives them up. */
     internal var photoPoints by mutableStateOf<PhotoPoints?>(null)
 

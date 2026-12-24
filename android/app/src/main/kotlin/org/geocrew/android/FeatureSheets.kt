@@ -276,6 +276,12 @@ private fun FeatureForms(
                         if (team.online) onGuide(guide) else form.wayTo = guide
                     }
                 },
+                onWalk = linePartsOf(feature)?.let { parts ->
+                    {
+                        form.selected = null
+                        form.walkAlong = LineToWalk(project, name ?: title, parts)
+                    }
+                },
                 onTrack = form.files?.firstOrNull { it.text("type") == TrackGpx.TYPE }?.let { file ->
                     {
                         form.selected = null

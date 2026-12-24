@@ -23,6 +23,9 @@ class SelectedState {
     /** A track whose file is being looked at: what its line is called, and the attachment. */
     var track by mutableStateOf<Pair<String, JsonObject>?>(null)
 
+    /** The line asked to be led along, until it is said from which end. */
+    internal var walkAlong by mutableStateOf<LineToWalk?>(null)
+
     /** The track played again over the map. */
     var replay by mutableStateOf<RecordedTrack?>(null)
 

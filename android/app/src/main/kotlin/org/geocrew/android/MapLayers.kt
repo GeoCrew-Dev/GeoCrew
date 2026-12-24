@@ -178,6 +178,7 @@ internal fun addMapLayers(style: Style, bearing: Double) {
     )
     addPreviewLayer(style)
     addTrackLayers(style)
+    addWalkLayers(style)
     addGuideLayer(style)
     addTeamLayers(style)
     addMyLocationLayers(style)
