@@ -897,6 +897,11 @@ class WorkspaceTest {
         assertEquals(listOf("EPSG:4526"), srs("""{"text": "国家2000 高斯 38带"}"""), "zone 38 of the 3-degree zones")
         assertEquals(listOf("EPSG:4547"), srs("""{"text": "2000 三度带 中央经线114"}"""))
 
+        // By the Chinese names they are shown under, too.
+        assertEquals(listOf("EPSG:4547"), srs("""{"text": "国家 2000 · 3 度带 · 中央经线 114°E"}"""))
+        assertEquals(listOf("EPSG:4526"), srs("""{"text": "国家 2000 · 3 度带 · 38 带（中央经线 114°E）"}"""))
+        assertTrue("EPSG:4490" in srs("""{"text": "国家 2000 经纬度"}"""))
+
         // Where the map is: only the zones that apply there, and an area to show.
         val here = found("""{"text": "cgcs2000 3度带", "near": [114.3, 30.6]}""")
         assertEquals(setOf("EPSG:4526", "EPSG:4547"), here.map { it.getValue("srs").jsonPrimitive.content }.toSet())

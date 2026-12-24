@@ -133,7 +133,7 @@ A new layer's coordinate system is CGCS2000 latitude and longitude (code EPSG:44
 
 Some things to know:
 
-- The names and areas in the list are in English, as written in the coordinate system database (PROJ); CGCS2000 latitude and longitude, for example, is "China Geodetic Coordinate System 2000". Go by the code underneath, such as `EPSG:4490`. Chinese is only for searching, not for showing.
+- The names and areas in the list are in English, as written in the coordinate system database (PROJ); CGCS2000 latitude and longitude, for example, is "China Geodetic Coordinate System 2000". Go by the code underneath, such as `EPSG:4490`. On a phone in Chinese, those of China's datums show under Chinese names, with the English one beside the code; both can be searched.
 - With the wrong zone, points land hundreds of kilometres away and still look fine. If you're not sure, ask which zone to use first, or use the default CGCS2000 latitude and longitude.
 - Once the layer is made, its **Coordinate system** shows in the layer's ⋮ → **Layer info**. **A layer's coordinate system can't be changed after it is made** (GeoCrew has no place to change it, and the protocol doesn't allow it for team layers). If you picked the wrong one, make a new layer with the right one and move the features over one by one as described in "Moving features to another layer" below; their positions are converted.
 

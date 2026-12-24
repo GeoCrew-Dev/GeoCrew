@@ -619,7 +619,7 @@ private fun GisDetails(read: JsonObject) {
     Detail(stringResource(R.string.files_format), read.text("format") ?: read.text("driver").orEmpty())
     @Composable
     fun crsText(crs: JsonObject?): String =
-        crs?.let { c -> listOfNotNull(c.text("name"), c.text("id")?.let { "($it)" }).joinToString(" ") } ?: stringResource(R.string.files_no_crs)
+        crs?.let { c -> listOfNotNull(c.text("name")?.let { crsShown(it) }, c.text("id")?.let { "($it)" }).joinToString(" ") } ?: stringResource(R.string.files_no_crs)
     if (read.text("kind") == "raster") {
         val width = read.number("width")?.toLong()
         val height = read.number("height")?.toLong()

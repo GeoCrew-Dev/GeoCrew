@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +67,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.ChineseCrs
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.GaussCrs
@@ -127,8 +129,12 @@ fun isCrsCode(srs: String): Boolean = CRS_CODE.matches(srs.trim())
 @Composable
 fun crsShort(srs: String): String = when {
     isCrsCode(srs) -> srs
-    else -> crsNamed(WKT_NAME.find(srs)?.groupValues?.get(1)) ?: stringResource(R.string.crs_custom)
+    else -> crsNamed(WKT_NAME.find(srs)?.groupValues?.get(1))?.let { crsShown(it) } ?: stringResource(R.string.crs_custom)
 }
+
+/** [name], a CRS's as PROJ or GDAL gives it, as it is shown: in Chinese for China's on a phone in Chinese. */
+@Composable
+internal fun crsShown(name: String): String = if (LocalConfiguration.current.locales[0]?.language == "zh") ChineseCrs.of(name) ?: name else name
 
 /** [name], a CRS's as GDAL gives it, unless it only says that the definition has none, as a MapInfo file's or a PROJ string's. */
 internal fun crsNamed(name: String?): String? = name?.takeIf { it.lowercase() !in NO_NAME }
@@ -167,18 +173,21 @@ fun CrsField(
             isCrsCode(srs) -> srs
             else -> stringResource(R.string.crs_custom)
         }
+        val shown = name?.let { crsShown(it) }
+        // Its own name, as files have it, beside the code.
+        val under = if (shown == name) code else "$code · $name"
         OutlinedTextField(
-            value = name ?: code,
+            value = shown ?: code,
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$code · ${stringResource(R.string.crs_rough_datum)}" else code) } },
+            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$under · ${stringResource(R.string.crs_rough_datum)}" else under) } },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
         )
         // The whole field opens the picker; the text field itself takes no typing.
-        val description = "$label: ${name ?: code}"
+        val description = "$label: ${shown ?: code}"
         Box(Modifier.matchParentSize().semantics { role = Role.DropdownList; contentDescription = description }.clickable { picking = true })
     }
     if (picking) {
@@ -361,9 +370,9 @@ private fun Section(title: String) {
 @Composable
 private fun CrsRow(crs: CrsItem, selected: Boolean, custom: Boolean = false, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(crs.name) },
+        headlineContent = { Text(crsShown(crs.name)) },
         supportingContent = {
-            val under = if (custom) stringResource(R.string.crs_custom) else listOfNotNull(crs.srs, crs.area).joinToString(" · ")
+            val under = if (custom) stringResource(R.string.crs_custom) else listOfNotNull(crs.srs, crs.name.takeIf { it != crsShown(it) }, crs.area).joinToString(" · ")
             Text(under, maxLines = 2)
         },
         leadingContent = {
