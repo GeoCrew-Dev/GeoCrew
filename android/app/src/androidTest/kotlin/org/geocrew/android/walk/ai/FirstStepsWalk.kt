@@ -62,9 +62,15 @@ class FirstStepsWalk : Walk() {
         // The map has the project's name on it too, and closes the project a moment later: renamed only once home is there.
         see(R.string.project_new)
         see(data.project)
-        // The file in it takes the name as well: home lists only a folder with a file named like it.
-        act(FileActions.RENAME, """{"path": "${File(folderOf(data.project), "${data.project}.gpkg").path}", "name": "$renamed.gpkg"}""")
-        act(FileActions.RENAME, """{"path": "${folderOf(data.project).path}", "name": "$renamed"}""")
+        // Among the files the folder alone is renamed, and home still shows the project: its file takes the name as well.
+        tap(R.string.files)
+        tap(ProjectFormat.PROJECTS)
+        tap(R.string.files_more, beside = data.project)
+        tap(R.string.files_rename)
+        type(R.string.files_name, renamed)
+        shot("rename-typing")
+        tap(R.string.files_rename)
+        see(renamed)
         open()
         see(renamed)
         tap(R.string.settings)

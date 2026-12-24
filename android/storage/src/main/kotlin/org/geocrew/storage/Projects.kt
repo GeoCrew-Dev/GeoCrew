@@ -150,6 +150,17 @@ class Projects(private val root: File, private val journals: File, online: File?
     /** The id project [name] was given when made, read without opening it; null when it cannot be read. */
     fun idOf(name: String): String? = idIn(gpkg(name))
 
+    /** The project's file that was [from] is [to] now, renamed or moved among the files: its unsaved edits, which go by where it is, go along. */
+    fun renamed(from: File, to: File) {
+        val id = idIn(to) ?: return
+        val edits = File(journals, journalName(id, from))
+        if (!edits.isDirectory) return
+        val now = File(journals, journalName(id, to))
+        // What is there already is of a file that was here before, and is no more.
+        now.deleteRecursively()
+        if (!edits.renameTo(now)) Log.w("GeoCrew", "the unsaved edits of $from stay behind")
+    }
+
     /**
      * [project] made a project of its own (ADR 0008, 19th supplement): a new
      * id, and none of a team's sync state, its data as it is. Opened again.

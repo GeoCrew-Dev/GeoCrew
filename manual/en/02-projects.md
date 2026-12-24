@@ -78,11 +78,14 @@ Deleting a team project only deletes this phone's copy. The server's copy and yo
 
 ## Renaming a project
 
-There is no rename button yet.
+Close the project first, then rename it in **Files**: on the home screen tap **Files** → **GeoCrew** → **工程** (the projects folder), tap ⋮ next to the project's folder, and tap **Rename**.
 
-Do not just rename the project folder in **Files**. The home screen only shows a project whose folder holds a `.gpkg` with the same name as the folder. If the two names differ, the project disappears from the home screen. Rename it back and it shows again.
+The `.gpkg` inside with the same name as the folder (it holds all the data) is renamed with it, and the home screen shows the new name. Unsaved changes go along too: you are asked about them as usual the next time you open the project.
 
-Before renaming or moving a project folder in **Files**, open the project, tap **Save** if it is there, and close it. Unsaved changes are kept by where the project file is on the phone. If its name or place changes, GeoCrew can no longer tell those changes belong to this project, and does not bring them back the next time it opens.
+- You cannot rename a project while it is open (**The open project's files cannot be changed**).
+- If the folder already holds a `.gpkg` with the new name, pick another name.
+- The home screen only shows a project whose folder holds a `.gpkg` with the same name as the folder. Do not rename the `.gpkg` inside by itself, and do not rename only one of the two with another file manager or on a computer: if the names differ, the project disappears from the home screen. Make them the same again and it shows again.
+- Renaming a team project changes its name on this phone only, not for your teammates.
 
 ## The project cards on the home screen
 

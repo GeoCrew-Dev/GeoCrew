@@ -217,7 +217,7 @@ class AppGraph(private val app: Application) {
 
             override fun last() = LongWork.last()
         }
-        FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
+        FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch, renamed = projects::renamed)
             .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)

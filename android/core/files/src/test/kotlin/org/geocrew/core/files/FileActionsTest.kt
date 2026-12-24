@@ -23,7 +23,8 @@ class FileActionsTest {
     private val storage: File = Files.createTempDirectory("storage").toFile().canonicalFile
     private val geocrew = File(storage, "GeoCrew").apply { mkdirs() }
     private var open: File? = null
-    private val files = FileActions(geocrew, top = { storage }, busy = { open })
+    private val told = ArrayList<Pair<File, File>>()
+    private val files = FileActions(geocrew, top = { storage }, busy = { open }, renamed = { from, to -> told += from to to })
 
     @AfterTest
     fun cleanUp() {
@@ -98,6 +99,100 @@ class FileActionsTest {
         done(FileActions.DELETE, """{"path": ${json(made)}}""")
         assertFalse(made.exists(), "a folder goes with what is in it")
         assertFalse(cased.exists())
+    }
+
+    private fun project(name: String, into: File = geocrew): File = File(into, name).apply {
+        mkdirs()
+        File(this, "$name.gpkg").writeText("data of $name")
+        File(this, "$name.gpkg-wal").writeText("last edits of $name")
+        File(this, "$name.gpkg-shm").writeText("index")
+        File(this, "snapshots").mkdir()
+        File(this, "snapshots/2026-12-01.gpkg").writeText("kept")
+    }
+
+    // What is in a folder, by path from it, with what the files say.
+    private fun inside(folder: File) = folder.walk().filter { it.isFile }.associate { it.relativeTo(folder).path to it.readText() }.toSortedMap().toMap()
+
+    @Test
+    fun aRenamedProjectKeepsItsFile() {
+        val project = project("北坡")
+        File(project, "北坡说明.txt").writeText("notes")
+        done(FileActions.RENAME, """{"path": ${json(project)}, "name": "南坡"}""")
+        val now = File(geocrew, "南坡")
+        assertFalse(project.exists())
+        assertEquals(
+            mapOf(
+                "snapshots/2026-12-01.gpkg" to "kept", "北坡说明.txt" to "notes", "南坡.gpkg" to "data of 北坡",
+                "南坡.gpkg-shm" to "index", "南坡.gpkg-wal" to "last edits of 北坡",
+            ).toSortedMap().toMap(),
+            inside(now), "the file goes by its folder's name, with its last edits; nothing else is touched",
+        )
+        assertEquals(listOf(File(project, "北坡.gpkg") to File(now, "南坡.gpkg")), told.toList(), "for its unsaved edits to follow")
+
+        // Letters of another case only.
+        val latin = project("north")
+        done(FileActions.RENAME, """{"path": ${json(latin)}, "name": "North"}""")
+        assertEquals("data of north", File(geocrew, "North/North.gpkg").readText())
+        assertEquals("last edits of north", File(geocrew, "North/North.gpkg-wal").readText())
+    }
+
+    @Test
+    fun aProjectsFileIsNeverWrittenOver() {
+        val project = project("甲")
+        File(project, "乙.gpkg").writeText("another")
+        val before = inside(project)
+        assertEquals(FileActions.EXISTS, failed(FileActions.RENAME, """{"path": ${json(project)}, "name": "乙"}"""))
+        assertEquals(before, inside(project), "all as it was")
+        assertFalse(File(geocrew, "乙").exists())
+        // A log left behind by a file that is gone would be played into the one that takes its name.
+        File(project, "乙.gpkg").delete()
+        File(project, "乙.gpkg-wal").writeText("of another")
+        assertEquals(FileActions.EXISTS, failed(FileActions.RENAME, """{"path": ${json(project)}, "name": "乙"}"""))
+        assertEquals(FileActions.EXISTS, failed(FileActions.RENAME, """{"path": ${json(File(project, "甲.gpkg"))}, "name": "乙.gpkg"}"""))
+        assertEquals("data of 甲", File(project, "甲.gpkg").readText())
+        assertTrue(told.isEmpty())
+    }
+
+    @Test
+    fun aRenameStoppedHalfwayIsFinishedByTheSameAgain() {
+        // As a phone that went off left it: the file has the new name, its folder the old one.
+        val project = project("甲")
+        for (end in listOf("", "-wal", "-shm")) assertTrue(File(project, "甲.gpkg$end").renameTo(File(project, "乙.gpkg$end")))
+        done(FileActions.RENAME, """{"path": ${json(project)}, "name": "乙"}""")
+        assertEquals("data of 甲", File(geocrew, "乙/乙.gpkg").readText())
+        // And one renamed by an older version is there again under its old name.
+        val old = File(geocrew, "丁").apply { mkdir() }
+        File(old, "丙.gpkg").writeText("丙")
+        done(FileActions.RENAME, """{"path": ${json(old)}, "name": "丙"}""")
+        assertEquals("丙", File(geocrew, "丙/丙.gpkg").readText())
+    }
+
+    @Test
+    fun aGeoPackageTakesItsLastEditsAlong() {
+        val project = project("甲")
+        done(FileActions.RENAME, """{"path": ${json(File(project, "甲.gpkg"))}, "name": "乙.gpkg"}""")
+        assertEquals(setOf("snapshots/2026-12-01.gpkg", "乙.gpkg", "乙.gpkg-shm", "乙.gpkg-wal"), inside(project).keys)
+        assertEquals("last edits of 甲", File(project, "乙.gpkg-wal").readText())
+        done(FileActions.MOVE, """{"path": ${json(File(project, "乙.gpkg"))}, "to": ${json(storage)}}""")
+        assertEquals("last edits of 甲", File(storage, "乙.gpkg-wal").readText())
+        assertEquals(setOf("snapshots/2026-12-01.gpkg"), inside(project).keys)
+    }
+
+    @Test
+    fun aMovedProjectIsStillOne() {
+        val into = File(geocrew, "工程").apply { mkdir() }
+        project("甲", into)
+        val another = project("甲", storage)
+        val moved = File(done(FileActions.MOVE, """{"path": ${json(another)}, "to": ${json(into)}}""").getValue("path").jsonPrimitive.content)
+        assertEquals("甲 (2)", moved.name)
+        assertEquals("data of 甲", File(moved, "甲 (2).gpkg").readText(), "numbered, and its file as well")
+        // Every project in a folder that is moved is told of.
+        told.clear()
+        val out = File(geocrew, "旧").apply { mkdir() }
+        done(FileActions.MOVE, """{"path": ${json(into)}, "to": ${json(out)}}""")
+        assertEquals(
+            setOf("甲/甲.gpkg", "甲 (2)/甲 (2).gpkg").map { File(into, it) to File(out, "工程/$it") }.toSet(), told.toSet(),
+        )
     }
 
     @Test
