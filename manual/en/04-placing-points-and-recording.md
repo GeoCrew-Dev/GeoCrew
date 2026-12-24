@@ -136,11 +136,14 @@ Several attitudes measured or samples taken at one outcrop can all go under that
 1. Save the point, then tap it to open its form, and scroll to **Records under it**.
 2. The first time, tap **New kind of records**, choose **Attitudes**, **Samples**, **Beds** or **Notes**, change the name if you like, and tap **Create**. Every point of the layer can have this kind from then on.
 3. Tap **Add to Attitudes**, fill it in, and tap the tick at the top. Attitudes can be measured with the phone here too.
-4. Tap a record to change or delete it.
+4. Tap a record to change or delete it. **Photos and files** in its form adds photos to that record.
 
 - As with other edits, tap **Save** on the map to keep them in the project; until then you can undo.
 - Each kind is a table, shown in the layer list: it has an attribute table, filters and export, and you can add fields to it.
-- Deleting the point deletes the records under it. It says how many first.
+- Deleting the point deletes the records under it, in the attribute table too. It says how many first.
+- Moving the point to another layer leaves its records behind. It says how many before it moves.
+- If the app closes with a record half filled in, you are asked when you open the project again; **Go on with it** takes you back to that record.
+- The attribute table of the records has a column that says whose each one is. You can search, sort and group by it, but not change it. Exports have this column too.
 - Save your edits before you make a new kind of records.
 - In a team where members may only change their own features, a teammate's point that has no records yet can't get any: the first one writes a record number on the point.
 

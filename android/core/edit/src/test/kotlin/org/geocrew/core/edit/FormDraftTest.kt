@@ -30,7 +30,10 @@ class FormDraftTest {
         val drafts = DraftFile(file)
         assertNull(drafts.read(), "none yet")
         val shape = FormDraft(FormDraft.Kind.DRAWING, "c", "断层", 5, fid = 7, area = true, vertices = listOf(1.5 to 2.0, 3.25 to -4.0))
-        for (d in listOf(point, shape, point.copy(kind = FormDraft.Kind.FEATURE, fid = 12, typed = FormDraft.Typed(easting = "586577.7", northing = "379")))) {
+        for (d in listOf(point, shape, point.copy(kind = FormDraft.Kind.FEATURE, fid = 12, typed = FormDraft.Typed(easting = "586577.7", northing = "379")),
+            // A record under it, half filled in, the feature's own form as it was; and one there already, with a photo more.
+            FormDraft(FormDraft.Kind.FEATURE, "a", "露头", 5, fid = 7, record = FormDraft.Record("t1", "产状", null, FormDraft.Typed(mapOf("倾向" to "13"), was = mapOf("倾向" to "")))),
+            FormDraft(FormDraft.Kind.FEATURE, "a", "露头", 5, fid = 7, typed = point.typed, record = FormDraft.Record("t1", "产状", 3, FormDraft.Typed(files = point.typed!!.files, filesWere = listOf("1")))))) {
             drafts.write(d)
             assertEquals(d, drafts.read())
         }

@@ -97,7 +97,7 @@ internal fun FeatureSheets(
     }
     form.dropping?.let { m ->
         MoveDropsDialog(
-            m.to, m.lost,
+            m.to, m.lost, m.staying,
             onMove = {
                 form.dropping = null
                 edits.move(m)
@@ -234,6 +234,7 @@ private fun FeatureForms(
             // A table's own rows have none under them. Read again as the layers change, by what they say of that.
             val table = data.layers.firstOrNull { it.text("name") == layer }?.text("geometry") == NO_SHAPES
             val under by produceState(emptyList<RecordTable>(), layer, fid, data.collections.values.map { it.text("revision") }) { value = if (table) emptyList() else edits.records(layer, fid) }
+            val owner by produceState<RecordOwner?>(null, layer, fid) { value = if (table) edits.owner(layer, fid) else null }
             FeatureForm(
                 handOut = !team.online,
                 title = title,
@@ -241,7 +242,16 @@ private fun FeatureForms(
                 // Without the record number: the first record gives the feature one, and what is typed here must stay.
                 properties = JsonObject(properties - formFields(collection).filter { it.number }.map { it.name }.toSet()),
                 record = table,
-                records = if (table) null else ({ Records(layer, fid, under, data, edits) }),
+                records = if (table) {
+                    owner?.let { { OwnerLine(it) } }
+                } else {
+                    {
+                        Records(
+                            layer, fid, under, data, edits, form.half, handOut = !team.online,
+                            importFile = { importAttachment(context, graph, it) }, fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
+                        )
+                    }
+                },
                 recordCount = under.sumOf { it.rows.size },
                 check = { values, at -> edits.breaks(layer, fid, values, at?.let { point(it.x to it.y) }, at?.srs ?: Crs.LONGITUDE_LATITUDE) },
                 coordinates = coordinatesOf(feature),

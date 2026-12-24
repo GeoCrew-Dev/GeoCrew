@@ -315,6 +315,15 @@
     <string name="records_make">新建</string>
     <string name="records_delete">删除这条记录</string>
     <string name="records_delete_title">删除这条记录？</string>
+    <string name="records_owner">属于「%1$s」：%2$s</string>
+    <string name="records_owner_gone">它原来属于「%1$s」里的一个要素，那个要素已经删掉了。</string>
+    <string name="records_gone">（已删掉）</string>
+    <string name="records_stay_title">下面的记录不会跟着走</string>
+    <plurals name="records_stay">
+        <item quantity="other">下面的 %1$d 条记录会留在原来的表里，移完就看不出是谁的了。</item>
+    </plurals>
+    <string name="ai_action_child_owners">看记录属于哪个要素</string>
+    <string name="half_record">%2$s，「%1$s」里有一条记录没填完，还没存。</string>
     <plurals name="records_go_too">
         <item quantity="other">下面的 %1$d 条记录也会一起删掉。</item>
     </plurals>

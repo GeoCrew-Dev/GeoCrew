@@ -1,7 +1,9 @@
 package org.geocrew.storage
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -149,5 +152,107 @@ class ChildActionsTest : AnalysisBench("children") {
         ok(run(Editing.STOP, """{"layer": "样品"}"""))
         assertEquals("not-editing", why(add(2, "样品", "{}")))
         assertEquals("unsaved", why(run(ChildActions.CREATE, """{"layer": "点", "name": "照片", "kind": "note"}""")))
+    }
+
+    // D1 with two attitudes and a sample, D2 with an attitude, and an attitude that is of no point.
+    private fun filled() {
+        project()
+        ok(add(1, "产状", """{"倾向": 135}"""))
+        ok(add(1, "产状", """{"倾向": 200}"""))
+        ok(add(2, "产状", """{"倾向": 10}"""))
+        ok(add(1, "样品", """{"样品编号": "Y1"}"""))
+        ok(run(Editing.ADD, """{"layer": "产状", "properties": {"倾向": 77}}"""))
+        ok(run(Editing.SAVE_ALL))
+    }
+
+    private fun owners(): Map<String, String?> {
+        val said = ok(run(ChildActions.OWNERS, """{"layer": "产状"}"""))
+        assertEquals(JsonPrimitive("点"), said["of"])
+        return said.getValue("rows").jsonObject.mapValues { (_, o) -> (o.jsonObject["name"] as? JsonPrimitive)?.content ?: o.jsonObject["fid"]?.let { "#$it" } }
+    }
+
+    /** Whose each record is, as edited: a point renamed, given a new record, or deleted by itself and not saved yet. */
+    @Test
+    fun aTableSaysWhoseItsRowsAre() {
+        filled()
+        assertEquals(mapOf<String, String?>("1" to "D1", "2" to "D1", "3" to "D2"), owners())
+        ok(run(Editing.VALUES, """{"layer": "点", "fid": 1, "values": {"点名": "D01"}}"""))
+        fun fidOf(o: Outcome) = ok(o).getValue("fid").toString()
+        val second = fidOf(add(2, "产状", """{"倾向": 11}"""))
+        val new = (ok(run(Editing.ADD, """{"layer": "点", "geometry": {"type": "Point", "coordinates": [114.3, 30.5]}, "properties": {}}""")).getValue("fid") as JsonPrimitive).content
+        val third = fidOf(add(new.toLong(), "产状", """{"倾向": 12}"""))
+        ok(run(Editing.DELETE, """{"layer": "产状", "fid": 2}"""))
+        assertEquals(mapOf("1" to "D01", "3" to "D2", second to "D2", third to "#$new"), owners())
+        ok(run(Editing.DELETE, """{"layer": "点", "fid": 1}"""))
+        assertEquals(null, owners()["1"])
+        assertTrue("1" in owners())
+        // A layer that holds no records says so.
+        assertEquals(kotlinx.serialization.json.JsonNull, ok(run(ChildActions.OWNERS, """{"layer": "点"}"""))["of"])
+        // How many are under several at once.
+        ok(run(Editing.DISCARD_ALL))
+        val counted = ok(run(ChildActions.LIST, """{"layer": "点", "fids": [1, 2]}""")).getValue("tables").jsonArray.map { it.jsonObject }
+        assertEquals(mapOf("产状" to "3", "样品" to "1"), counted.associate { (it.getValue("table") as JsonPrimitive).content to it.getValue("count").toString() })
+    }
+
+    /** A record's photo is put in with it. */
+    @Test
+    fun aRecordHasPhotos() {
+        project()
+        val hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        AttachmentActions(workspace, outside).actions.forEach { if (registry.specs().none { a -> a.id == it.spec.id }) registry.register(it) }
+        fun photos(fid: String) = ok(run(AttachmentActions.LIST, """{"layer": "样品", "fid": $fid}""")).getValue("attachments").jsonArray.size
+        val fid = ok(run(ChildActions.ADD, """{"layer": "点", "fid": 1, "table": "样品", "values": {"样品编号": "Y1"}, "attachments": [{"file": "$hash", "type": "image/jpeg", "size": 12, "name": "Y1.jpg"}]}""")).getValue("fid").toString()
+        assertEquals(1, photos(fid))
+        ok(run(Editing.SAVE_ALL))
+        assertEquals(1, photos("1"))
+    }
+
+    private fun export(params: String) = File((ok(run(Workspace.EXPORT, params)).getValue("path") as JsonPrimitive).content)
+
+    /** In an export each record says whose it is by name, and in a GeoPackage of the points their records come along, tied to them. */
+    @Test
+    fun anExportSaysWhoseEachRecordIs() {
+        filled()
+        val csv = export("""{"format": "csv", "layer": "产状"}""").readLines().map { it.trim('\uFEFF').split(',').map { c -> c.trim('"') } }
+        val (whose, dip) = listOf("点", "倾向").map(csv.first()::indexOf)
+        assertEquals(listOf("D1" to "135", "D1" to "200", "D2" to "10", "" to "77"), csv.drop(1).map { it[whose] to it[dip] })
+
+        fun pairs(ds: VectorDataset): Set<Pair<String?, String?>> {
+            val r = rows(ds, "SELECT * FROM gpkgext_relations WHERE related_table_name = '产状'").single()
+            assertEquals("点" to "attributes", r["base_table_name"] to r["relation_name"])
+            return rows(ds, "SELECT p.\"点名\" AS a, c.\"倾向\" AS b FROM \"${r["mapping_table_name"]}\" m JOIN \"点\" p ON p.fid = m.base_id JOIN \"产状\" c ON c.fid = m.related_id").map { it["a"] to it["b"] }.toSet()
+        }
+        VectorDataset.open(export("""{"format": "gpkg", "layer": "点"}""").path, update = false).use { ds ->
+            assertEquals(setOf("点", "产状", "样品"), ds.layers.filterNot { it.startsWith("geocrew_") }.toSet())
+            assertEquals(setOf<Pair<String?, String?>>("D1" to "135", "D1" to "200", "D2" to "10"), pairs(ds))
+        }
+        // Only what goes with the points picked: nothing of the others' is left in the file.
+        val one = export("""{"format": "gpkg", "layer": "点", "fids": [2]}""")
+        VectorDataset.open(one.path, update = false).use { ds ->
+            assertEquals(setOf<Pair<String?, String?>>("D2" to "10"), pairs(ds))
+            assertEquals(1 to 0, rows(ds, "SELECT * FROM \"产状\"").size to rows(ds, "SELECT * FROM \"样品\"").size)
+        }
+        assertFalse(one.readBytes().toString(Charsets.UTF_8).contains("Y1"))
+        // A whole project's is the project: with the tie, and with no column more.
+        VectorDataset.open(export("""{"format": "gpkg"}""").path, update = false).use { ds ->
+            assertEquals(3, pairs(ds).size)
+            assertFalse("点" in rows(ds, "SELECT name FROM pragma_table_info('产状')").map { it["name"] })
+        }
+        // The project itself is as it was.
+        assertFalse(ok(run(Workspace.LAYER_INFO, """{"layer": "产状"}""")).toString().contains("\"name\":\"点\""))
+    }
+
+    /** What the filter hides, or is out of view, stays here with its records. */
+    @Test
+    fun recordsGoWhereTheirPointGoes() {
+        filled()
+        filter("点", "\"点名\" = 'D2'")
+        fun left(params: String) = VectorDataset.open(export(params).path, update = false).use { ds -> rows(ds, "SELECT \"倾向\" AS d FROM \"产状\" ORDER BY fid").map { it["d"] } }
+        assertEquals(listOf<String?>("10", "77"), left("""{"format": "gpkg"}"""))
+        done(run(Workspace.LAYER_FILTER, """{"layer": "点", "filter": ""}"""))
+        // D1 is at 114.1, D2 at 114.2; what is of no point has no place.
+        assertEquals(listOf<String?>("135", "200"), left("""{"format": "gpkg", "view": [114.05, 30.4, 114.15, 30.6]}"""))
+        val csv = export("""{"format": "csv", "layer": "产状", "view": [114.15, 30.4, 114.25, 30.6]}""").readLines()
+        assertEquals(2, csv.size, csv.toString())
     }
 }

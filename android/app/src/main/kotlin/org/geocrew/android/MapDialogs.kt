@@ -15,11 +15,11 @@ import androidx.compose.ui.res.stringResource
 
 /** A point moving to layer [to] would leave the values of [lost] behind: move it anyway, or not. */
 @Composable
-internal fun MoveDropsDialog(to: String, lost: List<String>, onMove: () -> Unit, onDismiss: () -> Unit) {
+internal fun MoveDropsDialog(to: String, lost: List<String>, staying: Int, onMove: () -> Unit, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move_drops_title)) },
-        text = { Text(stringResource(R.string.move_drops_body, to, lost.joinToString("、"))) },
+        title = { Text(stringResource(if (lost.isEmpty()) R.string.records_stay_title else R.string.move_drops_title)) },
+        text = { MoveDropsText(to, lost, staying) },
         confirmButton = { TextButton(onClick = onMove) { Text(stringResource(R.string.move_anyway)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

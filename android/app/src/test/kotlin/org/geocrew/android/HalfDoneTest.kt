@@ -60,8 +60,13 @@ class HalfDoneTest {
         assertNull(now())
         form.half.typed = FormDraft.Typed(mapOf("描述" to "灰岩"))
         assertEquals(FormDraft(FormDraft.Kind.FEATURE, "a", "露头", 0, 7, typed = form.half.typed), now())
-        form.selected = null
+        // A record under it, its own form open above: that counts by itself too.
+        form.half.record = Triple("断层", null, FormDraft.Typed(mapOf("倾向" to "13")))
+        assertEquals("b" to true, now()?.let { it.record?.tableId to (it.typed != null) })
         form.half.typed = null
+        assertEquals(FormDraft(FormDraft.Kind.FEATURE, "a", "露头", 0, 7, record = FormDraft.Record("b", "断层", null, FormDraft.Typed(mapOf("倾向" to "13")))), now())
+        form.half.record = null
+        form.selected = null
         // A line begun is nothing until it has a vertex; reshaping one, nothing until it is changed.
         draw.start("断层", area = false)
         assertNull(now())

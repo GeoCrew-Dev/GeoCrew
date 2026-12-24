@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
@@ -290,7 +291,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF has the edges of areas as lines too, and one_file the points' names in layers of their own (_名称 or _names after the layer's); it leaves out features that have no position, and says how many (no_position). " +
                 "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
                 "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
-                "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter",
+                "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter. " +
+                "Records under a feature go where it goes: with a layer as GeoPackage the tables of them too; in other formats a table of records has a column of whose they are",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -307,7 +309,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 }
             }
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
-            val layers = if (layer == null) project.layers else listOf(requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" })
+            val packed = format == ExportFormat.GPKG || format == ExportFormat.GPKG_PHOTOS
+            // A layer in a GeoPackage has the records under its features with it (ADR 0026), and what says whose they are.
+            val layers = if (layer == null) project.layers else listOf(requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" }) +
+                (if (packed) Children.of(project, layer).map { r -> project.layers.first { it.id == r.childId } } else emptyList())
             val view = (p["view"] as? JsonArray)?.let { v ->
                 val n = v.map { (it as? JsonPrimitive)?.doubleOrNull ?: Double.NaN }
                 require(n.size == 4 && n.all(Double::isFinite) && n[0] <= n[2] && n[1] <= n[3]) { "view is west, south, east, north" }
@@ -348,9 +353,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
                 if (oneFile) exports.oneDxf(p, srs, language).also { drawing = it }.file else exports.export(p, format, layer, language)
             }
-            val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
+            // Elsewhere, beside each record the name of what it is of; a whole project's GeoPackage may be opened as one again, and takes no column for it.
+            val records = if (packed && layer == null) emptyList() else project.data(Children::all).filter { r -> layers.any { it.id == r.childId } }
+            val cut = { c: Project ->
+                if (records.isNotEmpty()) Children.nameOwners(c, records)
+                if (keep != null) c.keepOnly(keep)
+            }
             val file = try {
-                if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ || format == ExportFormat.GPKG_PHOTOS, block = write)
+                if (keep == null && records.isEmpty() && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ || format == ExportFormat.GPKG_PHOTOS, block = write)
             } catch (e: Exports.NothingDrawn) {
                 return@WorkspaceAction ActionResult.Failed(if (e.lost > 0) NONE_IN_CRS else NO_POSITION, e.message ?: "nothing to draw")
             }

@@ -5,6 +5,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -38,7 +39,12 @@ data class FormDraft(
     val typed: Typed? = null,
     /** What stands for the shape feature [fid] had when it began to be reshaped: another by now has been changed meanwhile. */
     val before: String? = null,
+    /** The record whose form was open above a [Kind.FEATURE]'s, when it had something not saved. */
+    val record: Record? = null,
 ) {
+    /** A record under the feature (ADR 0026): the table it is in, by id and by name, its [fid] there (null for a new one) and what was [typed] into its form. */
+    data class Record(val tableId: String, val table: String, val fid: Long?, val typed: Typed)
+
     enum class Kind {
         /** A new point's form. */
         POINT,
@@ -101,20 +107,28 @@ data class FormDraft(
         if (area) put("area", true)
         if (vertices.isNotEmpty()) putJsonArray("vertices") { for ((x, y) in vertices) addJsonArray { add(x); add(y) } }
         before?.let { put("before", it) }
-        typed?.let { t ->
-            putJsonObject("typed") {
-                putJsonObject("texts") { for ((field, text) in t.texts) put(field, text) }
-                t.longitude?.let { put("longitude", it) }
-                t.latitude?.let { put("latitude", it) }
-                t.easting?.let { put("easting", it) }
-                t.northing?.let { put("northing", it) }
-                t.files?.let { files ->
-                    putJsonArray("files") { files.forEach { add(it) } }
-                    putJsonArray("files_were") { t.filesWere.forEach { add(it) } }
-                }
-                if (t.was.isNotEmpty()) putJsonObject("was") { for ((field, text) in t.was) put(field, text) }
+        typed?.let { put("typed", json(it)) }
+        record?.let { r ->
+            putJsonObject("record") {
+                put("table_id", r.tableId)
+                put("table", r.table)
+                r.fid?.let { put("fid", it) }
+                put("typed", json(r.typed))
             }
         }
+    }
+
+    private fun json(t: Typed): JsonObject = buildJsonObject {
+        putJsonObject("texts") { for ((field, text) in t.texts) put(field, text) }
+        t.longitude?.let { put("longitude", it) }
+        t.latitude?.let { put("latitude", it) }
+        t.easting?.let { put("easting", it) }
+        t.northing?.let { put("northing", it) }
+        t.files?.let { files ->
+            putJsonArray("files") { files.forEach { add(it) } }
+            putJsonArray("files_were") { t.filesWere.forEach { add(it) } }
+        }
+        if (t.was.isNotEmpty()) putJsonObject("was") { for ((field, text) in t.was) put(field, text) }
     }
 
     companion object {
@@ -125,18 +139,8 @@ data class FormDraft(
 
         /** The draft [json] says; null for one this version does not know, or that is not whole. */
         fun of(json: JsonObject): FormDraft? {
-            fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
             if (json.long("version") != VERSION.toLong()) return null
-            val typed = (json["typed"] as? JsonObject)?.let { t ->
-                fun texts(key: String) = (t[key] as? JsonObject).orEmpty().mapNotNull { (field, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { field to it } }.toMap()
-                val files = (t["files"] as? JsonArray)?.mapNotNull { it as? JsonObject }
-                Typed(
-                    texts("texts"), t.text("longitude"), t.text("latitude"), t.text("easting"), t.text("northing"), files, texts("was"),
-                    // Kept by an earlier version, which did not say: those that were saved with the feature were there.
-                    (t["files_were"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: files.orEmpty().filter { "id" in it }.map(::keyOf),
-                )
-            }
+            val record = (json["record"] as? JsonObject)?.let { r -> Record(r.text("table_id") ?: return@let null, r.text("table").orEmpty(), r.long("fid"), typed(r["typed"]) ?: return@let null) }
             val vertices = (json["vertices"] as? JsonArray).orEmpty().map { v ->
                 val at = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: return null
                 if (at.size != 2) return null
@@ -144,9 +148,23 @@ data class FormDraft(
             }
             return FormDraft(
                 Kind.entries.firstOrNull { it.name.equals(json.text("kind"), ignoreCase = true) } ?: return null,
-                json.text("layer_id") ?: return null, json.text("layer").orEmpty(), json.long("at") ?: 0, json.long("fid"), (json["area"] as? JsonPrimitive)?.contentOrNull == "true", vertices, typed, json.text("before"),
+                json.text("layer_id") ?: return null, json.text("layer").orEmpty(), json.long("at") ?: 0, json.long("fid"), (json["area"] as? JsonPrimitive)?.contentOrNull == "true", vertices, typed(json["typed"]), json.text("before"), record,
             )
         }
+
+        private fun typed(json: JsonElement?): Typed? {
+            val t = json as? JsonObject ?: return null
+            fun texts(key: String) = (t[key] as? JsonObject).orEmpty().mapNotNull { (field, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { field to it } }.toMap()
+            val files = (t["files"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            return Typed(
+                texts("texts"), t.text("longitude"), t.text("latitude"), t.text("easting"), t.text("northing"), files, texts("was"),
+                // Kept by an earlier version, which did not say: those that were saved with the feature were there.
+                (t["files_were"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: files.orEmpty().filter { "id" in it }.map(::keyOf),
+            )
+        }
+
+        private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
     }
 }
 

@@ -655,6 +655,35 @@ class SyncStructureTest {
         output(run(Editing.SAVE_ALL))
     }
 
+    /** Two phones without a network give the same point its first record, then both sync, the teammate's first: both records are under it, on the server's word and on this phone. */
+    @Test
+    fun twoPhonesGiveOnePointItsFirstRecordOffline() {
+        shared("各加一条")
+        ChildActions(workspace).actions.forEach(registry::register)
+        output(run(SyncActions.NOW))
+        output(run(ChildActions.CREATE, """{"layer": "野外点", "name": "产状", "kind": "attitude", "language": "zh"}"""))
+        output(run(SyncActions.NOW))
+        val child = workspace.current!!.layers.single { it.name == "产状" }.id
+        val fid = feature("野外点", "D001").fid
+        val point = workspace.current!!.rowId(layerId, fid)!!
+        val (key, link, dip) = listOf(ids().getValue("记录号"), ids("产状").getValue("所属记录号"), ids("产状").getValue("倾向"))
+        for (l in listOf("野外点", "产状")) output(run(Editing.START, """{"layer": "$l"}"""))
+        output(run(ChildActions.ADD, """{"layer": "野外点", "fid": $fid, "table": "产状", "values": {"倾向": 135}}"""))
+        output(run(Editing.SAVE_ALL))
+
+        // The teammate's phone, by the same rule, wrote the point's id in the team on it, and on a record of its own.
+        val theirs = java.util.UUID.randomUUID().toString()
+        fun row(layer: String, id: String, values: Map<String, String>) =
+            """{"layer": "$layer", "id": "$id", "conflicted": false, "deleted": null, "fields": {${values.entries.joinToString { (f, v) -> """"$f": {"value": $v, "by": "m2", "at": "2026-12-24T10:00:00Z", "seq": ${server.seq}}""" }}}}"""
+        server.seq++
+        server.rows += server.seq to row(layerId, point, mapOf(key to "\"$point\""))
+        server.rows += server.seq to row(child, theirs, mapOf(link to "\"$point\"", dip to "310"))
+        repeat(2) { output(run(SyncActions.NOW)) }
+        assertEquals(setOf(point), (sent(key) + sent(link)).toSet())
+        val under = output(run(ChildActions.LIST, """{"layer": "野外点", "fid": $fid}""")).getValue("tables").jsonArray.single().jsonObject.getValue("rows").jsonArray
+        assertEquals(setOf("135", "310"), under.map { it.jsonObject.getValue("properties").jsonObject.text("倾向") }.toSet())
+    }
+
     // A layer the team took, the answer lost, drawn otherwise before the next sync: the team hears how.
     @Test
     fun aStyleSetBeforeALayersArrivalIsHeardOfGoes() {

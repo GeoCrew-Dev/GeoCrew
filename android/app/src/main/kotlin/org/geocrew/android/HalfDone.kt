@@ -63,6 +63,12 @@ class HalfDone {
     /** What the form of a feature (its layer and fid; no fid for a new one) is to have in it when it opens, from before. */
     var again by mutableStateOf<Triple<String, Long?, FormDraft.Typed>?>(null)
 
+    /** What the form of a record under the feature that shows has that is not saved (ADR 0026): its table, its fid there, none for a new one, and what is in it. */
+    var record by mutableStateOf<Triple<String, Long?, FormDraft.Typed>?>(null)
+
+    /** The record to go on with, opened in the form of its feature once what is under that is read. */
+    var recordAgain by mutableStateOf<Triple<String, Long?, FormDraft.Typed>?>(null)
+
     /** What the form of feature [fid] of [layer], or of a new one, goes on with. */
     fun againFor(layer: String, fid: Long?): FormDraft.Typed? = again?.takeIf { it.first == layer && it.second == fid }?.third
 
@@ -113,7 +119,10 @@ internal fun halfDone(data: MapProject, adding: PlacingState, draw: DrawingState
     val typed = form.half.typed
     draw.draft?.let { d -> return id(d.layer)?.let { FormDraft(FormDraft.Kind.SHAPE, it, d.layer, 0, null, d.area, corners(d), typed) } }
     adding.draft?.let { d -> return id(d.layer)?.let { FormDraft(FormDraft.Kind.POINT, it, d.layer, 0, vertices = listOf(d.longitude to d.latitude), typed = typed) } }
-    form.selected?.let { (layer, fid) -> if (typed != null) return id(layer)?.let { FormDraft(FormDraft.Kind.FEATURE, it, layer, 0, fid, typed = typed) } }
+    form.selected?.let { (layer, fid) ->
+        val record = form.half.record?.let { (table, row, words) -> id(table)?.let { FormDraft.Record(it, table, row, words) } }
+        if (typed != null || record != null) return id(layer)?.let { FormDraft(FormDraft.Kind.FEATURE, it, layer, 0, fid, typed = typed, record = record) }
+    }
     draw.drawing?.let { d ->
         val before = form.half.began?.takeIf { it.first == d.layer && it.second == d.fid }?.third
         if (draw.history.isNotEmpty() && d.vertices.isNotEmpty()) return id(d.layer)?.let { FormDraft(FormDraft.Kind.DRAWING, it, d.layer, 0, d.fid, d.area, corners(d), before = before) }
@@ -145,13 +154,14 @@ internal fun HalfDoneKeeper(
             return@LaunchedEffect
         }
         val layer = nameOf(draft.layerId)
-        half.layerGone = layer == null
+        val table = draft.record?.let { nameOf(it.tableId) }
+        half.layerGone = layer == null || draft.record != null && table == null
         // The project's id is known before its layers are read, all of them together: until then no feature is there, and no field.
         if (layer != null) snapshotFlow { data.collections.isNotEmpty() || data.tooBig.isNotEmpty() }.first { it }
-        half.tooBig = layer != null && layer !in data.collections
+        half.tooBig = layer != null && layer !in data.collections || table != null && table !in data.collections
         val fid = draft.fid
         val there = if (layer != null && fid != null && !half.tooBig) edits.find(layer, fid) else null
-        half.featureGone = layer != null && !half.tooBig && fid != null && there == null
+        half.featureGone = layer != null && !half.tooBig && fid != null && (there == null || table != null && draft.record?.fid?.let { edits.find(table, it) == null } == true)
         half.shapeChanged = draft.before != null && there != null && shapeMark(there) != draft.before
         half.found = draft
     }
@@ -168,6 +178,8 @@ internal fun HalfDoneKeeper(
             if (draw.draft == null && adding.draft == null && form.selected == null) {
                 half.typed = null
                 half.again = null
+                half.record = null
+                half.recordAgain = null
             }
             if (now == null) {
                 if (kept) keep(null)
@@ -197,6 +209,8 @@ internal fun HalfDoneKeeper(
     fun goOn(draft: FormDraft, layer: String) = scope.launch {
         half.again = draft.typed?.let { Triple(layer, draft.fid, it) }
         half.typed = draft.typed
+        half.recordAgain = draft.record?.let { r -> nameOf(r.tableId)?.let { Triple(it, r.fid, r.typed) } }
+        half.record = half.recordAgain
         half.began = draft.fid?.let { fid -> draft.before?.let { Triple(layer, fid, it) } }
         val corners = draft.vertices.map { LatLng(it.second, it.first) }
         when (draft.kind) {
@@ -244,7 +258,7 @@ internal fun HalfDoneKeeper(
 private fun HalfDoneDialog(draft: FormDraft, layer: String, layerGone: Boolean, featureGone: Boolean, tooBig: Boolean, shapeChanged: Boolean, onGoOn: () -> Unit, onOther: (() -> Unit)?, onDrop: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val gone = layerGone || featureGone || tooBig
-    val texts = draft.typed?.texts.orEmpty().filterValues { it.isNotBlank() }
+    val texts = (draft.record?.typed?.texts.orEmpty() + draft.typed?.texts.orEmpty()).filterValues { it.isNotBlank() }
     val locale = LocalConfiguration.current.locales[0]
     val time = remember(draft, locale) { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).format(Instant.ofEpochMilli(draft.at).atZone(ZoneId.systemDefault())) }
     AppDialog(
@@ -260,7 +274,7 @@ private fun HalfDoneDialog(draft: FormDraft, layer: String, layerGone: Boolean, 
                     FormDraft.Kind.DRAWING -> if (draft.area) R.string.half_drawing_area else R.string.half_drawing_line
                     FormDraft.Kind.SHAPE -> if (draft.area) R.string.half_area else R.string.half_line
                 }
-                Text(stringResource(what, layer, time))
+                Text(if (draft.record == null) stringResource(what, layer, time) else stringResource(R.string.half_record, draft.record!!.table, time))
                 if (gone) Text(stringResource(if (layerGone) R.string.half_layer_gone else if (tooBig) R.string.half_layer_big else R.string.half_feature_gone), color = MaterialTheme.colorScheme.error)
                 if (shapeChanged) Text(stringResource(R.string.half_shape_changed), color = MaterialTheme.colorScheme.error)
                 for ((field, text) in texts.entries.take(if (gone) texts.size else SHOWN)) Text("$field：$text", style = MaterialTheme.typography.bodySmall, maxLines = if (gone) Int.MAX_VALUE else 2)

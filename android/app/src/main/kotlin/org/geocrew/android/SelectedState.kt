@@ -28,5 +28,5 @@ class SelectedState {
     var dropping by mutableStateOf<Move?>(null)
 }
 
-/** A feature on its way to layer [to], and the fields whose values it would leave behind. */
-data class Move(val layer: String, val fid: Long, val to: String, val lost: List<String>)
+/** A feature on its way to layer [to], the fields whose values it would leave behind, and how many records under it stay ([staying], ADR 0026). */
+data class Move(val layer: String, val fid: Long, val to: String, val lost: List<String>, val staying: Int = 0)

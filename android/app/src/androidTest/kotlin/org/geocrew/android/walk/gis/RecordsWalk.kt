@@ -5,7 +5,7 @@ import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
 import org.junit.Test
 
-/** Several attitudes at one outcrop (ADR 0026): the table for them made in its form, two put in, one changed, and the point deleted with them. */
+/** Several attitudes at one outcrop (ADR 0026): the table for them made in its form, two put in, one changed, a third half done when the app is gone, the table that says whose they are, and the point deleted with them. */
 class RecordsWalk : Walk() {
     @Test
     fun severalUnderOnePoint() {
@@ -45,6 +45,34 @@ class RecordsWalk : Walk() {
         hideKeyboard()
         tap(R.string.save)
         see("310 · 70")
+
+        // A third half filled in when the phone closes the app: asked about, and gone on with where it was.
+        tap(words(R.string.records_add, attitudes))
+        type(direction, "22")
+        hideKeyboard()
+        until("the record kept", 5) { act("form.draft_read").toString().contains("\"record\"") }
+        open()
+        open(sample.project)
+        see(R.string.half_title, seconds = 30)
+        shot("asked")
+        tap(R.string.half_go_on)
+        see("22")
+        shot("again")
+        tap(R.string.save)
+        see(words(R.string.records_count, attitudes, 3))
+        tap(R.string.close)
+
+        // In the table each says whose it is.
+        tap(R.string.map_menu)
+        tap(R.string.map_layers)
+        tap(R.string.files_more, beside = attitudes)
+        tap(R.string.attribute_table)
+        see(sample.firstPoint)
+        shot("whose")
+        tap(R.string.back)
+        tap(R.string.back)
+        tapMap(Sample.LONGITUDE, Sample.LATITUDE)
+        see(sample.firstPoint)
 
         tap(R.string.feature_delete)
         see(R.string.feature_delete_title)

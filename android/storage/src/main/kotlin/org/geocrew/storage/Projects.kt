@@ -895,8 +895,8 @@ class Project internal constructor(
         if (geometry == NO_SHAPES) relearn()
     }
 
-    // GDAL learns of a table made by SQL only as it opens the file: opened anew, under those who read and edit layers of it.
-    private fun relearn() {
+    // GDAL learns of a table or a column made by SQL only as it opens the file: opened anew, under those who read and edit layers of it.
+    internal fun relearn() {
         dataset.close()
         dataset = VectorDataset.open(file.path, update = true, wal = true)
         changes.reopened()

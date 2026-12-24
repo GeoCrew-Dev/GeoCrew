@@ -24,8 +24,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.edit.Field
 import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.PointNumbers
+import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChildActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.FormActions
@@ -368,11 +370,19 @@ internal class MapEdits(
         val feature = find(layer, fid) ?: return@launch
         // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
         val takes = formFields(data.collections[to]).associate { it.name to it.field() }
-        val lost = (feature["properties"] as? JsonObject).orEmpty()
-            .filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys.toList()
-        val m = Move(layer, fid, to, lost)
-        if (lost.isEmpty()) move(m) else form.dropping = m
+        val lost = lostTo(takes, layer, feature)
+        val m = Move(layer, fid, to, lost, staying(layer, fid))
+        if (lost.isEmpty() && m.staying == 0) move(m) else form.dropping = m
     }
+
+    // The fields of [feature] of [layer] whose values layer fields [takes] do not have a place for; a record number is no value of the user's.
+    private fun lostTo(takes: Map<String, Field>, layer: String, feature: JsonObject?): List<String> {
+        val numbers = formFields(data.collections[layer]).filter { it.number }.map { it.name }.toSet()
+        return (feature?.get("properties") as? JsonObject).orEmpty().filter { (name, value) -> value !is JsonNull && name !in numbers && takes[name]?.accepts(value) != true }.keys.toList()
+    }
+
+    // The records under a feature stay where they are when it goes to another layer (ADR 0026).
+    private suspend fun staying(layer: String, fid: Long): Int = records(layer, fid).sumOf { it.rows.size }
 
     /** A new layer like the point's own, so the point keeps every value, then the move into it. */
     fun moveToNewLayer(name: String, like: String, fid: Long) = once {
@@ -380,10 +390,10 @@ internal class MapEdits(
         // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
         val feature = find(like, fid)
         val takes = formFields(data.collections[like]).associate { it.name to it.field() }
-        val lost = (feature?.get("properties") as? JsonObject).orEmpty()
-            .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
-        if (lost.isNotEmpty()) {
-            form.dropping = Move(like, fid, name, lost)
+        val lost = lostTo(takes, like, feature)
+        val staying = staying(like, fid)
+        if (lost.isNotEmpty() || staying > 0) {
+            form.dropping = Move(like, fid, name, lost, staying)
             return@once
         }
         if (!startEditing(like) || !startEditing(name)) return@once
@@ -423,10 +433,18 @@ internal class MapEdits(
         return (listed as? Outcome.Done)?.output?.jsonObject?.let(::recordTables).orEmpty()
     }
 
-    /** A record with [values] in [table], for feature [fid] of [layer]. */
-    fun addRecord(layer: String, fid: Long, table: String, values: JsonObject) = once {
+    /** Whose record [fid] of [layer] is; null where [layer] holds none, or it says of none. */
+    suspend fun owner(layer: String, fid: Long): RecordOwner? =
+        ((invoke(ChildActions.OWNERS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.let(::recordOwners)?.second?.get(fid)
+
+    /** What feature [fid] of [layer] has attached. */
+    suspend fun files(layer: String, fid: Long): List<JsonObject>? =
+        (((invoke(AttachmentActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) }) as? Outcome.Done)?.output as? JsonObject)?.get("attachments") as? JsonArray)?.mapNotNull { it as? JsonObject }
+
+    /** A record with [values] and [attachments] in [table], for feature [fid] of [layer]. */
+    fun addRecord(layer: String, fid: Long, table: String, values: JsonObject, attachments: List<JsonObject>) = once {
         if (!startEditing(layer) || !startEditing(table)) return@once
-        act(ChildActions.ADD, buildJsonObject { put("layer", layer); put("fid", fid); put("table", table); put("values", values) })
+        act(ChildActions.ADD, buildJsonObject { put("layer", layer); put("fid", fid); put("table", table); put("values", values); if (attachments.isNotEmpty()) put("attachments", JsonArray(attachments)) })
     }
 
     /** A table [name] of records of a [kind] under [layer]. */

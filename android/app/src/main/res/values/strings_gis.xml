@@ -330,6 +330,16 @@
     <string name="records_make">Create</string>
     <string name="records_delete">Delete record</string>
     <string name="records_delete_title">Delete this record?</string>
+    <string name="records_owner">Of “%1$s”: %2$s</string>
+    <string name="records_owner_gone">It was of a feature of “%1$s” that has been deleted.</string>
+    <string name="records_gone">(deleted)</string>
+    <string name="records_stay_title">The records under it stay</string>
+    <plurals name="records_stay">
+        <item quantity="one">%1$d record under it does not move along, and will be of no feature.</item>
+        <item quantity="other">%1$d records under it do not move along, and will be of no feature.</item>
+    </plurals>
+    <string name="ai_action_child_owners">See whose the records are</string>
+    <string name="half_record">%2$s: a record in “%1$s” was not finished or saved.</string>
     <plurals name="records_go_too">
         <item quantity="one">%1$d record under it is deleted too.</item>
         <item quantity="other">%1$d records under it are deleted too.</item>

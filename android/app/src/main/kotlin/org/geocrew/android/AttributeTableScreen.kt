@@ -98,6 +98,7 @@ import org.geocrew.core.project.TableSort
 import org.geocrew.core.project.TableTotal
 import org.geocrew.core.project.sample.FirstStep
 import org.geocrew.core.project.tableText
+import org.geocrew.storage.ChildActions
 import org.geocrew.storage.FormActions
 import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.TableActions
@@ -116,11 +117,14 @@ private data class TableRow(
     val properties: JsonObject = JsonObject(emptyMap()),
 )
 
-/** Rows picked to move to layer [to], or to [copy] there: the values its fields do not take ([lost]), and whether it is being edited. */
-private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean, val copy: Boolean)
+/** Rows picked to move to layer [to], or to [copy] there: the values its fields do not take ([lost]), whether it is being edited, and how many records under them stay ([staying], ADR 0026). */
+private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean, val copy: Boolean, val staying: Int)
 
 // The fid column's header, the name GeoPackage gives it.
 private const val FID = "fid"
+
+// The type of the column that says whose a record is, which is no field of the layer.
+private const val OWNER = "owner"
 
 /**
  * Whether a row's [cells] hold [query] (trimmed): in any column, whatever the
@@ -282,6 +286,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     val yes = stringResource(R.string.yes)
     val no = stringResource(R.string.no)
     val tooBig = stringResource(R.string.layer_too_big)
+    val ownerGone = stringResource(R.string.records_gone)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
         failed = failures(),
@@ -312,18 +317,23 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         // Laid out as it was left. While it is open here nothing else changes that.
         if (rows == null) look = TableLook.of(((graph.invoke(TableActions.LOOK, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("look"))
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
-        val heads = listOf(FormField(FID, "integer64")) + read
+        // A table of records says beside each whose it is, in a column called as the layer they are under.
+        val owners = ((graph.invoke(ChildActions.OWNERS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.let(::recordOwners)
+        val ownerHead = owners?.let { (of, _) -> FormField(generateSequence(1) { it + 1 }.map { if (it == 1) of else "$of $it" }.first { n -> n != FID && read.none { it.name == n } }, OWNER) }
+        val heads = listOfNotNull(FormField(FID, "integer64"), ownerHead) + read
         val (made, wide) = withContext(Dispatchers.Default) {
             val made = collection["features"]?.jsonArray.orEmpty().mapNotNull { f ->
                 val feature = f.jsonObject
                 val fid = (feature["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
                 val properties = feature["properties"] as? JsonObject
                 val raw = read.map { fieldText(properties?.get(it.name)) }
+                // The owner's place: nothing where the layer holds no records.
+                val whose = if (owners == null) emptyList() else listOf(owners.second[fid]?.let { it.feature ?: ownerGone }.orEmpty())
                 TableRow(
                     fid,
-                    listOf(fid.toString()) + read.mapIndexed { i, f -> cell(raw[i], f.type, yes, no, locale) },
-                    listOf(fid.toString()) + raw,
-                    listOf<Instant?>(null) + read.mapIndexed { i, f -> if (f.type == "datetime") instantOf(raw[i]) else null },
+                    listOf(fid.toString()) + whose + read.mapIndexed { i, f -> cell(raw[i], f.type, yes, no, locale) },
+                    listOf(fid.toString()) + whose + raw,
+                    listOf<Instant?>(null) + whose.map { null } + read.mapIndexed { i, f -> if (f.type == "datetime") instantOf(raw[i]) else null },
                     properties ?: JsonObject(emptyMap()),
                 )
             }
@@ -369,7 +379,15 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // The rows picked go in one step; the layer starts being edited first, as for a value.
     fun delete(fids: List<Long>) = scope.launch {
         if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
-        if (layerEditing && act(Editing.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { fids.forEach { add(JsonPrimitive(it)) } } })) {
+        // The records under them go too: their tables are edited with it.
+        val under = if (layerEditing) recordsUnder(graph, layer, fids).keys else emptySet()
+        for (table in under) {
+            val started = graph.invoke(Editing.START, buildJsonObject { put("layer", table) })
+            if (started is Outcome.Done || (started as? Outcome.Failed)?.code == "editing") continue
+            problem = texts.of(started)
+            return@launch
+        }
+        if (layerEditing && act(if (under.isEmpty()) Editing.DELETE else ChildActions.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { fids.forEach { add(JsonPrimitive(it)) } } })) {
             picked = emptySet()
             acted = true
         }
@@ -398,11 +416,12 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         }
         val collection = listed.output.jsonObject
         val takes = formFields(collection).associate { it.name to it.field() }
+        val own = fields.map { it.name }.toSet()
         val lost = rows.orEmpty().filter { it.fid in fids }
-            .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys }
+            .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && name in own && takes[name]?.accepts(value) != true }.keys }
             .distinct()
-        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true, copy)
-        if (lost.isEmpty()) move(m) else dropping = m
+        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true, copy, if (copy) 0 else recordsUnder(graph, layer, fids).values.sum())
+        if (lost.isEmpty() && m.staying == 0) move(m) else dropping = m
     }
 
     // How the table is laid out, here at once and kept with the project.
@@ -623,12 +642,13 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         }
     }
     deleting?.let { fids ->
+        val under by produceState<Int?>(null, fids) { value = recordsUnder(graph, layer, fids).values.sum() }
         AppDialog(
             onDismissRequest = { deleting = null },
             title = { Text(pluralStringResource(R.plurals.table_delete_title, fids.size, fids.size)) },
-            text = { Text(stringResource(R.string.feature_delete_body)) },
+            text = { Text(listOfNotNull(under?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.records_go_too, it, it) }, stringResource(R.string.feature_delete_body)).joinToString("\n")) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = under != null, onClick = {
                     deleting = null
                     delete(fids)
                 }) { Text(stringResource(R.string.delete)) }
@@ -657,8 +677,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     dropping?.let { m ->
         AppDialog(
             onDismissRequest = { dropping = null },
-            title = { Text(stringResource(if (m.copy) R.string.copy_drops_title else R.string.move_drops_title)) },
-            text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
+            title = { Text(stringResource(if (m.copy) R.string.copy_drops_title else if (m.lost.isEmpty()) R.string.records_stay_title else R.string.move_drops_title)) },
+            text = { MoveDropsText(m.to, m.lost, m.staying) },
             confirmButton = {
                 TextButton(onClick = {
                     dropping = null
@@ -668,10 +688,12 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    // The layer's own fields, without the columns made for the table.
+    val own = fields.filter { it.type != OWNER }.drop(1)
     if (columnsOpen) TableColumnsDialog(fields.map(FormField::name), look, onLook = ::lay, onDismiss = { columnsOpen = false })
     replacing?.let { (field, fids) ->
         ReplaceDialog(
-            graph, layer, fields.drop(1), field, filtered = filter != null, shown = shown.takeIf { !query.isNullOrBlank() }, picked = fids,
+            graph, layer, own, field, filtered = filter != null, shown = shown.takeIf { !query.isNullOrBlank() }, picked = fids,
             onChanged = {
                 acted = true
                 loads++
@@ -681,7 +703,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     }
     calculating?.let { fids ->
         CalculateDialog(
-            graph, layer, fields.drop(1), filtered = filter != null, picked = fids,
+            graph, layer, own, filtered = filter != null, picked = fids,
             onChanged = {
                 acted = true
                 loads++

@@ -562,6 +562,7 @@ internal val ACTION_LABELS = mapOf(
     "child.create" to R.string.ai_action_child_create,
     "child.list" to R.string.ai_action_child_list,
     "child.add" to R.string.ai_action_child_add,
+    "child.owners" to R.string.ai_action_child_owners,
     "feature.delete.whole" to R.string.ai_action_feature_delete_whole,
     "layer.style.copy" to R.string.ai_action_style_copy,
     "layer.style.save" to R.string.ai_action_style_save,

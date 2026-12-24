@@ -29,5 +29,13 @@ class RecordsTest {
         assertEquals(2, formFields(json(fields)).size)
     }
 
+    @Test
+    fun whoseEachRecordIs() {
+        val said = recordOwners(json("""{"of": "野外点", "rows": {"1": {"fid": 7, "name": "D7"}, "2": {"fid": 8}, "-3": {}}}"""))
+        assertEquals("野外点" to mapOf(1L to "D7", 2L to "#8", -3L to null), said?.let { (of, rows) -> of to rows.mapValues { it.value.feature } })
+        // A layer that holds none.
+        assertNull(recordOwners(json("""{"of": null, "rows": {}}""")))
+    }
+
     private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 }

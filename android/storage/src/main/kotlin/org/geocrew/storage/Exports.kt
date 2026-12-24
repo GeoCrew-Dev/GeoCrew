@@ -92,12 +92,22 @@ internal class Exports(private val dir: File) {
     var unpacked: Unpacked? = null
         private set
 
-    // [layer] alone as a GeoPackage at [out], with what its features have attached.
+    // [layer] as a GeoPackage at [out], with the tables of records under its features (ADR 0026) and what says whose they are.
+    private fun withRecords(project: Project, layer: Project.Layer, out: File) {
+        val relations = Children.of(project, layer.name)
+        convert(project.file, listOf(layer.name) + relations.map { it.child }, "GPKG", out)
+        if (relations.isNotEmpty()) VectorDataset.open(out.path, update = true).use { ds -> ds.transaction { Children.tell(ds, relations) } }
+    }
+
+    // [layer] as [withRecords], with what its features and their records have attached.
     private fun withPhotos(project: Project, layer: Project.Layer, out: File) {
-        convert(project.file, listOf(layer.name), "GPKG", out)
-        val held = project.data { ds -> AttachmentTables.holders(ds, layer.id).associateWith { AttachmentTables.of(ds, layer.id, it) } }
+        withRecords(project, layer, out)
+        val layers = listOf(layer.name to layer.id) + Children.of(project, layer.name).map { it.child to it.childId }
         VectorDataset.open(out.path, update = true).use { ds ->
-            ds.transaction { for ((fid, attachments) in held) AttachmentTables.set(ds, layer.name, layer.id, fid, attachments) }
+            for ((name, id) in layers) {
+                val held = project.data { from -> AttachmentTables.holders(from, id).associateWith { AttachmentTables.of(from, id, it) } }
+                ds.transaction { for ((fid, attachments) in held) AttachmentTables.set(ds, name, id, fid, attachments) }
+            }
             unpacked = AttachmentTables.pack(ds, project.attachments)
         }
     }
@@ -134,7 +144,7 @@ internal class Exports(private val dir: File) {
         try {
             val names = layers.map { it.name }
             val written: File = when (format) {
-                ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project.file, names, "GPKG", it) }
+                ExportFormat.GPKG -> File(work, "out.gpkg").also { withRecords(project, layers.single(), it) }
                 ExportFormat.GPKG_PHOTOS -> File(work, "out.gpkg").also { withPhotos(project, layers.single(), it) }
                 ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "UTF-8") }
                 ExportFormat.SHP_GBK -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "GBK") }

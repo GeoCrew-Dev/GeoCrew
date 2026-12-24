@@ -501,10 +501,12 @@ class Editing(
         // New features' temporary fids and the fids the store gave them.
         private fun fids(ids: Map<Long, Long>) = JsonObject(ids.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) })
 
-        // Attachments as actions give them for a feature that has those of [own]: one without an id, or with one it does
-        // not have (another feature's, listed there), is new and gets an id of its own, as an attachment never changes
-        // the row it is on (protocol v1 9.1). An id given twice stays one id, so it is still refused as twice.
-        private fun attachments(json: JsonElement?, own: Set<String>): List<Attachment> {
+        /**
+         * Attachments as actions give them for a feature that has those of [own]: one without an id, or with one it does
+         * not have (another feature's, listed there), is new and gets an id of its own, as an attachment never changes
+         * the row it is on (protocol v1 9.1). An id given twice stays one id, so it is still refused as twice.
+         */
+        fun attachments(json: JsonElement?, own: Set<String>): List<Attachment> {
             val fresh = HashMap<String, String>()
             return (json as? JsonArray).orEmpty().map { a -> attachment(a.jsonObject, own, fresh) }
         }
