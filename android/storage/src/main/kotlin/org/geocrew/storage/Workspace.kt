@@ -103,6 +103,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
     }.toMap()
 
+    /** Does [block] with what of [project] may be handed out: all of it, or of a team's online project a copy without what may not leave the app (ADR 0018, 0019). */
+    internal fun <T> handedOut(project: Project, block: (Project) -> T): T = if (isOnline(project.name)) projects.copied(project, {}, files = false, block = block) else block(project)
+
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 

@@ -40,7 +40,7 @@ fun isArea(geometry: JsonObject?): Boolean =
  * ([InvalidShapes]), which GDAL does in words of its own. Looked for only
  * then: GDAL lays many a crooked shape over others as well as the rest.
  */
-private fun overlay(args: Array<String>, vararg layers: Pair<String, File>) {
+internal fun overlay(args: Array<String>, vararg layers: Pair<String, File>) {
     try {
         gdal(args)
     } catch (stopped: LongWork.Stopped) {
