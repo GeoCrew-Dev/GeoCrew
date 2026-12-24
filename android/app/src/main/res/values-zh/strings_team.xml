@@ -323,4 +323,6 @@
     <string name="device_code_leader">%1$s给你生成的，%2$s 前拿到它的人都能用你的身份登录。你没让组长帮你换手机的话，问一下</string>
     <string name="conflict_deleted_by">删除：%1$s</string>
     <string name="conflict_edited_by">修改：%1$s</string>
+    <string name="settings_sync_on_save">保存后自动同步一次</string>
+    <string name="settings_sync_on_save_body">团队工程点「保存」后，马上把修改传给团队，也收队友的。没信号时先留在手机上，连上再传</string>
 </resources>

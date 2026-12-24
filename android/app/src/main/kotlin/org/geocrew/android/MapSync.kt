@@ -270,6 +270,15 @@ internal fun TeamLive(
             team.afterSave = false
         }
     }
+
+    // Saved in a project kept on the phone: teammates need not wait for the next sync. With no signal it stays on the
+    // phone, as saved, and goes once the realtime channel is back.
+    LaunchedEffect(team.toSend) {
+        if (team.toSend) {
+            team.toSend = false
+            sync.now(quiet = true)
+        }
+    }
 }
 
 // How long a reminder from the realtime channel waits for others to come with it before the sync.

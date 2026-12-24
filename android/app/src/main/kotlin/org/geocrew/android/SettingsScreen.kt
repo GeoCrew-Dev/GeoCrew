@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
@@ -223,6 +224,16 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 )
             }
             item { SectionHeader(stringResource(R.string.team_section)) }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_sync_on_save)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sync_on_save_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Sync, null) },
+                    trailingContent = { Switch(checked = settings.syncOnSave, onCheckedChange = settings::changeSyncOnSave) },
+                    modifier = Modifier.clickable { settings.changeSyncOnSave(!settings.syncOnSave) },
+                )
+            }
             item {
                 ListItem(
                     colors = clear,

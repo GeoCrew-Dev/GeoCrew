@@ -100,6 +100,15 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(FILES_ON_WIFI, on) }
     }
 
+    /** Whether a team project syncs by itself once its edits are saved, rather than at the next reason to. */
+    var syncOnSave by mutableStateOf(prefs.getBoolean(SYNC_ON_SAVE, true))
+        private set
+
+    fun changeSyncOnSave(on: Boolean) {
+        syncOnSave = on
+        prefs.edit { putBoolean(SYNC_ON_SAVE, on) }
+    }
+
     /** Whether drawing snaps to the vertices and edges of features near the crosshair. */
     var snapping by mutableStateOf(prefs.getBoolean(SNAPPING, true))
         private set
@@ -286,6 +295,7 @@ class AppSettings(context: Context) {
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
         const val FILES_ON_WIFI = "files_on_wifi"
+        const val SYNC_ON_SAVE = "sync_on_save"
         const val SNAP_REACH = "snap_reach_dp"
         const val TRACK_INTERVAL = "track_interval_s"
         const val TRACK_STEP = "track_step_m"

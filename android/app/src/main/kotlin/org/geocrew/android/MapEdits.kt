@@ -59,7 +59,8 @@ fun mapEditTexts() = MapEditTexts(
  * ([invoke], ADR 0010), then the map's layers ([data]) are read again. A
  * failure is said in a dialog, what was done in the [snackbar]. [history] says
  * whether there is a step to undo and one to redo; [namesShown] and
- * [sharingPosition] what the user chose for a project, by its id.
+ * [sharingPosition] what the user chose for a project, by its id, and
+ * [syncOnSave] whether saved edits go to the team by themselves.
  */
 internal class MapEdits(
     private val invoke: suspend (String, JsonObject) -> Outcome,
@@ -73,6 +74,7 @@ internal class MapEdits(
     private val snackbar: SnackbarHostState,
     private val texts: FailureTexts,
     private val words: MapEditTexts,
+    private val syncOnSave: () -> Boolean = { true },
 ) {
     /** Runs [block] unless another operation runs ([MapProject.busy]): then it does not. */
     fun once(block: suspend () -> Unit) = scope.launch {
@@ -349,6 +351,7 @@ internal class MapEdits(
             team.comingIn = true
         } else {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(words.saved) }
+            if (team.linked && syncOnSave()) team.toSend = true
         }
     }
 }

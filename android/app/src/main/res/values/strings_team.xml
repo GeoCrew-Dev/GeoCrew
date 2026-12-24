@@ -333,4 +333,6 @@
     <string name="device_code_leader">%1$s made it for you. Until %2$s, whoever has it can sign in as you. If you did not ask the leader to help you change phones, ask them about it</string>
     <string name="conflict_deleted_by">Deleted: %1$s</string>
     <string name="conflict_edited_by">Changed: %1$s</string>
+    <string name="settings_sync_on_save">Sync by itself after saving</string>
+    <string name="settings_sync_on_save_body">When a team project is saved, its changes go to the team at once and your teammates\' come in. With no signal they wait on the phone</string>
 </resources>

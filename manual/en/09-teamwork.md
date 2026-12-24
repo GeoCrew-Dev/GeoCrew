@@ -110,12 +110,11 @@ Syncing sends your changes up and brings your teammates' changes down.
 While a team project's map is open and the phone can reach the server, GeoCrew syncs by itself:
 
 - When the map opens and reaches the server (including reaching it again after losing signal).
+- After you tap **Save**.
 - When a teammate sends up new data and the server tells your phone. Your saved changes go up first; then, if you have no unsaved changes, your teammates' come down, and the map updates.
 - It only pops up a message for things like conflicts or the team being dissolved.
 
-**After you tap Save, the changes usually do not go up at once**: it only says **Saved**, and waits for one of the two cases above. For teammates to see them right away, tap **Menu** → **Data** → **Sync** after saving. Only team projects that do not keep data on the phone (for example, members of a **Confidential** team) send changes as soon as you save.
-
-So when two people are both collecting points and neither taps **Sync**, neither sees the other's new points. Agree to tap **Sync** every few points, or at each place you stop.
+**Tap Save, or your teammates will not see it**: changes not yet saved are not sent. If you would rather not send at each save, turn off **Sync by itself after saving** under **Settings** → **Team** on the home page; your changes then wait for one of the other cases above, or for you to tap **Sync**. Team projects that do not keep data on the phone (for example, members of a **Confidential** team) always send as soon as you save, whatever this switch says.
 
 With the map closed, or with no signal, it does not sync. Changes stay on the phone and go up the next time it connects.
 
@@ -193,8 +192,8 @@ Choosing **Use the other change** (or **Delete** again, below) counts as you cha
 There are a few special ones:
 
 - **Not deleted: someone changed it at the same time**: you can **Keep current** (keep it), or **Delete** it again.
-- Under these two it says who deleted it and who changed it. Either of them, or the leader, can settle it.
 - **Someone deleted it, but it was changed again and is back**: likewise, keep it or delete it.
+- Under these two it says who deleted it and who changed it. Either of them, or the leader, can settle it.
 - **This field was deleted**: the field you changed was deleted by a teammate; you can only tap **OK**.
 
 **You can settle conflicts with unsaved changes**, but after choosing **Use the other change**, the value on the phone does not change at once: go back to the map, tap **Save**, and sync once more. It is better to save first and then settle conflicts.
@@ -510,15 +509,6 @@ On the team page tap **Statistics** to see how much everyone collected each day,
 - A feature counts for whoever collected it, on the day it was collected, whoever changes it later. Deleted ones do not count.
 - **Tracks** are the lines in track layers only; their length leaves out ups and downs.
 
-## Calling for help, roll calls and going out
-
-All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
-
-<!-- Screenshot: the page, and the alarm over the screen when someone calls for help -->
-
-**Every member can use them**, read-only ones and those who may not write included, and the leader cannot turn that off. Only calling the roll needs its own permission.
-
-> **GeoCrew reaches your teammates through your team's server. It does not call the emergency services.** When a life is in danger and you can phone, phone them first.
 ## Open in QGIS
 
 The team's data opens straight in QGIS or ArcGIS on a computer, with nothing to export and send. It can be looked at, not changed; what teammates sync is there after a refresh.
@@ -550,6 +540,15 @@ Make one for each computer. Should a computer be lost or lent, come back to this
 - If the server uses its own certificate, QGIS reports SSL errors the first time: press **Save SSL Server Exception**. Do that on a network you trust, such as the office's.
 - When you leave the team your tokens stop working; files already saved on the computer stay.
 
+## Calling for help, roll calls and going out
+
+All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
+
+<!-- Screenshot: the page, and the alarm over the screen when someone calls for help -->
+
+**Every member can use them**, read-only ones and those who may not write included, and the leader cannot turn that off. Only calling the roll needs its own permission.
+
+> **GeoCrew reaches your teammates through your team's server. It does not call the emergency services.** When a life is in danger and you can phone, phone them first.
 
 ### Calling for help
 

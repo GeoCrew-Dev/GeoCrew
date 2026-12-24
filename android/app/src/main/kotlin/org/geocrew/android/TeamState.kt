@@ -25,6 +25,9 @@ class TeamState {
     /** A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure. */
     var afterSave by mutableStateOf(false)
 
+    /** Edits were just saved in a project kept on the phone: they go to the team, and nothing is said unless it needs saying. */
+    var toSend by mutableStateOf(false)
+
     /** The team let this phone go and its online project went with it (ADR 0018): said, then home. */
     var gone by mutableStateOf<String?>(null)
 

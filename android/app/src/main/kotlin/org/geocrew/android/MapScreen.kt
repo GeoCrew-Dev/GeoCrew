@@ -218,6 +218,7 @@ fun MapScreen(
         namesShown = graph.settings::namesShown,
         sharingPosition = graph.settings::sharingPosition,
         data, team, form, scope, snackbar, texts, mapEditTexts(),
+        syncOnSave = graph.settings::syncOnSave,
     )
     // One per layer, kept while the layers stay: the form keys its state on it.
     val formCrs = remember(data.projected) { data.projected.mapValues { (_, srs) -> FormCrs(srs, edits::convert) } }
