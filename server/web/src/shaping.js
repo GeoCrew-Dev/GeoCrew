@@ -39,6 +39,9 @@ export class Shaping {
   }
 
   place() {
+    // One held down stays the same element until it is let go: made anew under the pointer, it would not come along.
+    this.late = Boolean(this.gripped && this.shape)
+    if (this.late) return
     // The one in hand is made anew with the others, and stays in hand.
     const held = this.next ?? this.handles.find((h) => h.getElement() === document.activeElement)?.name
     for (const h of this.handles) h.remove()
@@ -80,6 +83,18 @@ export class Shaping {
       return [p.lng, p.lat]
     }
     let dragged = false
+    el.addEventListener('pointerdown', () => {
+      this.gripped = true
+      const letGo = () => {
+        for (const e of ['pointerup', 'pointercancel']) window.removeEventListener(e, letGo, true)
+        // After the click or the end of the drag, which come of the same press.
+        setTimeout(() => {
+          this.gripped = false
+          if (this.late) this.place()
+        })
+      }
+      for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, letGo, true)
+    })
     const done = (step) => {
       this.next = nameOf('corner', path, k)
       this.heard().onShape(change(here()), step)
