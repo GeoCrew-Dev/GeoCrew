@@ -73,5 +73,24 @@ export async function styled(s) {
   })
   for (let i = 0; i < 6; i++) put('details', `detail:${i}`, point(X + 0.045 + (i % 3) * 0.002, Y + 0.004 + Math.floor(i / 3) * 0.002), { no: `J${i + 1}` })
 
+  // The newer keys: a kind of line, a width and a colour round it for each class; labels worked out, moved, in a halo of their own.
+  await addLayer(s, 'kinds', {
+    name: '界线类型', geometry_type: 'LineString', crs, order: 5, fields: [{ id: 'k', name: '类型', type: 'string' }],
+    style: { kind: 'categorized', color: '#00897b', width: 3, field: '类型', label: '', classes: [
+      { value: '推测', color: '#00897b', line: 'dash' }, { value: '隐伏', color: '#00897b', line: 'dot' }, { value: '国界', color: '#d81b60', line: 'dash_dot', width: 6 }] },
+  })
+  for (const [i, k] of ['实测', '推测', '隐伏', '国界'].entries()) put('kinds', `kind:${i}`, line([X, Y - 0.036 - i * 0.003], [X + 0.02, Y - 0.036 - i * 0.003]), { k })
+  await addLayer(s, 'plots', {
+    name: '勘查区块', geometry_type: 'Polygon', crs, order: 6, fields: [{ id: 'n', name: '编号', type: 'string' }, { id: 'a', name: '公顷', type: 'real' }],
+    style: { kind: 'single', color: '#fb8c00', width: 3, line: 'dash', stroke: '#d81b60', fill: 0.4, label_expr: '"编号" || \' · \' || "公顷" || \' 公顷\'', label_halo: '#1e88e5', label_offset: [0, 20] },
+  })
+  put('plots', 'plot:1', { type: 'Polygon', coordinates: [box(X + 0.024, Y - 0.045)] }, { n: 'K-1', a: 12.5 })
+  await addLayer(s, 'mixed', {
+    name: '各类工程', geometry_type: 'Point', crs, order: 7, fields: [{ id: 'n', name: '编号', type: 'string' }, { id: 'k', name: '类型', type: 'string' }],
+    style: { kind: 'categorized', color: '#616161', size: 6, field: '类型', label: '编号', label_expr: "strftime('%Y', 'now')", stroke: '#000000', classes: [
+      { value: '钻孔', color: '#e53935', size: 12 }, { value: '探槽', color: '#43a047', shape: 'square', size: 10, stroke: '#1e88e5' }, { value: '老硐', color: '#8e24aa', shape: 'triangle', size: 10, stroke: '#00000000' }] },
+  })
+  for (const [i, k] of ['钻孔', '探槽', '老硐', '其他'].entries()) put('mixed', `work:${i}`, point(X + 0.036 + i * 0.004, Y - 0.04), { n: `G${i + 1}`, k })
+
   await li.push(rows)
 }

@@ -18,6 +18,8 @@ On the web page you can look at the data, change it and count it, chat, give out
 The web page draws each layer in the style set on the phone (chapter 6, "Style"), and follows when the leader changes it:
 
 - One colour, by category, by class and by rules are all the same, and so are the points' shapes and sizes, the widths of lines and the fill of areas.
+- Dashed, dotted and dash-dotted lines and the colour round points and areas are the same too. A class with a size, shape, width or kind of line of its own is drawn in that.
+- Labels worked out by an expression are worked out here as well; one that uses something only the phone can work out gives way to the field, and the layer says so.
 - Labels use the same field and run along lines; where they crowd, only some show until you zoom in.
 - Attitude symbols are drawn too, and turn with the map.
 - A layer set to show only when zoomed in does so here as well, and says **Shows when zoomed in** under its name.

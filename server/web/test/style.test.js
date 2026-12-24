@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { attitudeOf, boundText, css, haloOf, labelText, lookOf, styleOf, writtenBy } from '../src/style.js'
+import { attitudeOf, boundText, css, haloOf, labelOf, lookOf, styleOf, writtenBy } from '../src/style.js'
 
 const { cases } = JSON.parse(readFileSync(new URL('../../../protocol/testdata/styles/looks.json', import.meta.url), 'utf8'))
 
@@ -13,12 +13,24 @@ for (const c of cases) {
       const values = Object.fromEntries(c.fields.filter((f) => f.name in row.properties).map((f) => [f.id, row.properties[f.name]]))
       const place = s.classOf(values)
       const { color, size, width } = lookOf(s, place)
-      const got = { color, size, width, label: s.label && labelText(values[s.label.id]) }
+      const got = { color, size, width, label: labelOf(s, values) }
       const about = JSON.stringify(row.properties)
       assert.deepEqual(got, { color: row.color, size: row.size, width: row.width, label: row.label }, about)
       if (c.style?.rules) assert.equal(place, row.rule ?? null, about)
       const a = attitudeOf(s, values)
       assert.deepEqual(a && [a.direction, a.dip], row.attitude ?? null, about)
+    }
+  })
+}
+
+const { cases: newer } = JSON.parse(readFileSync(new URL('../../../protocol/testdata/styles/lines.json', import.meta.url), 'utf8'))
+for (const c of newer) {
+  test(`the newer keys: ${c.name}`, () => {
+    const s = styleOf({ style: c.style, fields: c.fields }, c.made)
+    assert.deepEqual({ line: s.line, stroke: s.stroke, label_halo: s.labelHalo, label_offset: s.labelOffset }, c.layer)
+    for (const { properties, ...want } of c.rows) {
+      const values = Object.fromEntries(c.fields.filter((f) => f.name in properties).map((f) => [f.id, properties[f.name]]))
+      assert.deepEqual({ ...lookOf(s, s.classOf(values)), label: labelOf(s, values) }, want, JSON.stringify(properties))
     }
   })
 }

@@ -1,7 +1,7 @@
 // Layers look as on the phone (ADR 0006): every kind of style, shape, label and symbol.
 import { people } from './sample/people.mjs'
 import { styled } from './sample/styled.mjs'
-import { drawnRows, expect, expectColour, look, makeSample, settle, signIn, test } from './walk.mjs'
+import { drawnRows, expect, expectColour, look, makeSample, settle, signIn, spot, test } from './walk.mjs'
 
 test('every style is drawn, explained in the layer list, and shows from its zoom on', async ({ page, baseURL, words, shot }) => {
   const team = await makeSample(baseURL, { name: '样式', parts: [people, styled] })
@@ -40,6 +40,42 @@ test('every style is drawn, explained in the layer list, and shows from its zoom
   await expect(layer('富水性分区')).toContainText('10 – 100')
   await layer('富水性分区').scrollIntoViewIfNeeded()
   await shot('23-legend')
+
+  // The kinds of line: strokes where they begin, gaps after them; what is round a point or an area in its own colour.
+  await look(page, { center: [x + 0.035, y - 0.04], zoom: 13.4 })
+  await settle(page)
+  await shot('26-kinds')
+  await expectColour(page, [x + 0.036, y - 0.04], '#e53935', 'a hole')
+  await expectColour(page, [x + 0.04, y - 0.04], '#43a047', 'a trench, square')
+  await look(page, { center: [x + 0.01, y - 0.04], zoom: 13.4 })
+  // How much of a line, along its middle, shows its colour: all of an unbroken one, two thirds of dashes, less than half of dots.
+  const ink = async (i, colour) => {
+    const [a, b] = [await spot(page, [x + 0.001, y - 0.036 - i * 0.003]), await spot(page, [x + 0.019, y - 0.036 - i * 0.003])]
+    const png = await page.screenshot({ clip: { x: Math.round(a.x), y: Math.round(a.y), width: Math.round(b.x - a.x), height: 1 } })
+    return page.evaluate(async ([data, [r, g, b]]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+      const pen = new OffscreenCanvas(bitmap.width, 1).getContext('2d')
+      pen.drawImage(bitmap, 0, 0)
+      const px = pen.getImageData(0, 0, bitmap.width, 1).data
+      let n = 0
+      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) < 150) n++
+      return n / bitmap.width
+    }, [png.toString('base64'), colour])
+  }
+  expect(await ink(0, [0, 137, 123])).toBeGreaterThan(0.98)
+  expect(await ink(1, [0, 137, 123])).toBeGreaterThan(0.55)
+  expect(await ink(1, [0, 137, 123])).toBeLessThan(0.8)
+  expect(await ink(2, [0, 137, 123])).toBeGreaterThan(0.25)
+  expect(await ink(2, [0, 137, 123])).toBeLessThan(0.6)
+  expect(await ink(3, [216, 27, 96])).toBeGreaterThan(0.45)
+  expect(await ink(3, [216, 27, 96])).toBeLessThan(0.75)
+  await expect(layer('各类工程')).toContainText(words('labelNotHere', { what: 'strftime()' }))
+  await legend('富水性分区').click()
+  await legend('断层').click()
+  await legend('界线类型').click()
+  await legend('各类工程').click()
+  await layer('各类工程').scrollIntoViewIfNeeded()
+  await shot('27-kinds-legend')
 
   // Closer in: the joints and their names; turned halfway round, the names of lines still read from the left.
   await look(page, { center: [x + 0.047, y + 0.006], zoom: 14.2 })

@@ -1,18 +1,18 @@
 import { t } from './i18n.js'
-import { boundText, css, SHAPES, writtenBy } from './style.js'
+import { boundText, css, DASHES, lookOf, SHAPES, writtenBy } from './style.js'
 
 const POINT = /^(Multi)?Point$/
 const LINE = /LineString$/
 
 // A layer's look in small, as the phone's layer list has it: a point of its shape, a stroke or a patch, in its colours
-// side by side.
-export function Swatch({ geometry, shape = 'circle', colors }) {
+// side by side, a stroke in its kind of line, and what is round it where that is not the usual.
+export function Swatch({ geometry, shape = 'circle', line = 'solid', stroke, colors }) {
   const n = colors.length
   const bands = colors.map((c, i) => <rect key={i} x={-10 + (20 * i) / n} y={-10} width={20 / n} height={20} fill={css(c)} />)
-  const clip = `swatch-${geometry}-${shape}`
+  const clip = `swatch-${geometry}-${shape}-${line}`
   const corners = SHAPES[shape].map(([x, y]) => `${x * 5.5},${y * 5.5}`).join(' ')
   const outline = LINE.test(geometry) ? (
-    <rect x={-10} y={-2} width={20} height={4} rx={2} />
+    DASHES[line].length ? <path d={strokesOf(line)} /> : <rect x={-10} y={-2} width={20} height={4} rx={2} />
   ) : !POINT.test(geometry) ? (
     <rect x={-8} y={-8} width={16} height={16} rx={3} />
   ) : corners ? (
@@ -24,8 +24,20 @@ export function Swatch({ geometry, shape = 'circle', colors }) {
     <svg class="swatch" viewBox="-10 -10 20 20" aria-hidden="true">
       <clipPath id={clip}>{outline}</clipPath>
       <g clip-path={`url(#${clip})`}>{bands}</g>
+      {stroke && !LINE.test(geometry) && <g fill="none" stroke={css(stroke)} stroke-width={1.5} stroke-dasharray={DASHES[line].length && !POINT.test(geometry) ? DASHES[line].map((n) => n * 1.5).join(' ') : undefined}>{outline}</g>}
     </svg>
   )
+}
+
+// A broken line's strokes across a swatch, as the outline of what shows.
+function strokesOf(line) {
+  let d = ''
+  for (let x = -10, i = 0; x < 10; i++) {
+    const n = DASHES[line][i % DASHES[line].length] * 2
+    if (i % 2 === 0) d += `M${x} -1.5H${Math.min(10, x + n)}V1.5H${x}z`
+    x += n
+  }
+  return d
 }
 
 // The colours a layer's swatch shows: its classes' first few, or its own.
@@ -35,12 +47,15 @@ export function coloursOf(style) {
 
 // What each colour of a layer means, for one drawn by values, ranges or rules, and what of it cannot be used.
 export function Legend({ layer, style }) {
-  const row = (key, color, text, more) => (
-    <li key={key}>
-      <Swatch geometry={layer.geometry} shape={style.shape} colors={[color]} />
-      <span class="what">{text}{more && <span class="muted small">{more}</span>}</span>
-    </li>
-  )
+  const row = (key, color, text, more) => {
+    const { shape, line, stroke } = lookOf(style, key === 'other' ? null : key)
+    return (
+      <li key={key}>
+        <Swatch geometry={layer.geometry} {...{ shape, line, stroke }} colors={[color]} />
+        <span class="what">{text}{more && <span class="muted small">{more}</span>}</span>
+      </li>
+    )
+  }
   return (
     <ul class="legend">
       {style.mode !== 'rules' && <li class="muted small">{t(style.field ? 'colouredBy' : 'colourFieldGone', { field: style.fieldName })}</li>}

@@ -1,0 +1,40 @@
+{
+  "comment": "The newer keys of a layer's style (ADR 0006): line, stroke, label_expr, label_halo and label_offset of a layer; size, width, shape, line and stroke of a class, a range or a rule. As looks.json, with the shape, the kind of line and the stroke each row gets (stroke null for the usual one). Worked out by hand. The phone reads it once core:style is in.",
+  "cases": [
+    {"name": "a layer's own line and stroke; what a class says of itself wins, a size over a scale", "made": 0,
+      "style": {"color": "#616161", "size": 6, "width": 2, "line": "dash", "stroke": "#000000", "field": "k", "label": "", "classes": [
+        {"value": "a", "color": "#d81b60", "scale": 2, "size": 9, "width": 5, "shape": "square", "line": "dash_dot", "stroke": "#00000000"},
+        {"value": "b", "color": "#1e88e5", "scale": 2},
+        {"value": "c", "color": "#43a047", "size": 31, "width": 0.4, "shape": "star", "line": "wavy", "stroke": "red"}]},
+      "fields": [{"id": "k", "name": "k", "type": "string"}],
+      "layer": {"line": "dash", "stroke": "#000000", "label_halo": null, "label_offset": [0, 0]},
+      "rows": [
+        {"properties": {"k": "a"}, "color": "#d81b60", "size": 9, "width": 5, "shape": "square", "line": "dash_dot", "stroke": "#00000000", "label": null},
+        {"properties": {"k": "b"}, "color": "#1e88e5", "size": 12, "width": 4, "shape": "circle", "line": "dash", "stroke": "#000000", "label": null},
+        {"properties": {"k": "c"}, "color": "#43a047", "size": 6, "width": 2, "shape": "circle", "line": "dash", "stroke": "#000000", "label": null},
+        {"properties": {}, "color": "#616161", "size": 6, "width": 2, "shape": "circle", "line": "dash", "stroke": "#000000", "label": null}
+      ]},
+    {"name": "ranges and nothing known: solid, the usual stroke", "made": 0,
+      "style": {"color": "#616161", "line": "curly", "stroke": 7, "field": "q", "label": "q", "label_halo": "#FF000080", "label_offset": [12, -80], "ranges": [{"from": 0, "to": 10, "color": "#bbdefb", "size": 1, "line": "dot"}, {"from": 10, "to": 20, "color": "#0d47a1", "size": "9"}]},
+      "fields": [{"id": "q", "name": "q", "type": "real"}],
+      "layer": {"line": "solid", "stroke": null, "label_halo": "#ff000080", "label_offset": [12, -60]},
+      "rows": [
+        {"properties": {"q": 3}, "color": "#bbdefb", "size": 1, "width": 3, "shape": "circle", "line": "dot", "stroke": null, "label": "3"},
+        {"properties": {"q": 20}, "color": "#0d47a1", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "label": "20"}
+      ]},
+    {"name": "labels worked out win over the field", "made": 0,
+      "style": {"color": "#616161", "label": "no", "label_expr": "\"no\" || ' ' || ifnull(\"rock\", '?')", "rules": [{"where": "\"rock\" = '灰岩'", "color": "#1e88e5", "shape": "cross"}]},
+      "fields": [{"id": "n", "name": "no", "type": "string"}, {"id": "r", "name": "rock", "type": "string"}],
+      "layer": {"line": "solid", "stroke": null, "label_halo": null, "label_offset": [0, 0]},
+      "rows": [
+        {"properties": {"no": "D1", "rock": "灰岩"}, "color": "#1e88e5", "size": 6, "width": 3, "shape": "cross", "line": "solid", "stroke": null, "label": "D1 灰岩"},
+        {"properties": {"no": "D2"}, "color": "#616161", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "label": "D2 ?"},
+        {"properties": {"rock": "灰岩"}, "color": "#1e88e5", "size": 6, "width": 3, "shape": "cross", "line": "solid", "stroke": null, "label": null}
+      ]},
+    {"name": "an expression that names a field that has gone: labelled by the field", "made": 0,
+      "style": {"color": "#616161", "label": "no", "label_expr": "\"gone\" || 'x'"},
+      "fields": [{"id": "n", "name": "no", "type": "string"}],
+      "layer": {"line": "solid", "stroke": null, "label_halo": null, "label_offset": [0, 0]},
+      "rows": [{"properties": {"no": "D1"}, "color": "#616161", "size": 6, "width": 3, "shape": "circle", "line": "solid", "stroke": null, "label": "D1"}]}
+  ]
+}

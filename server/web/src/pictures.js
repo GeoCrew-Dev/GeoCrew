@@ -8,13 +8,13 @@ const STRIKE = 11
 const TICK = 6
 const LEVEL = 8
 
-export const shapeName = (shape, size, color) => `shape|${shape}|${size}|${color}`
+export const shapeName = (shape, size, color, stroke) => `shape|${shape}|${size}|${color}|${stroke ?? '#ffffff'}`
 export const attitudeName = ({ direction, dip }, color) => `attitude|${direction ?? 'level'}|${dip}|${color}`
 
 // The picture [name] asks for, for a screen of [ratio] dots to a pixel, as Map.addImage takes it; null for another name.
 export function pictureOf(name, ratio) {
-  const [kind, a, b, color] = name.split('|')
-  if (kind === 'shape' && SHAPES[a]) return drawShape(SHAPES[a], Number(b), css(color), ratio)
+  const [kind, a, b, color, stroke] = name.split('|')
+  if (kind === 'shape' && SHAPES[a]) return drawShape(SHAPES[a], Number(b), css(color), css(stroke), ratio)
   if (kind === 'attitude') return a === 'level' ? drawLevel(css(color), ratio) : drawAttitude(Number(a), Number(b), css(color), ratio)
   return null
 }
@@ -37,13 +37,13 @@ export function trace(pen, corners, size) {
   pen.closePath()
 }
 
-function drawShape(corners, size, color, ratio) {
+function drawShape(corners, size, color, stroke, ratio) {
   const reach = Math.max(1, ...corners.flat().map(Math.abs)) * size + RIM + 1
   return sheet(2 * reach, ratio, (pen) => {
     trace(pen, corners, size)
     pen.lineJoin = 'round'
     pen.lineWidth = 2 * RIM
-    pen.strokeStyle = '#ffffff'
+    pen.strokeStyle = stroke
     pen.stroke()
     // A see-through colour shows the map, not the inner half of the rim.
     pen.globalCompositeOperation = 'destination-out'

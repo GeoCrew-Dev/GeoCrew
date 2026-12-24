@@ -443,7 +443,7 @@ export function Console({ session, onSignedOut }) {
             <li key={l.id}>
               <label>
                 {drawable(l) && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => show(l.id, e.currentTarget.checked)} />}
-                {drawable(l) && <Swatch geometry={l.geometry} shape={styles[l.id].shape} colors={coloursOf(styles[l.id])} />}
+                {drawable(l) && <Swatch geometry={l.geometry} shape={styles[l.id].shape} line={styles[l.id].line} stroke={styles[l.id].stroke} colors={coloursOf(styles[l.id])} />}
                 <span class="name" title={l.name}>{l.name || t('unnamed')}</span>
               </label>
               {drawable(l) && styles[l.id].mode !== 'single' && (
@@ -458,6 +458,7 @@ export function Console({ session, onSignedOut }) {
               {(drawable(l) || l.geometry === 'None') && may(edits.access, 'edit_rows', l.id, session.member) && !editing && <button class="link" title={t('newRow')} aria-label={`${l.name}: ${t('newRow')}`} onClick={() => startNew(l)}>＋</button>}
               {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: crsName(l.crs) })}</p>}
               {drawable(l) && visible[l.id] !== false && styles[l.id].zoom > zoom && <p class="muted small">{t('zoomIn')}</p>}
+              {drawable(l) && styles[l.id].labelWhy && <p class="muted small">{t(styles[l.id].labelWhy === 'web' ? 'labelNotHere' : 'labelBroken', { what: styles[l.id].labelWhat })}</p>}
               {off(l) > 0 && <p class="muted small">{t('offEarth', { n: off(l) })}</p>}
               {open[l.id] && drawable(l) && styles[l.id].mode !== 'single' && <Legend layer={l} style={styles[l.id]} />}
             </li>
