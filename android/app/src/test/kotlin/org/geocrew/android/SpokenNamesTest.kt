@@ -45,4 +45,40 @@ class SpokenNamesTest {
         assertTrue(silent.containsMatchIn("trailingIcon = if (picked) ({ Icon(Icons.Rounded.Check, null) }) else null"))
         assertEquals(emptyList(), sources.filterValues { silent.containsMatchIn(it) }.keys.toList())
     }
+
+    // What is called [name] in [text]: each call with all in its brackets, and the lines round it, [before] and [after].
+    private fun calls(text: String, name: String, before: Int = 0, after: Int = 0): List<Triple<Int, String, String>> = Regex("""(?<![\w.])(?:androidx\.compose\.material3\.)?$name\(""").findAll(text).map { m ->
+        val line = text.take(m.range.first).count { it == '\n' }
+        Triple(line + 1, enclosed(text, m.range.last), text.lines().subList(maxOf(0, line - before), minOf(text.lines().size, line + after + 1)).joinToString("\n"))
+    }.toList()
+
+    /** The lines where a choice, a tick or a switch does not say whether it is on, or a switch or a slider not what it is of. */
+    private fun silentStates(text: String): List<Int> {
+        val state = Regex("""\.(choice|switched|selectable|toggleable)\(|semantics \{[^}]*(selected|toggleableState) =""")
+        // One that does nothing itself has no words of its own: the row it is in says how it stands.
+        val shown = listOf("RadioButton" to "onClick = null", "Checkbox" to "onCheckedChange = null", "Switch" to "onCheckedChange = null").flatMap { (name, still) ->
+            calls(text, name, before = 16, after = 8).filter { (_, call, near) -> still in call && !state.containsMatchIn(near) }
+        }
+        val named = Regex("""named\(|contentDescription =""")
+        val nameless = listOf("Switch", "Checkbox", "Slider").flatMap { name -> calls(text, name).filter { (_, call, _) -> "onCheckedChange = null" !in call && !named.containsMatchIn(call) } }
+        return (shown + nameless).map { it.first }.sorted()
+    }
+
+    /** Whether something is on is read out with what it is, and a slider says what it is of, not only "forty per cent". */
+    @Test
+    fun whatIsChosenAndTurnedOnIsSaid() {
+        assertEquals(listOf(2), silentStates("Row(Modifier.clickable { pick(a) }) {\n    RadioButton(selected = a == b, onClick = null)\n}"))
+        assertEquals(emptyList(), silentStates("Row(Modifier.choice(a == b) { pick(a) }) {\n    RadioButton(selected = a == b, onClick = null)\n}"))
+        assertEquals(listOf(1), silentStates("Switch(checked = on, onCheckedChange = { on = it })"))
+        assertEquals(emptyList(), silentStates("Switch(checked = on, onCheckedChange = { on = it }, modifier = Modifier.named(words))"))
+        assertEquals(listOf(1), silentStates("Slider(value, { value = it })"))
+        assertEquals(emptyMap(), sources.mapValues { silentStates(it.value) }.filterValues { it.isNotEmpty() })
+    }
+
+    /** A dot of a colour that can be tapped says which. */
+    @Test
+    fun coloursThatCanBeTappedHaveAName() {
+        val silent = sources.mapValues { (_, text) -> calls(text, "ColorDot").filter { (_, call, _) -> ".clickable" in call && "contentDescription" !in call && ".named(" !in call }.map { it.first } }
+        assertEquals(emptyMap(), silent.filterValues { it.isNotEmpty() })
+    }
 }

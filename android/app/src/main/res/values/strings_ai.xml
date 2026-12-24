@@ -247,4 +247,6 @@
     <string name="settings_contrast_body">Black and white, and no see-through buttons on the map, for bright sun</string>
     <string name="settings_gloves">Gloves</string>
     <string name="settings_gloves_body">Bigger buttons, farther apart, for fingers in gloves</string>
+    <string name="style_ramp_first">First colour of the ramp</string>
+    <string name="style_ramp_last">Last colour of the ramp</string>
 </resources>

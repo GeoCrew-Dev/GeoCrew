@@ -289,7 +289,7 @@ private fun ToolSlot(
         )
         is ToolForm.SwitchSlot -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f))
-            Switch(checked = text == "true", onCheckedChange = { change(it.toString()) })
+            Switch(checked = text == "true", onCheckedChange = { change(it.toString()) }, modifier = Modifier.named(name))
         }
         is ToolForm.CrsSlot -> Column {
             crsField(name, text, change)

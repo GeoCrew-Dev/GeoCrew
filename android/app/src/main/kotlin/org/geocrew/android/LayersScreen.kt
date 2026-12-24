@@ -1562,7 +1562,7 @@ private fun legendColors(layer: LayerInfo): List<Color> =
 private fun OpacitySlider(opacity: Float, onSet: (Float) -> Unit) {
     var value by remember(opacity) { mutableFloatStateOf(opacity) }
     Text(stringResource(R.string.layer_opacity, Math.round(value * 100)), style = MaterialTheme.typography.bodyMedium)
-    Slider(value = value, onValueChange = { value = it }, onValueChangeFinished = { onSet(value) }, valueRange = 0f..1f)
+    Slider(value = value, onValueChange = { value = it }, onValueChangeFinished = { onSet(value) }, valueRange = 0f..1f, modifier = Modifier.named(stringResource(R.string.layer_opacity, Math.round(value * 100))))
 }
 
 // A field's type at a glance.

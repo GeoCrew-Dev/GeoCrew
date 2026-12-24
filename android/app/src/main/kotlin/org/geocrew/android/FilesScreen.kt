@@ -66,6 +66,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -424,6 +428,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                     DropdownMenuItem(
                                         text = { Text(stringResource(label)) },
                                         leadingIcon = { RadioButton(selected = sort == s, onClick = null) },
+                                        modifier = Modifier.semantics { selected = sort == s },
                                         onClick = {
                                             sorting = false
                                             graph.settings.sortFilesBy(s)
@@ -434,6 +439,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.files_hidden)) },
                                     leadingIcon = { Checkbox(checked = hidden, onCheckedChange = null) },
+                                    modifier = Modifier.semantics { toggleableState = ToggleableState(hidden) },
                                     onClick = {
                                         sorting = false
                                         hidden = !hidden

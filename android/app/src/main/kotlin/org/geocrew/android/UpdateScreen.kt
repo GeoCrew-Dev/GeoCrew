@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -131,10 +132,10 @@ fun UpdateScreen(updates: Updates, onBack: () -> Unit) {
             Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.titleMedium)
             Notes(release.notes)
             Row(
-                Modifier.fillMaxWidth().clickable { updates.ignore(release, updates.ignored != release.version.toString()) },
+                Modifier.fillMaxWidth().toggleable(updates.ignored == release.version.toString(), role = Role.Checkbox) { updates.ignore(release, it) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = updates.ignored == release.version.toString(), onCheckedChange = { updates.ignore(release, it) })
+                Checkbox(checked = updates.ignored == release.version.toString(), onCheckedChange = null)
                 Text(stringResource(R.string.update_ignore))
             }
             progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }

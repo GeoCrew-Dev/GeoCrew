@@ -239,4 +239,6 @@
     <string name="settings_contrast_body">黑白分明，地图上的按钮不透明，太阳底下看得清</string>
     <string name="settings_gloves">手套模式</string>
     <string name="settings_gloves_body">按钮和间距变大，戴着手套好点</string>
+    <string name="style_ramp_first">色带的第一种颜色</string>
+    <string name="style_ramp_last">色带的最后一种颜色</string>
 </resources>

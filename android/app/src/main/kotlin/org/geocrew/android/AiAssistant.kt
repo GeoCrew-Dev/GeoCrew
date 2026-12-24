@@ -108,7 +108,7 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
                     Text(stringResource(R.string.ai_team_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ai_team_on), modifier = Modifier.weight(1f))
-                        androidx.compose.material3.Switch(enabled, { enabled = it })
+                        androidx.compose.material3.Switch(enabled, { enabled = it }, Modifier.named(stringResource(R.string.ai_team_on)))
                     }
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text(stringResource(R.string.ai_model_address)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
@@ -122,7 +122,7 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
                     if (logging != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.ai_log_on), modifier = Modifier.weight(1f))
-                            androidx.compose.material3.Switch(logOn, { logOn = it })
+                            androidx.compose.material3.Switch(logOn, { logOn = it }, Modifier.named(stringResource(R.string.ai_log_on)))
                         }
                         if (logOn) {
                             OutlinedTextField(logDays, { v -> logDays = v.filter { it.isDigit() }.take(2) }, label = { Text(stringResource(R.string.ai_log_days)) },

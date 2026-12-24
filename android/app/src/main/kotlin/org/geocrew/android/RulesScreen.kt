@@ -138,7 +138,7 @@ fun RulesDialog(graph: AppGraph, onDismiss: () -> Unit) {
                         supportingContent = { Text(about.joinToString(" · ")) },
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Switch(checked = r.on && !ended, enabled = !ended, onCheckedChange = { on -> act(RuleKeeper.CHANGE, buildJsonObject { put("id", r.id); put("on", on) }) })
+                                Switch(checked = r.on && !ended, enabled = !ended, onCheckedChange = { on -> act(RuleKeeper.CHANGE, buildJsonObject { put("id", r.id); put("on", on) }) }, modifier = Modifier.named(r.text))
                                 IconButton(onClick = { deleting = r.id }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
                             }
                         },

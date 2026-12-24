@@ -149,8 +149,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
                     supportingContent = { Text(stringResource(R.string.settings_dynamic_color_body)) },
                     leadingContent = { Icon(Icons.Rounded.Palette, null) },
-                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = settings::setDynamic) },
-                    modifier = Modifier.clickable { settings.setDynamic(!settings.dynamicColor) },
+                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.dynamicColor, onChange = settings::setDynamic),
                 )
             }
             item {
@@ -159,8 +159,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_contrast)) },
                     supportingContent = { Text(stringResource(R.string.settings_contrast_body)) },
                     leadingContent = { Icon(Icons.Rounded.Contrast, null) },
-                    trailingContent = { Switch(checked = settings.highContrast, onCheckedChange = settings::changeHighContrast) },
-                    modifier = Modifier.clickable { settings.changeHighContrast(!settings.highContrast) },
+                    trailingContent = { Switch(checked = settings.highContrast, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.highContrast, onChange = settings::changeHighContrast),
                 )
             }
             item {
@@ -174,8 +174,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_gloves)) },
                     supportingContent = { Text(stringResource(R.string.settings_gloves_body)) },
                     leadingContent = { Icon(Icons.Rounded.FrontHand, null) },
-                    trailingContent = { Switch(checked = settings.gloves, onCheckedChange = ::wear) },
-                    modifier = Modifier.clickable { wear(!settings.gloves) },
+                    trailingContent = { Switch(checked = settings.gloves, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.gloves, onChange = ::wear),
                 )
             }
             if (graph.updates.checks) {
@@ -185,8 +185,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         headlineContent = { Text(stringResource(R.string.update_auto)) },
                         supportingContent = { Text(stringResource(R.string.update_auto_body)) },
                         leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
-                        trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = graph.updates::changeAuto) },
-                        modifier = Modifier.clickable { graph.updates.changeAuto(!graph.updates.auto) },
+                        trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = null) },
+                        modifier = Modifier.switched(graph.updates.auto, onChange = graph.updates::changeAuto),
                     )
                 }
                 item {
@@ -195,8 +195,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         headlineContent = { Text(stringResource(R.string.update_nightly)) },
                         supportingContent = { Text(stringResource(R.string.update_nightly_body)) },
                         leadingContent = { Icon(Icons.Rounded.Science, null) },
-                        trailingContent = { Switch(checked = graph.updates.nightly, onCheckedChange = graph.updates::changeNightly) },
-                        modifier = Modifier.clickable { graph.updates.changeNightly(!graph.updates.nightly) },
+                        trailingContent = { Switch(checked = graph.updates.nightly, onCheckedChange = null) },
+                        modifier = Modifier.switched(graph.updates.nightly, onChange = graph.updates::changeNightly),
                     )
                 }
             }
@@ -269,8 +269,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_files_wifi)) },
                     supportingContent = { Text(stringResource(R.string.settings_files_wifi_body)) },
                     leadingContent = { Icon(Icons.Rounded.Wifi, null) },
-                    trailingContent = { Switch(checked = settings.filesOnWifi, onCheckedChange = settings::changeFilesOnWifi) },
-                    modifier = Modifier.clickable { settings.changeFilesOnWifi(!settings.filesOnWifi) },
+                    trailingContent = { Switch(checked = settings.filesOnWifi, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.filesOnWifi, onChange = settings::changeFilesOnWifi),
                 )
             }
             item { SectionHeader(stringResource(R.string.map_ai)) }
@@ -391,7 +391,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     Text(stringResource(R.string.snap_reach_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                     for (dp in SNAP_REACHES) {
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().choice(settings.snapReach == dp) {
                                 askSnap = false
                                 settings.changeSnapReach(dp)
                             }.padding(vertical = 4.dp),
@@ -435,7 +435,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 Column {
                     for (mb in MapCache.CHOICES) {
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().choice(settings.mapCacheMb == mb) {
                                 askCache = false
                                 settings.changeMapCache(mb)
                                 MapCache.limit(context, mb)
@@ -558,7 +558,7 @@ private fun ChoiceDialog(title: String, body: String, choices: List<Int>, chosen
                 Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                 for (choice in choices) {
                     Row(
-                        Modifier.fillMaxWidth().clickable {
+                        Modifier.fillMaxWidth().choice(chosen == choice) {
                             onDismiss()
                             onChoose(choice)
                         }.padding(vertical = 4.dp),

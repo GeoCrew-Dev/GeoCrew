@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Image
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -335,8 +337,8 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                 Column {
                     OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(R.string.chat_channel_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     if (renaming == null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { leaderOnly = !leaderOnly }) {
-                            Checkbox(leaderOnly, { leaderOnly = it })
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleable(leaderOnly, role = Role.Checkbox) { leaderOnly = it }) {
+                            Checkbox(leaderOnly, onCheckedChange = null)
                             Text(stringResource(R.string.chat_leader_only))
                         }
                     }

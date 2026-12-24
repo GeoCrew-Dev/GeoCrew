@@ -826,12 +826,12 @@ fun StyleDialog(
                     // The colour ramp, from its first colour to its last; a tap on either chooses another.
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.style_ramp), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        ColorDot(ramp.first(), 32.dp, Modifier.clickable { picking = Pick.RampStart })
+                        ColorDot(ramp.first(), 32.dp, Modifier.clickable { picking = Pick.RampStart }.named(stringResource(R.string.style_ramp_first)))
                         Box(
                             Modifier.padding(horizontal = 8.dp).width(64.dp).height(12.dp).clip(CircleShape)
                                 .background(Brush.horizontalGradient(ramp)),
                         )
-                        ColorDot(ramp.last(), 32.dp, Modifier.clickable { picking = Pick.RampEnd })
+                        ColorDot(ramp.last(), 32.dp, Modifier.clickable { picking = Pick.RampEnd }.named(stringResource(R.string.style_ramp_last)))
                     }
                     // Ready-made ramps.
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -895,7 +895,7 @@ fun StyleDialog(
                         Text(stringResource(R.string.style_attitude), style = MaterialTheme.typography.bodyMedium)
                         Text(stringResource(R.string.style_attitude_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = attitude, onCheckedChange = { attitude = it })
+                    Switch(checked = attitude, onCheckedChange = { attitude = it }, modifier = Modifier.named(stringResource(R.string.style_attitude)))
                 }
             }
             if (!point) StyleSlider(stringResource(R.string.style_width), width, 1f..10f) { width = it }
@@ -924,7 +924,7 @@ fun StyleDialog(
                                 Modifier
                                     .border(if (c == labelColor) 3.dp else 1.dp, if (c == labelColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
                                     .clickable { labelColor = c }
-                                    .semantics { contentDescription = described; selected = c == labelColor },
+                                    .semantics { contentDescription = "$described #${hexCode(c, alpha = false)}"; selected = c == labelColor },
                             )
                         }
                     }
@@ -1133,7 +1133,7 @@ fun scaleText(scale: Float?): String {
 private fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, percent: Boolean = false, steps: Int = 0, onChange: (Float) -> Unit) {
     val shown = if (percent) "${(value * 100).roundToInt()}%" else String.format(Locale.ROOT, "%.0f", value)
     Text("$label $shown", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-    Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
+    Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps, modifier = Modifier.named("$label $shown"))
 }
 
 // The symbol as the map draws it: a point, a line, or an area with its outline.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -473,7 +474,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         else -> null
                     }
                     Row(
-                        Modifier.fillMaxWidth().clickable { ticked = if (name in ticked) ticked - name else ticked + name }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().toggleable(name in ticked, role = Role.Checkbox) { on -> ticked = if (on) ticked + name else ticked - name }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = name in ticked, onCheckedChange = null)
