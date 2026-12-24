@@ -463,6 +463,40 @@ class SyncPushTest {
         assertEquals("read-only", (deleting as? Outcome.Failed)?.code, deleting.toString())
     }
 
+    /** The team lets this member edit their own rows only: a calculation leaves teammates' as they are and says how many; with none to edit, it does not run. */
+    @Test
+    fun aCalculationChangesOnlyWhatThisMemberMayEdit() {
+        run(Workspace.CREATE, """{"name": "只能改自己的", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for (i in 1..4) add("D00$i", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组员", "device": "test"}"""))
+        output(run(SyncActions.NOW))
+        val project = workspace.current!!
+        val layer = project.layers.single().id
+        // The first two are a teammate's; a fifth was made here and never sent.
+        project.data { it.sql("UPDATE ${ProjectFormat.ROWS_TABLE} SET owner = 'other', seq = 9 WHERE fid <= 2") }
+        add("D005", 114.3)
+        val all = mapOf(Rules.VIEW_ROWS to Level.ALL, Rules.KEEP_ROWS to Level.ALL, Rules.EDIT_ROWS to Level.OWN)
+        val accounts = SyncAccounts(File(context.noBackupFilesDir, "sync-test"))
+        fun allow(edit: Level) = accounts.putTeam(project.id, Team("m9", archived = false, access = MyAccess(1, false, all, mapOf(layer to mapOf(Rules.EDIT_ROWS to edit)))))
+        allow(Level.OWN)
+        CalculateActions(workspace).actions.forEach(registry::register)
+        val asked = """{"layer": "野外点", "field": "点名", "expression": "'新' || 点名"}"""
+        val look = output(run(CalculateActions.PREVIEW, asked))
+        assertEquals(listOf("5", "3", """{"not_yours":2}"""), listOf("asked", "set", "left").map { look.getValue(it).toString() })
+        assertEquals("not_yours", look.getValue("first").jsonArray[0].jsonObject.getValue("why").jsonPrimitive.content)
+        fun names() = output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        output(run(CalculateActions.CALCULATE, asked))
+        assertEquals(listOf("D001", "D002", "新D003", "新D004", "新D005"), names().sortedBy { it.takeLast(1) })
+        // Emptying what cannot be worked out empties none of a teammate's either.
+        output(run(CalculateActions.CALCULATE, """{"layer": "野外点", "field": "点名", "expression": "NULL", "clear": true}"""))
+        assertEquals(listOf("D001", "D002", "null", "null", "null"), names().sorted())
+        allow(Level.NONE)
+        for (action in listOf(CalculateActions.PREVIEW, CalculateActions.CALCULATE)) assertEquals("read-only", (run(action, asked) as? Outcome.Failed)?.code)
+    }
+
     @Test
     fun layersGoWithTheirStyleAndPlaceAndChangesOfThemAfter() {
         run(Workspace.CREATE, """{"name": "样式", "language": "zh"}""")

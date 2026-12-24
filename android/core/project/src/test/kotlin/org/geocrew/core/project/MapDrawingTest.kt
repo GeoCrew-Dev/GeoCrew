@@ -18,10 +18,12 @@ class MapDrawingTest {
         val lines = ArrayList<Triple<List<Xy>, Double, Int>>()
         val texts = ArrayList<Text>()
         val clips = ArrayList<Box>()
+        val dashed = ArrayList<Pair<Int, List<Double>>>()
+        val halos = ArrayList<Int?>()
 
         override fun area(rings: List<List<Xy>>, color: Int) { areas.add(rings to color) }
-        override fun line(points: List<Xy>, width: Double, color: Int) { lines.add(Triple(points, width, color)) }
-        override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts.add(Text(text, at, size, turn)) }
+        override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) { lines.add(Triple(points, width, color)); if (dashes.isNotEmpty()) dashed.add(color to dashes) }
+        override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts.add(Text(text, at, size, turn)); halos.add(halo) }
         override fun width(text: String, size: Double, bold: Boolean): Double = text.length * size / 2
         override fun within(box: Box, draw: () -> Unit) { clips.add(box); draw() }
         fun said(text: String) = texts.filter { it.text == text }
@@ -103,6 +105,28 @@ class MapDrawingTest {
         assertEquals(2.0, Math.toDegrees(Math.atan2(turned.x - c.x, c.y - turned.y)), 1e-9, "the strike's north end goes right with true north")
         assertEquals(1, drawn(east).said("35").size)
         assertEquals(2, drawn(PrintFeature(east.geometry, look(Shapes.POINT), attitude = null to 0)).lines.count { it.third == red })
+    }
+
+    /** Lines broken as the phone's are, edges and rims in their own colours, and the legend's the same, its strokes short enough to show twice. */
+    @Test
+    fun dashesOutlinesAndMovedNamesAreDrawnAndInTheLegend() {
+        val blue = 0xff0000cc.toInt()
+        val line = PrintLook(Shapes.LINE, red, 1.0, 0.5, 0.5, dashes = listOf(2.0, 1.0))
+        val area = PrintLook(Shapes.AREA, red, 1.0, 0.5, 0.5, stroke = blue)
+        val point = PrintLook(Shapes.POINT, red, 1.0, 0.5, 0.5, stroke = blue)
+        val paper = drawn(
+            PrintFeature(g("""{"type":"LineString","coordinates":[[499900,3000000],[500000,3000000]]}"""), line, "断层", labelHalo = null, labelOffset = Xy(1.0, -2.0)),
+            PrintFeature(g("""{"type":"Polygon","coordinates":[[[500100,3000000],[500200,3000000],[500200,3000100],[500100,3000000]]]}"""), area),
+            PrintFeature(g("""{"type":"Point","coordinates":[500300,3000000]}"""), point),
+            legend = listOf("断层" to line, "地层" to area, "点" to point),
+        )
+        assertEquals(listOf(listOf(2.0, 1.0), listOf(2.0, 1.0)), paper.dashed.filter { it.first == red }.map { it.second })
+        assertEquals(4, paper.lines.count { it.third == blue }, "round the area and the point, on the map and in the legend")
+        val name = paper.texts.indexOfFirst { it.text == "断层" }
+        assertEquals(null, paper.halos[name])
+        val middle = sheet.place(Xy(499_950.0, 3_000_000.0))
+        assertEquals(middle.x + 1 - paper.width("断层", 2.0) / 2, paper.texts[name].at.x, 1e-9)
+        assertTrue(paper.texts[name].at.y < middle.y - 1, "above its line")
     }
 
     @Test

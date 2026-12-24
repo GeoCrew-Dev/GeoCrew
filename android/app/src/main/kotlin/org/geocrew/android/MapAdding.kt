@@ -9,7 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.geology.RowNumbers
-import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.Workspace
 import org.maplibre.android.geometry.LatLng
@@ -187,16 +186,10 @@ internal class MapAdding(
         adding.placing = false
         val collection = data.collections[layer]
         val field = nameField(collection)
-        // Also those the layer's filter leaves out, or the new point would take a number one of them has.
-        val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = HashMap<String, JsonPrimitive>()
-        // Samples, and the rows of a section or a borehole, go on from the last one in ways of their own.
-        val own = RowNumbers.first(fieldNames(collection), allFeatures(collection), idOf(layer)?.let(lastNumber), shared())
-        if (own != null) {
-            values.putAll(own)
-        } else if (field != null) {
-            values[field] = JsonPrimitive(PointNumbers.next(names))
-        }
+        // Samples, and the rows of a section or a borehole, go on from the last one in ways of their own: among all there are, not those a filter shows.
+        val names = fieldNames(collection)
+        val own = if (RowNumbers.knows(names)) RowNumbers.first(names, edits.all(layer), idOf(layer)?.let(lastNumber), shared()) else null
+        val values = own ?: if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 }

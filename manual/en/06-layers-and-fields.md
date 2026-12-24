@@ -58,6 +58,7 @@ A vector layer's ⋮ has:
 | **Show profile chart** | Only on layers made by **Elevation profile**; see "Profile chart" in chapter 3 |
 | **Style** | Colour, size, colouring by value, labels; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
+| **Calculate field** | Fills a whole field with what an expression comes to; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |
 | **Save filtered as layer** | Only while the layer has a filter; see "Filter" below |
 | **Move up**, **Move down** | Changes the order |
@@ -70,7 +71,7 @@ A vector layer's ⋮ has:
 | **Read only** | Only for the team lead in a team project; see "Read-only layers" below |
 | **Delete** | Deletes the layer and all its features |
 
-When a layer is too big for the phone's memory (mostly imported ones, with tens or hundreds of thousands of features, or lines and areas with very many vertices), its row says **Too big, not shown** in red. The map doesn't draw it, and its attribute table says the same. The project opens as usual and the other layers are not affected, and you can still use **Export**, **Rename** and **Delete** on this one. To see it on the phone, cut it into smaller pieces or simplify it on a computer first, then import that.
+When a layer is too big for the phone's memory (mostly imported ones, with tens or hundreds of thousands of features, or lines and areas with very many vertices), its row says **Too big, not shown. Set a filter to see part of it** in red. The map doesn't draw it, and its attribute table says the same. Tap ⋮ → **Filter** and set a condition: once what it lets through is small enough, the map and the table show it, as only those features are read and the rest stay in the file. The project opens as usual and the other layers are not affected, and you can still use **Export**, **Rename** and **Delete** on this one. To see all of it, cut it into smaller pieces or simplify it on a computer first, then import that.
 
 ### Deleting a layer
 
@@ -145,13 +146,19 @@ To see only one kind of feature, such as points where the lithology is limestone
 
 Once set, the count in the layer's row reads "12 / 340 points" (12 of the 340 match), with something like **Filter: Lithology is limestone** after it. The project card on the home screen only gives the total. To take it off, tap ⋮ → **Clear filter**.
 
-To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered as layer**, give it a name (left empty, it is the layer's name and "_Extract features") and tap **Run**. The new layer has the same fields, coordinate system and style, and the photos go along; the first layer stays as it is, and from then on each is edited by itself. It also works while the layer has unsaved edits: what was last saved goes, and it says so. With no filter set, use **Analysis** → **Shapes** → **Extract features** and fill in the condition there; for just a few features, pick them in the attribute table (chapter 7). In a team's online project where you may keep only your own features, teammates' do not go along, and it says how many.
+To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered as layer**, give it a name (left empty, it is the layer's name and "_Extract features") and tap **Run**. The new layer has the same fields, coordinate system and style, and the photos go along; the first layer stays as it is, and from then on each is edited by itself. It also works while the layer has unsaved edits: what was last saved goes, and it says so. With no filter set, use **Analysis** → **Shapes** → **Extract features** and fill in the condition there; for just a few features, pick them in the attribute table (chapter 7). In a team's online project where you may keep only your own features, teammates' do not go along, and it says how many. The other tools under **Analysis** do the same: a new layer is made only from the features you may keep, and can't be made when they are all teammates'. Tools that only show numbers (field statistics, counting by a field's values) still count everything.
 
 - **is not** also keeps features where the field is empty: "is not limestone" includes features with no lithology filled in.
 - **contains** doesn't care about capital letters.
 - Number fields are compared as numbers. Numbers written in a text field are compared as numbers too; an empty value is neither more nor less.
 - Unsaved changes go through the same filter: a feature whose value you changed shows or hides by its new value at once.
 - If you know SQL, tap **Write it as SQL** and write one SQLite condition, such as `"深度" > 10 AND "岩性" <> '灰岩'`. Only one condition, with no semicolons. If it's wrong or uses a field the layer doesn't have, you are told and it isn't saved. Written this way, a text field is compared as text; to compare it as a number, write `CAST("样号" AS REAL) > 5`. A condition not made with the choices above can only be changed as text when you open it again.
+- For more than a field, a comparison and a value, tap **Functions**: the functions you can use, in groups (**Shape**, **Text**, **Numbers**, **Dates**), each with what it does and an example. Tap one to put it in at the cursor; tap a field under **Fields** to put that in. For example:
+  - `line_length() > 100`: lines longer than 100 m; `area() > 1000000`: areas over 1 km². Lengths and areas are worked out on the ellipsoid, whatever the layer's coordinate system.
+  - `in_area('Work area') = 1`: what lies in the areas of the layer "Work area"; `distance_to_layer('Faults') < 200`: what is less than 200 m from a fault. When that layer changes, so does what the filter shows; when it is renamed, the condition follows. Given the layer itself, it measures to the nearest other feature: `distance_to_layer('Field points') < 5` finds points so close that one may have been recorded twice.
+  - `to_number("grade") > 0.5`: compares a text field as numbers; "<0.05" does not count.
+  - `days_between("date", today()) > 30`: recorded more than 30 days ago.
+  - They work in a style's rules and in the condition of **Extract features** too. If something is written wrong, the window stays open and says what.
 - When a field is renamed, the filter follows; when a field is deleted, a filter that uses it is cleared. The same goes for changes your teammates make.
 - When a field in the filter can't be found, the filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
 - You can add and change points while a filter is on. One that doesn't match isn't shown on the map, and a line at the bottom of the screen says so; it has been added, it isn't lost. Point numbers go on from all the layer's features.
@@ -166,21 +173,24 @@ Tap **Style** in the layer's ⋮ menu to open **Style of layer name**.
 At the top, pick how to colour it:
 
 - **Single**: one colour for the whole layer.
-- **By value**: open the list under **Field** and pick a field, and each value it has gets a colour, for example by lithology. Tap any class to change its colour. Other values go into **Other**. At most 100 classes are listed: with more values than that, the ones most features have come first, and a line says how many go into **Other**. In point and line layers each class has a "×1" on its right; tap it to switch to "×0.6", "×1.5" or "×2", and that class's points are drawn that many times the layer's size (for lines, the line width), for example to draw an important lithology bigger. Tap back to "×1" to match the layer.
+- **By value**: open the list under **Field** and pick a field, and each value it has gets a colour, for example by lithology. Tap any class to change its colour. Other values go into **Other**. At most 100 classes are listed: with more values than that, the ones most features have come first, and a line says how many go into **Other**. The small sliders icon on the right of each class opens its size and look: a class can have its own point size and shape, line width and line, and outline colour. What you leave alone is as the layer has it, and changes with it; **As the layer** gives all of it up. A class sized before with "×1.5" and the like stays that size.
 - **Ranges**: pick a number field under **Field**, then the number of **Classes**, how to split them (**Equal**, **Quantile** or **Natural**: Natural keeps the numbers in each class as close together as it can, and the classes well apart) and a **Colour ramp**, to colour by the size of the number, for example by grade. Each class's colour can be changed too.
   - When you need to set the breaks yourself (such as the grade limits in a standard), pick **Manual**: fill in each break from smallest to largest, each pair of neighbouring numbers making one class, and use **One more range** and **One fewer** to add or remove. Values below the first break or above the last count as **Other**. Tap **Change the bounds** later to change them again. Manual breaks don't follow **Classes**, and switching to another field goes back to **Equal**.
   - Under the colour ramp are a few ready ones: **Blue to red**, **Green, yellow, red**, **White to black** and **Light to dark** (using the layer's own colour). You can also tap the dots at either end of the ramp to pick the colours yourself. Changing the ramp keeps any breaks you filled in and only changes the colours.
 - **Rules**: write conditions yourself, one colour for each rule, such as red for "depth over 10 and lithology is limestone".
   - Tap **Add a rule**, pick a field and how to compare it, and fill in the value; conditions are filled in as for the layer's filter, and can be written as SQL too. **Name** may be left empty; filled in, the legend shows it.
   - Rules are looked at from the top down: a feature takes the colour of the first one it meets, and one that meets none counts as **Other**. The arrow on the right moves a rule up, and the cross removes it.
-  - Tap the dot on the left to change the colour, and the rule's words to change its condition. In point and line layers there is a **×1** on the right too, used as in **By value**.
+  - Tap the dot on the left to change the colour, and the rule's words to change its condition. The small sliders icon on the right is for the rule's size and look, as in **By value**.
   - A rule that says **Can't be used: a field in it is gone or was renamed.** does nothing: tap it to change the condition, or remove it.
 
 Further down:
 
-- Point layers have **Shape of points**: **Circle** (to start with), **Square**, **Triangle**, **Diamond** or **Cross**. The map, the legend in the layer list and the preview at the top all draw it. Colouring by value or by ranges only changes the colour; the shape stays the same for the whole layer.
+- Point layers have **Shape of points**: **Circle** (to start with), **Square**, **Triangle**, **Diamond** or **Cross**. The map, the legend in the layer list and the preview at the top all draw it. Classes, ranges and rules with no shape of their own take this one.
 - **Point size**, **Line width**, **Fill** (how see-through an area's fill is).
-- **Label**: open the list and pick which field to write on the map, or **None**. The name field is labelled to start with.
+- Lines and areas have a **Line**: **Solid**, **Dashed**, **Dotted** or **Dash-dot**, for areas along the edge. A wider line has longer strokes and gaps. Broken lines are drawn over solid ones.
+- Points and areas have an **Outline colour**: **Usual** (white round a point, an area's own colour round an area), **None**, or **Pick one**.
+- **Labels** come from **One field**, where you open the list and pick which field to write on the map, or **None** (the name field is labelled to start with), or from **An expression** you write, such as `"Name" || ' ' || "Rock"` for "D001 Limestone". `||` joins the pieces; when one of them is empty the feature has no label, unless you write `ifnull("Rock", '')`. When a field is renamed the expression follows; when it is deleted, a field labels the layer again.
+- **Colour round the letters** is the rim of the labels, which can also be none. **Moved right by** and **Moved down by** shift them a little; a line's label moves along its line.
 - Once a field is picked for labels, you can choose the text size underneath (small, medium or large; medium to start with) and colour (white, black, yellow, red or blue; white to start with). Dark text gets a white outline and light text a black one, so both can be read on the basemap.
 - The next row picks when labels show: **Always** (to start with), **When zoomed in** (when the screen is about a dozen kilometres across, the size of a township) or **When zoomed in far** (when the screen is about two kilometres across, the size of a village). With many points, pick one of the last two, so the screen isn't full of text when you zoom out to see everything.
 - **When the layer shows**, at the bottom, is for the whole layer, with the same three choices. For a layer crowded with points or lines, pick one of the last two: it isn't drawn while you look at everything from far out, which keeps the map clear and quick, and comes up once you zoom in. The **Layers** page says **shows when zoomed in** for such a layer.
@@ -265,6 +275,26 @@ Only text fields can have one.
 Once set, the form and the attribute table pick from the list. Values filled in earlier that aren't in the list still show, marked **Not in the list**.
 
 (Later: "can't be empty".)
+
+### Calculating a field
+
+Values that can be worked out need no typing one by one: the area of each area, the length of each line, one field divided by another, numbers written another way.
+
+1. Tap **Calculate field** in the layer's ⋮, or at the top right of the attribute table. For a few features only, press and hold them in the table to pick them, then tap **Calculate field** in the ⋮ there.
+2. Choose the **Field to put the result in**. If none will do, tap **New field**: it goes into the project at once and can't be undone, and with unsaved changes you are asked to save first.
+3. If the layer has a filter, choose **All** or **Those the filter shows**.
+4. Write the **Expression**, as in a filter: **Functions** lists the functions, and a tap on a field's name puts it in. For example:
+   - `round(area() / 1000000, 3)`: the area in square kilometres, to three decimals;
+   - `"Pebbles" * 100.0 / "Total"`: a percentage. Write `100.0`, not `100`: dividing two whole numbers loses the decimals;
+   - `'D' || "Name"`: the name with a D before it.
+5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many have a result, and how many have none and why.
+6. If it looks right, tap **Change these N**. To change the expression, tap **Back to the form**, then look again.
+
+- Features with no result keep the value they have, unless you turn on **Empty those with no result**.
+- The result is not saved yet, as with values typed in a form: go back to the map and tap **Save**. **Undo** takes all of it back in one step.
+- Nothing is bent to fit: decimals don't go into a whole-number field (put `round( )` around them), nor values outside the field's range or not in its drop-down list. You are told how many.
+- It is worked out once, when you tap. If shapes or other fields change later, calculate again.
+- In a team project where you may change only your own features, teammates' are left as they are and counted; on a layer that is read-only for you it can't be done.
 
 ## Moving features to another layer
 

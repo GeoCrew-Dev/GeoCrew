@@ -69,6 +69,8 @@ Notes:
 - If the layer is not being edited yet, the first change starts editing it, as on the map.
 - Layers whose file can only be read cannot be changed, and you see **This layer can be viewed but not changed**. Layers made read-only in a team can still be changed in the table, but the server does not take the changes when syncing (chapter 6, "Read-only layers").
 
+When a whole column can be worked out (an area, one column divided by another), tap **Calculate field** at the top right instead of filling it cell by cell; see "Calculating a field" in chapter 6. For a few rows only, press and hold them to pick them, then tap ⋮ → **Calculate field**.
+
 ## Picking rows to delete, move or export together
 
 1. Long-press a row to start picking. The row changes colour, and the top bar says **1 selected**.

@@ -770,9 +770,9 @@ class WorkspaceTest {
         run(Editing.VALUES, """{"layer": "野外点", "fid": $d002, "values": {"深度": 0.5}}""")
         run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "D006", "深度": 7}}""")
         assertEquals(listOf("D001", "D006"), shown())
-        // What it leaves out comes apart, so that the map can number a new point after all of them.
-        val left = output(run(Workspace.FEATURES, """{"layer": "野外点", "filtered": true}""")).getValue("hidden").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
-        assertEquals(listOf("D002", "D003", "D004", "D005"), left.sorted())
+        // What it leaves out is counted, and a new point is numbered after all of them.
+        assertEquals("4", output(run(Workspace.FEATURES, """{"layer": "野外点", "filtered": true}""")).getValue("hidden").jsonPrimitive.content)
+        assertEquals("D007", output(run(Workspace.NEXT_NAME, """{"layer": "野外点", "field": "点名"}""")).getValue("name").jsonPrimitive.content)
 
         assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"深度\" > 1; DELETE FROM 野外点"}"""), "one expression")
         assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"没有这个字段\" > 1"}"""), "a field the layer has not")

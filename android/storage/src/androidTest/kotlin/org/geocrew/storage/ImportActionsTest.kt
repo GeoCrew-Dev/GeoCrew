@@ -678,6 +678,36 @@ class ImportActionsTest {
         assertEquals(text, plain.readText(), "the file itself is left as it is")
     }
 
+    /** A column of a KML that is numbers all through is a field of numbers; a number that is a name stays as it is written. */
+    @Test
+    fun aKmlsColumnsOfNumbersComeInAsNumbers() {
+        fun mark(name: String, vararg values: Pair<String, String>) =
+            point(name, "114.1,30.1", values.joinToString("", "<ExtendedData>", "</ExtendedData>") { (k, v) -> "<Data name=\"$k\"><value>$v</value></Data>" })
+        val file = File(outside, "数字.kml").apply {
+            writeText(
+                kml(
+                    "<Folder><name>产状</name>" +
+                        mark("A", "倾角" to "30", "海拔" to "1234.5", "编号" to "007", "电话" to "13800138000", "品位" to "0.31", "采样时间戳" to "3000000000") +
+                        mark("B", "倾角" to " -5 ", "海拔" to "12", "编号" to "12", "电话" to "13900139000", "品位" to "<![CDATA[<0.05]]>") + mark("C", "倾角" to "") + "</Folder>" +
+                        // The same column in another layer is that layer's own.
+                        "<Folder><name>样品</name>" + mark("S", "倾角" to "陡", "编号" to "5") + "</Folder>",
+                ),
+            )
+        }
+        layers(run(ImportActions.IMPORT, """{"path": ${json(file)}}"""))
+        fun types(layer: String) = (run(Workspace.LAYER_INFO, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("fields").jsonArray
+            .associate { it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject.getValue("type").jsonPrimitive.content }
+        val typed = types("产状")
+        assertEquals(listOf("integer", "real", "string", "string", "string", "integer64"), listOf("倾角", "海拔", "编号", "电话", "品位", "采样时间戳").map { typed[it] })
+        assertEquals(listOf("string", "integer"), listOf("倾角", "编号").map { types("样品")[it] })
+        val rows = (run(Workspace.FEATURES, """{"layer": "产状"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf(30.0, -5.0, null), rows.map { r -> (r["倾角"] as? JsonPrimitive)?.contentOrNull?.toDouble() }, "one with none has none")
+        assertEquals(listOf("007" to "0.31", "12" to "<0.05"), rows.take(2).map { it.getValue("编号").jsonPrimitive.content to it.getValue("品位").jsonPrimitive.content })
+        // What it is for: compared as numbers, where 1234.5 as text is less than 200.
+        run(Workspace.LAYER_FILTER, """{"layer": "产状", "filter": "\"海拔\" > 200"}""")
+        assertEquals("1", (run(Workspace.LAYER_INFO, """{"layer": "产状"}""") as Outcome.Done).output.jsonObject.getValue("filtered").jsonPrimitive.content)
+    }
+
     @Test
     fun aFileWhoseNameStartsWithASymbolComesIn() {
         val text = """{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"名": "甲"}}]}"""

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDownCircle
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -118,7 +119,9 @@ import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
-import org.geocrew.storage.AnalysisActions
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.StyleMode
+import org.geocrew.core.style.valuesFound
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -142,7 +145,7 @@ data class LayerInfo(
     val visible: Boolean = true,
     val opacity: Float = 1f,
     val geometry: String? = null,
-    val style: LayerStyle = LayerStyle(color),
+    val style: LayerStyle = LayerStyle(color.ofStyle),
     val group: String? = null,
     val shown: Boolean = visible,
     /** Its filter (ADR 0007), an SQLite expression; null for none. */
@@ -194,7 +197,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         (listed["srs"] as? JsonPrimitive)?.contentOrNull,
         (listed["id"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
         (listed["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT",
-        styleOf(listed, layerColor(madeIndex(listed))).color,
+        styleOf(listed, layerColor(madeIndex(listed))).color.ui,
         geometry = (listed["geometry"] as? JsonPrimitive)?.contentOrNull,
         style = styleOf(listed, layerColor(madeIndex(listed))),
         // Its own switch; whether it shows also takes its group's.
@@ -343,6 +346,7 @@ fun LayersScreen(
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     var filtering by remember { mutableStateOf<LayerInfo?>(null) }
+    var calculating by remember { mutableStateOf<LayerInfo?>(null) }
     // The layer whose filtered features to save as a layer of their own.
     var extracting by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
@@ -525,7 +529,7 @@ fun LayersScreen(
                     ).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
-                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.shape) },
+                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
                     onClick = { open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
                     indent = indent,
@@ -547,6 +551,7 @@ fun LayersScreen(
                             ) + listOf(
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
+                                MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = !layer.tooBig) { calculating = layer },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
                             ) + listOfNotNull(
                                 MoreItem(R.string.layer_filter_clear, Icons.Rounded.FilterAltOff) {
@@ -581,13 +586,13 @@ fun LayersScreen(
                 )
                 AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column(Modifier.padding(start = ROW_TEXT + indent, end = 16.dp, bottom = 8.dp)) {
-                        // The legend of a style by values, ranges or rules: each colour and what it stands for, then the rest.
+                        // The legend of a style by values, ranges or rules: each symbol and what it stands for, then the rest.
                         if (layer.style.mode != StyleMode.SINGLE) {
-                            val legend = layer.style.rules?.map { ruleText(it) to it.color }
-                                ?: layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
-                            for ((text, shown) in legend + (stringResource(R.string.style_other) to layer.style.color)) {
+                            val names = layer.style.rules?.map { ruleText(it) } ?: layer.style.ranges?.map { rangeText(it) } ?: layer.style.classes.map { it.value }
+                            val looks = layer.style.looks()
+                            for ((text, look) in (names + stringResource(R.string.style_other)).zip(looks.drop(1) + looks.first())) {
                                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ColorDot(shown, 16.dp)
+                                    LegendSwatch(layer.geometry, listOf(look.color.ui), visible = true, look)
                                     Spacer(Modifier.width(12.dp))
                                     Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -1126,16 +1131,26 @@ fun LayersScreen(
         )
     }
     filtering?.let { layer ->
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         LayerFilterDialog(layer, onDismiss = { filtering = null }) { filter ->
-            filtering = null
-            display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            val done = graph.invoke(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            if (done is Outcome.Done) {
+                filtering = null
+                loads++
+                null
+            } else {
+                (done as? Outcome.Failed)?.code?.let(wrong::get) ?: texts.of(done)
+            }
         }
+    }
+    calculating?.let { layer ->
+        CalculateDialog(graph, layer.name, layer.fields, filtered = layer.filter != null, onChanged = { loads++ }, onDismiss = { calculating = null })
     }
     extracting?.let { layer ->
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
     }
     styling?.let { layer ->
-        val badCondition = stringResource(R.string.tool_failed_bad_condition)
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         // What [action] says of the layer; nothing, once said why, when it fails.
         suspend fun ask(action: String, field: String? = null): JsonObject {
             val answered = graph.invoke(action, buildJsonObject { put("layer", layer.name); if (field != null) put("field", field) })
@@ -1153,7 +1168,8 @@ fun LayersScreen(
             onSave = { style ->
                 scope.launch {
                     val done = withTeam(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style.json()) })
-                    if ((done as? Outcome.Failed)?.code == AnalysisActions.BAD_CONDITION) {
+                    val badCondition = (done as? Outcome.Failed)?.code?.let(wrong::get)
+                    if (badCondition != null) {
                         // A rule written by hand that the layer cannot use: the dialog stays, for it to be put right.
                         failure = badCondition
                         return@launch
@@ -1553,7 +1569,7 @@ private fun legendColors(layer: LayerInfo): List<Color> =
     if (layer.style.mode == StyleMode.SINGLE) {
         listOf(layer.color)
     } else {
-        (layer.style.rules?.map { it.color } ?: layer.style.ranges?.map { it.color } ?: layer.style.classes.map { it.color }).take(3).ifEmpty { listOf(layer.color) }
+        (layer.style.rules?.map { it.color.ui } ?: layer.style.ranges?.map { it.color.ui } ?: layer.style.classes.map { it.color.ui }).take(3).ifEmpty { listOf(layer.color) }
     }
 
 @Composable

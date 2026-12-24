@@ -35,6 +35,7 @@ import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.Functions
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
 import org.geocrew.core.sync.Workspace as Rules
@@ -65,6 +66,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
      * while a layer is being edited.
      */
     var denies: (project: Project, layer: String, permission: String) -> Boolean = { _, _, _ -> false }
+
+    /**
+     * The fids of the rows of [project]'s layer [layer] (its id) that the team lets this member not edit, being others'
+     * (edit_rows own, protocol v1 4.2): set by the sync actions too, for a change of many at once to leave them out,
+     * where one by one the server would send each back.
+     */
+    var notMine: (project: Project, layer: String) -> Set<Long> = { _, _ -> emptySet() }
 
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
@@ -183,10 +191,11 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             FEATURES, "Layer features",
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
-                "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
+                "lets through, with filter, how many it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
                 "for a layer drawn by rules (layer.style) each feature has rule, the place (from 0) of the first it meets, and rules_broken lists those the layer cannot use; " +
-                "a layer too big for this phone's memory is not read (too_big). revision stands for the features given: given back as revision with the " +
-                "same srs and filtered, the answer is unchanged and has no features nor hidden while they would be the same",
+                "for one labelled by an expression each has label, what it comes to, and label_broken is true when the layer cannot use it; " +
+                "a layer too big for this phone's memory is not read (too_big), unless filtered gives few enough of it; with fids only those features, whatever the filter. revision stands for the features given: given back as revision with the " +
+                "same srs and filtered, the answer is unchanged and has no features while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -211,16 +220,21 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     },
                 )
             }
+            // Some by their fids: each read by itself, whatever the filter and however big the layer.
+            val asked = (p["fids"] as? JsonArray)?.map { it.jsonPrimitive.content.toDouble().toLong() }?.distinct()
             // An import has no limit: a layer the phone cannot hold would end the app each time its project opens.
-            if (project.size(layer).memory > room) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
+            if (asked == null && tooBig(project, layer, filtered)) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
             // With nothing unsaved, an edited layer is as it is saved.
-            val edited = if (editing.isModified(layer)) editing.features(layer) else null
-            // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
-            val all = edited ?: store.packed()
-            val shown = if (filtered) LayerFilters.shown(project, layer, all, saved = edited == null) else null
-            val features = shown?.features ?: all
+            val edited = editing.isModified(layer)
+            // What the map and the attribute table show: the filter picks from the saved table, and from the edits as they stand.
+            val shown = if (filtered && asked == null) LayerFilters.shown(project, layer, editing.unsaved(layer)) else null
+            val features = shown?.features
+                ?: asked?.mapNotNull { fid -> if (edited) editing.feature(layer, fid) else store.feature(fid) }
+                ?: (if (edited) editing.features(layer) else null) ?: store.packed()
             val wheres = rulesOf(project.styles[project.layers.first { it.name == layer }.id])
-            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, all, saved = edited == null)
+            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, editing.unsaved(layer), filtered && asked == null)
+            val words = labelExprOf(project.styles[project.layers.first { it.name == layer }.id])
+            val worded = words?.let { LayerFilters.worded(project, layer, it, editing.unsaved(layer), filtered && asked == null) }
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
                 val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -233,6 +247,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                         put("geometry", geometry ?: JsonNull)
                         put("properties", f.properties)
                         ruled?.rules?.get(f.fid)?.let { put("rule", it) }
+                        worded?.get(f.fid)?.let { put("label", it) }
                     }
                 }
             }
@@ -243,8 +258,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (shown != null) LayerFilters.of(project, layer)?.let { put("filter", it) }
                     if (shown?.broken == true) put("filter_broken", true)
                     if (ruled != null && ruled.broken.isNotEmpty()) putJsonArray("rules_broken") { ruled.broken.forEach { add(it) } }
+                    if (words != null && worded == null) put("label_broken", true)
                     put("features", listed(features))
-                    if (shown != null && shown.hidden.isNotEmpty()) put("hidden", listed(shown.hidden))
+                    if (shown != null && shown.hidden > 0) put("hidden", shown.hidden)
                     state()
                 },
             )
@@ -255,7 +271,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples; both say how many are longer than the 254 bytes a Shapefile takes and lose their end: cut_short), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "With one_file, a project's DXF is one drawing instead, a layer in it for each of the project's, in the CRS srs: that is needed when " +
-                "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF leaves out features that have no position, and says how many (no_position). " +
+                "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF has the edges of areas as lines too, and one_file the points' names in layers of their own (_名称 or _names after the layer's); it leaves out features that have no position, and says how many (no_position). " +
                 "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
                 "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
                 "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter",
@@ -314,7 +330,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val write = { p: Project ->
                 if (format == ExportFormat.SHP || format == ExportFormat.SHP_GBK) cutShort = exports.cutShort(p, layer, gbk = format == ExportFormat.SHP_GBK)
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
-                if (oneFile) exports.oneDxf(p, srs).also { drawing = it }.file else exports.export(p, format, layer, language)
+                if (oneFile) exports.oneDxf(p, srs, language).also { drawing = it }.file else exports.export(p, format, layer, language)
             }
             val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
             val file = try {
@@ -415,6 +431,16 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             )
         },
         WorkspaceAction(
+            NEXT_NAME, "Next name",
+            "The name a new feature of a layer of the open project takes after the last in a text field: D and the number after the highest " +
+                "there (D001 when there is none), as edited, whatever the layer's filter",
+            Risk.VIEW, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "点名"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            ActionResult.Done(buildJsonObject { put("name", nextNameOf(project, layer, p.getValue("field").jsonPrimitive.content, editing.unsaved(layer))) })
+        },
+        WorkspaceAction(
             FIELD_RANGE, "Set field range",
             "Lets a number field of a layer of the open project take only the numbers from min to max, both included; " +
                 "with neither, any number. Kept as a GeoPackage range constraint; values already there stay",
@@ -474,17 +500,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     putJsonArray("fields") {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
-                    // The rows are counted by the query; only edits not saved take reading the layer.
-                    val big = project.size(layer).memory > room
-                    if (big) put("too_big", true)
-                    val edited = if (editing.isModified(layer) && !big) editing.features(layer) else null
-                    put("count", edited?.size?.toLong() ?: project.count(layer))
+                    // Counted by the query: no feature is read but those with edits not saved yet.
+                    val big = tooBig(project, layer, filtered = false)
+                    if (big && tooBig(project, layer, filtered = true)) put("too_big", true)
+                    val unsaved = editing.unsaved(layer)
+                    put("count", project.count(layer) + if (unsaved == null) 0 else unsaved.features.size - unsaved.touched.size)
                     try {
-                        val shown = if (edited == null) LayerFilters.count(project, layer) else LayerFilters.shown(project, layer, edited, saved = false).let { s ->
-                            if (s.broken) throw BadFilter(layer)
-                            s.features.size.toLong().takeIf { LayerFilters.of(project, layer) != null }
-                        }
-                        shown?.let { put("filtered", it) }
+                        LayerFilters.count(project, layer, unsaved)?.let { put("filtered", it) }
                     } catch (e: BadFilter) {
                         put("filter_broken", true)
                     }
@@ -568,13 +590,31 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         WorkspaceAction(
             LAYER_FILTER, "Layer filter",
             "Sets the filter of a layer of the open project (ADR 0007): one SQLite expression on its fields, true for the features the map, " +
-                "the attribute table and an export show, such as \"岩性\" = '灰岩' AND \"深度\" > 10; empty takes it off. It is only how the layer " +
+                "the attribute table and an export show, such as \"岩性\" = '灰岩' AND \"深度\" > 10; it may use the functions expression.functions lists (area() > 1000, in_area('工作区')); empty takes it off. It is only how the layer " +
                 "shows here: syncing still sends every feature. Saved in the project at once, not undone",
             Risk.EDIT, FILTER_PARAMS, """{"layer": "野外点", "filter": "\"岩性\" = '灰岩'"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
-            LayerFilters.set(project, p.getValue("layer").jsonPrimitive.content, p.getValue("filter").jsonPrimitive.content)
+            try {
+                LayerFilters.set(project, p.getValue("layer").jsonPrimitive.content, p.getValue("filter").jsonPrimitive.content)
+            } catch (e: BadCondition) {
+                return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
+            }
             ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
+            FUNCTIONS, "Functions for expressions",
+            "The functions an SQL expression (a filter, a rule's where, an extract's condition) may use besides SQLite's operators: each with its group, " +
+                "what it gives and an example. Field names go in double quotes, texts in single ones; an empty value gives an empty one",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) {
+            ActionResult.Done(
+                buildJsonObject {
+                    putJsonArray("functions") {
+                        for (f in Functions.ALL) add(buildJsonObject { put("name", f.name); put("group", f.group.name.lowercase()); put("says", f.says); put("example", f.example) })
+                    }
+                },
+            )
         },
         WorkspaceAction(
             LAYER_STYLE, "Layer style",
@@ -582,7 +622,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
                 "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
-                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
+                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; line (solid, dash, dot or dash_dot) how lines and the edges of areas run; stroke (a colour, #00000000 for none) goes round points and areas; " +
+                "a class, a range or a rule can have its own size, width, shape, line and stroke in place of the layer's; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
+                "label_halo is the colour round their letters (#00000000 for none), label_offset [right, down] moves them, in dp (-60 to 60); zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
         ) { p ->
@@ -591,7 +633,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             try {
                 project.setStyle(layer, p.getValue("style").jsonObject)
             } catch (e: BadCondition) {
-                return@WorkspaceAction ActionResult.Failed(AnalysisActions.BAD_CONDITION, e.message ?: "bad condition")
+                return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
             }
             // To the team as well, for a linked project (protocol v1 7.1).
             project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
@@ -932,6 +974,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         return current!! to (ended + gone.map(editing::scopeOf)).distinct()
     }
 
+    // Whether layer [layer] of [project], or with [filtered] what its filter lets through of it, takes more memory to read than there is room for.
+    private fun tooBig(project: Project, layer: String, filtered: Boolean): Boolean =
+        project.size(layer).memory > room && (!filtered || (LayerFilters.usable(project, layer) ?: return true).let { project.size(layer, it).memory > room })
+
     // What stands for the features layer.features gives of [layer] of [project] in [srs], [filtered] or not: the same text
     // only while they are the same. Its saved features, its unsaved edits, and all that goes into how they are given.
     private fun revision(project: Project, layer: String, srs: String?, filtered: Boolean): String {
@@ -944,10 +990,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             add(own.srs)
             add(srs)
             // A filter that asks what day it is, or for chance, may let others through each time.
-            if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter")
+            if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter ${project.expressions.stampOf(filter)}")
             for (f in project.target(layer).store.fields) add("${f.name}:${f.type}")
-            // By which rule each feature is drawn is given with it.
-            for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where")
+            // By which rule each feature is drawn, and what its label says, is given with it.
+            fun stamp(mark: String, expression: String) = add(if (Filters.changing(expression)) "${CALLS.incrementAndGet()}" else "$mark$expression ${project.expressions.stampOf(expression)}")
+            val style = project.styles[own.id]
+            for (where in rulesOf(style)) stamp("?", where)
+            labelExprOf(style)?.let { stamp("\"", it) }
         }.toString()
     }
 
@@ -1144,6 +1193,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
         const val FIELD_OPTIONS = "layer.field.options"
+        const val FUNCTIONS = "expression.functions"
+        const val NEXT_NAME = "layer.next_name"
         const val FIELD_VALUES = "layer.field.values"
         const val LAYER_INFO = "layer.info"
         const val LAYER_CREATE = "layer.create"
@@ -1229,7 +1280,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val FEATURES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"},
-                "revision": {"type": "string"}}}""",
+                "fids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1000}, "revision": {"type": "string"}}}""",
         )
         private val FILTER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "filter"],
@@ -1243,18 +1294,22 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         private val BOOKMARK_DELETE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}}""",
         )
+        // What a class, a range or a rule of a style may have of its own besides its colour.
+        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}"""
         private val STYLE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "style"], "properties": {"layer": {"type": "string"},
                 "style": {"type": "object", "additionalProperties": false, "properties": {"color": {"type": "string"}, "size": {"type": "number"},
                 "width": {"type": "number"}, "fill": {"type": "number"}, "field": {"type": "string"}, "label": {"type": "string"},
                 "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"}, "label_zoom": {"type": "number"}, "zoom": {"type": "number"},
-                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]},
+                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"},
+                "label_expr": {"type": "string", "maxLength": 2000}, "label_halo": {"type": "string"},
+                "label_offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],
-                "properties": {"value": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}}}},
+                "properties": {"value": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, $LOOK_PARAMS}}},
                 "rules": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["where", "color"],
-                "properties": {"where": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, "name": {"type": "string"}}}},
+                "properties": {"where": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, "name": {"type": "string"}, $LOOK_PARAMS}}},
                 "ranges": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["from", "to", "color"],
-                "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "color": {"type": "string"}}}}}}}}""",
+                "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "color": {"type": "string"}, $LOOK_PARAMS}}}}}}}""",
         )
         private val RENAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"], "properties": {"layer": {"type": "string"}, "to": {"type": "string"}}}""",

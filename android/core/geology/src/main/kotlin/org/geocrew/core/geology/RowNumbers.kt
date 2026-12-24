@@ -11,6 +11,9 @@ import org.geocrew.core.project.Templates
 object RowNumbers {
     private fun sample(names: List<String>): String? = Templates.SAMPLE.column(Templates.NAME, names)
 
+    /** Whether a layer with the fields [names] holds rows this numbers. */
+    fun knows(names: List<String>): Boolean = sample(names) != null || Sections.next(names, emptyList()) != null || Intervals.next(names, emptyList()) != null
+
     /**
      * The first values of a new row of a layer with the fields [names] and
      * the rows [features]; null for a layer this knows nothing of. [last] is

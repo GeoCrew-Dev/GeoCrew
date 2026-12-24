@@ -94,6 +94,20 @@ class VectorLayerStoreTest {
             assertEquals(a.geometry.toString().hashCode(), b.geometry.toString().hashCode(), "the geometry of ${a.fid}")
         }
         kotlin.test.assertTrue(store.pages > 1, "${store.pages} pages")
+        // Those that meet a condition, alone: the same as they are in the whole layer, however few.
+        for ((where, few) in listOf("\"数\" < -40" to 15, "\"名称\" IS NULL" to 11, "fid = 23" to 1, "\"数\" > 0" to 0)) {
+            val met = VectorLayerStore(ds, table, "an-id").meeting(where, packed = false)!!
+            val all = whole.filter { f ->
+                when (where) {
+                    "fid = 23" -> f.fid == 23L
+                    "\"名称\" IS NULL" -> f.properties["名称"] == kotlinx.serialization.json.JsonNull
+                    else -> (f.properties["数"] as JsonPrimitive).content.toDoubleOrNull()?.let { if (few == 0) it > 0 else it < -40 } == true
+                }
+            }
+            assertEquals(all.map { it.copy(geometry = null) }, met.map { it.copy(geometry = null) }, where)
+            assertEquals(all.map { it.geometry.toString().hashCode() }, met.map { it.geometry.toString().hashCode() }, where)
+            if (few == 0) assertEquals(0, met.size)
+        }
         val packed = org.geocrew.core.edit.packedFeatures(ds.features(table))
         assertEquals(packed.map { Triple(it.fid, it.properties, it.geometry.toString().hashCode()) }, store.packed().map { Triple(it.fid, it.properties, it.geometry.toString().hashCode()) })
 
@@ -104,6 +118,9 @@ class VectorLayerStoreTest {
         val many = VectorLayerStore(ds, layer, "another-id")
         assertEquals((1L..10_000L).toList(), many.features().map { it.fid })
         assertEquals(3, many.pages, "two full ones, and one to find the end")
+        val some = VectorLayerStore(ds, layer, "another-id")
+        assertEquals((3L..9_993L step 10).toList(), some.meeting("\"岩性\" LIKE '%3'", packed = true)!!.map { it.fid })
+        assertEquals(1, some.pages, "a thousand read, and not the other nine")
         for (fid in 5_000L..10_000L) ds.delete(layer, fid)
         val few = VectorLayerStore(ds, layer, "another-id")
         assertEquals(4_999, few.packed().size)

@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -603,14 +604,44 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 // How much a class of a categorized style may scale the layer's point size or line width.
 private val CLASS_SCALES = 0.25..4.0
 
+// What a class, a range or a rule may have of its own besides its colour, in place of its layer's: a point's size (dp) and
+// shape, a line's width (dp) and kind, the colour round a point or an area.
+private val LOOK_KEYS = setOf("size", "width", "shape", "line", "stroke")
+
+private val SIZES = 1.0..30.0
+private val WIDTHS = 0.5..20.0
+
+// How far a label may be moved from its place, in dp each way.
+private val OFFSETS = -60.0..60.0
+
+// What [o], a class, a range or a rule of a style ([what]), has of its own, as it is kept; refused when it is not as it may be.
+private fun lookOf(o: JsonObject, what: String): JsonObject = buildJsonObject {
+    fun text(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    fun number(key: String, range: ClosedFloatingPointRange<Double>) {
+        val n = (o[key] ?: return).let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull }
+        require(n != null && n in range) { "$what's $key goes from ${range.start} to ${range.endInclusive}" }
+        put(key, n)
+    }
+    number("size", SIZES)
+    number("width", WIDTHS)
+    if (o["shape"] != null) put("shape", text("shape").also { require(it in POINT_SHAPES) { "$what's shape is one of ${POINT_SHAPES.joinToString()}" } })
+    if (o["line"] != null) put("line", text("line").also { require(it in LINE_KINDS) { "$what's line is one of ${LINE_KINDS.joinToString()}" } })
+    if (o["stroke"] != null) put("stroke", text("stroke")?.lowercase().also { require(it != null && STYLE_COLOR.matches(it)) { "$what's stroke is #rrggbb or #rrggbbaa" } })
+}
+
+private fun JsonObjectBuilder.putAll(members: JsonObject) = members.forEach { (key, value) -> put(key, value) }
+
 // What a rule of a style may say.
-private val RULE_KEYS = setOf("where", "color", "scale", "name")
+private val RULE_KEYS = setOf("where", "color", "scale", "name") + LOOK_KEYS
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape", "zoom")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "label_expr", "label_halo", "label_offset", "shape", "line", "stroke", "zoom")
 
 // The shapes a style may draw points in; a circle when it names none.
 private val POINT_SHAPES = setOf("circle", "square", "triangle", "diamond", "cross")
+
+// How a style may run lines and the edges of areas; unbroken when it names none.
+private val LINE_KINDS = setOf("solid", "dash", "dot", "dash_dot")
 
 // How a graduated style's ranges were made, for the style dialog to make them so again.
 private val BREAK_METHODS = setOf("equal", "quantile", "natural", "manual")
@@ -655,6 +686,9 @@ private const val MAX_RULES = 50
 /** The conditions of a style's rules, in order; none for a style of another kind. */
 internal fun rulesOf(style: JsonObject?): List<String> =
     (style?.get("rules") as? JsonArray).orEmpty().map { ((it as? JsonObject)?.get("where") as? JsonPrimitive)?.contentOrNull ?: "0" }
+
+/** The expression that words the labels of [style], in place of a field; null for none. */
+internal fun labelExprOf(style: JsonObject?): String? = (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 
 // The most values a categorized style may colour.
 private const val MAX_CLASSES = 100
@@ -711,9 +745,14 @@ internal data class Size(val features: Long, val vertices: Long) {
     val memory: Long get() = features * 1536 + vertices * 16
 }
 
-/** The [Size] of [layer] of [ds]: counted by the query, with no feature read. */
-internal fun sizeOf(ds: VectorDataset, layer: String): Size {
+/** The [Size] of [layer] of [ds], or of its features that meet [where], an SQLite expression: counted by the query, with no feature read. */
+internal fun sizeOf(ds: VectorDataset, layer: String, where: String? = null): Size {
     val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}").firstNotNullOfOrNull { it["column_name"] }
+    if (where != null) {
+        val sum = if (geometry == null) "0" else "SUM(LENGTH(${ProjectFormat.identifier(geometry)}))"
+        val row = rows(ds, "SELECT COUNT(*) AS n, $sum AS bytes FROM ${ProjectFormat.identifier(layer)} WHERE ($where)").firstOrNull().orEmpty()
+        return Size(row["n"]?.toDoubleOrNull()?.toLong() ?: 0L, (row["bytes"]?.toDoubleOrNull()?.toLong() ?: 0L) / 16)
+    }
     val bytes = if (geometry == null) {
         0L
     } else {
@@ -748,6 +787,9 @@ class Project internal constructor(
 ) : AutoCloseable {
     /** Which layers' saved features changed, for those who hold them. */
     internal val changes = Changes(dataset)
+
+    /** The expressions of its layers, with GeoCrew's own functions in them, made ready for SQLite. */
+    internal val expressions = Expressions(this)
 
     /**
      * A layer of the project: its table [name], stable [id], the template it was
@@ -805,7 +847,13 @@ class Project internal constructor(
      * labels them, in "label_size" (8 to 32) and "label_color" (#rrggbb) when
      * not the default, shown from map zoom "label_zoom" (0 to 22) on; the
      * layer itself shows from map zoom "zoom" (0 to 22) on. "shape" (circle unless given, square, triangle,
-     * diamond or cross) is what its points are drawn as. "attitude" true draws each feature's attitude as a symbol,
+     * diamond or cross) is what its points are drawn as; "line" (solid unless
+     * given, dash, dot or dash_dot) how its lines and its areas' edges run;
+     * "stroke" the colour round its points and areas. A class, a range or a
+     * rule can have its own "size", "width", "shape", "line" and "stroke".
+     * "label_expr", an expression as a filter is one, words the labels in
+     * place of a field, "label_halo" is the colour round their letters, and
+     * "label_offset" ([right, down] in dp) moves them. "attitude" true draws each feature's attitude as a symbol,
      * for a point layer with dip direction and dip fields (see Attitudes). An
      * empty [style] goes back to the default style. Saved at once, not undone,
      * like the display.
@@ -825,8 +873,8 @@ class Project internal constructor(
         }
         val color = style["color"]?.let { (it as? JsonPrimitive)?.contentOrNull }
         require(style["color"] == null || (color != null && STYLE_COLOR.matches(color))) { "color is #rrggbb or #rrggbbaa" }
-        val size = number("size", 1.0..30.0)
-        val width = number("width", 0.5..20.0)
+        val size = number("size", SIZES)
+        val width = number("width", WIDTHS)
         val fill = number("fill", 0.0..1.0)
         val field = style["field"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["field"] == null || field != null) { "field is a field's name" }
@@ -840,10 +888,10 @@ class Project internal constructor(
                 val from = bound("from")
                 val to = bound("to")
                 val shown = (o?.get("color") as? JsonPrimitive)?.contentOrNull
-                require(o != null && o.keys == setOf("from", "to", "color") && from != null && to != null && from <= to && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each range is {\"from\", \"to\", \"color\"}, from no more than to"
+                require(o != null && o.keys - LOOK_KEYS == setOf("from", "to", "color") && from != null && to != null && from <= to && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each range is {\"from\", \"to\", \"color\"} and maybe ${LOOK_KEYS.joinToString()}, from no more than to"
                 }
-                Triple(from, to, shown.lowercase())
+                buildJsonObject { put("from", from); put("to", to); put("color", shown.lowercase()); putAll(lookOf(o, "a range")) }
             }
         }
         val method = style["method"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
@@ -854,14 +902,19 @@ class Project internal constructor(
             listed.map { o ->
                 val value = (o?.get("value") as? JsonPrimitive)?.contentOrNull
                 val shown = (o?.get("color") as? JsonPrimitive)?.contentOrNull
-                require(o != null && o.keys - "scale" == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\"}"
+                require(o != null && o.keys - "scale" - LOOK_KEYS == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\", ${LOOK_KEYS.joinToString()}}"
                 }
                 // How much bigger (or smaller) than the layer's size or width this class's points or lines are drawn.
                 val scale = o["scale"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull }
                 require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a class's scale is a number from 0.25 to 4" }
-                Triple(value, shown.lowercase(), scale)
-            }.also { classes -> require(classes.map { it.first }.toSet().size == classes.size) { "each value has one class" } }
+                buildJsonObject {
+                    put("value", value)
+                    put("color", shown.lowercase())
+                    scale?.let { put("scale", it) }
+                    putAll(lookOf(o, "a class"))
+                }
+            }.also { classes -> require(classes.map { it["value"] }.toSet().size == classes.size) { "each value has one class" } }
         }
         require(style["rules"] == null || field == null) { "a style has a field or rules, not both" }
         val rules = style["rules"]?.let { r ->
@@ -873,7 +926,7 @@ class Project internal constructor(
                 val shown = text("color")
                 val scale = (o?.get("scale") as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
                 require(o != null && (o.keys - RULE_KEYS).isEmpty() && where.isNotEmpty() && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each rule is {\"where\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\" and \"name\"}"
+                    "each rule is {\"where\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\", \"name\", ${LOOK_KEYS.joinToString()}}"
                 }
                 require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a rule's scale is a number from 0.25 to 4" }
                 require(o["name"] == null || text("name") != null) { "a rule's name is text" }
@@ -883,6 +936,7 @@ class Project internal constructor(
                     put("color", shown.lowercase())
                     scale?.let { put("scale", it) }
                     text("name")?.takeIf { it.isNotEmpty() }?.let { put("name", it) }
+                    putAll(lookOf(o, "a rule"))
                 }
             }
         }
@@ -895,6 +949,21 @@ class Project internal constructor(
         require(style["label_color"] == null || (labelColor != null && STYLE_COLOR.matches(labelColor))) { "label_color is #rrggbb or #rrggbbaa" }
         val shape = style["shape"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["shape"] == null || shape in POINT_SHAPES) { "shape is one of ${POINT_SHAPES.joinToString()}" }
+        val line = style["line"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["line"] == null || line in LINE_KINDS) { "line is one of ${LINE_KINDS.joinToString()}" }
+        fun colour(key: String) = style[key]?.let { v ->
+            requireNotNull((v as? JsonPrimitive)?.takeIf { it.isString && STYLE_COLOR.matches(it.content) }) { "$key is #rrggbb or #rrggbbaa" }.content.lowercase()
+        }
+        val stroke = colour("stroke")
+        val labelHalo = colour("label_halo")
+        val labelOffset = style["label_offset"]?.let { v ->
+            val xy = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull?.takeIf { n -> n in OFFSETS } }
+            require(xy != null && xy.size == 2 && (v as JsonArray).size == 2) { "label_offset is [right, down], each from ${OFFSETS.start} to ${OFFSETS.endInclusive}" }
+            xy
+        }
+        val labelExpr = style["label_expr"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }
+        require(style["label_expr"] == null || !labelExpr.isNullOrEmpty()) { "label_expr is an expression" }
+        labelExpr?.let { LayerFilters.checkRule(this, layer, it) }
         val attitude = style["attitude"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.booleanOrNull }
         require(style["attitude"] == null || attitude != null) { "attitude is true or false" }
         if (field != null || !label.isNullOrEmpty() || attitude == true) {
@@ -925,20 +994,10 @@ class Project internal constructor(
             if (field != null) {
                 put("field", field)
                 if (ranges != null) {
-                    putJsonArray("ranges") {
-                        for ((from, to, shown) in ranges) addJsonObject { put("from", from); put("to", to); put("color", shown) }
-                    }
+                    put("ranges", JsonArray(ranges))
                     method?.let { put("method", it) }
                 } else {
-                    putJsonArray("classes") {
-                        for ((value, shown, scale) in classes.orEmpty()) {
-                            addJsonObject {
-                                put("value", value)
-                                put("color", shown)
-                                scale?.let { put("scale", it) }
-                            }
-                        }
-                    }
+                    put("classes", JsonArray(classes.orEmpty()))
                 }
             }
             label?.let { put("label", it) }
@@ -947,6 +1006,11 @@ class Project internal constructor(
             labelZoom?.let { put("label_zoom", it) }
             if (attitude == true) put("attitude", true)
             shape?.let { put("shape", it) }
+            line?.let { put("line", it) }
+            stroke?.let { put("stroke", it) }
+            labelExpr?.let { put("label_expr", it) }
+            labelHalo?.let { put("label_halo", it) }
+            labelOffset?.let { (right, down) -> putJsonArray("label_offset") { add(right); add(down) } }
             zoom?.let { put("zoom", it) }
         }
         dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(id)}, ${quote(stored.toString())})")
@@ -1616,7 +1680,7 @@ class Project internal constructor(
         if (style !is JsonObject) return emptySet()
         val fields = VectorLayerStore(dataset, layers.first { it.id == id }.name).fields.map { it.name }
         val named = listOf("field", "label").mapNotNull { (style[it] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotEmpty) }
-        val ruled = rulesOf(style).flatMap(Filters::quotedNames).filter { n -> !n.equals("fid", ignoreCase = true) && fields.none { it.equals(n, ignoreCase = true) } }
+        val ruled = (rulesOf(style) + listOfNotNull(labelExprOf(style))).flatMap(Filters::quotedNames).filter { n -> !n.equals("fid", ignoreCase = true) && fields.none { it.equals(n, ignoreCase = true) } }
         return named.filter { it !in fields }.toSet() + ruled
     }
 
@@ -1636,13 +1700,16 @@ class Project internal constructor(
             }
         }
         val ruled = rules != null && JsonArray(rules) != style["rules"]
-        if (!drawnBy && !labelled && !ruled) return
+        val words = labelExprOf(style)
+        val newWords = words?.let { if (to != null) Filters.renamed(it, from, to) else it.takeUnless { w -> Filters.uses(w, from) } }
+        if (!drawnBy && !labelled && !ruled && words == newWords) return
         val changed = buildJsonObject {
             for ((key, value) in style) {
                 val ours = (key == "field" && drawnBy) || (key == "label" && labelled)
                 when {
                     ours && to != null -> put(key, to)
                     ours -> Unit
+                    key == "label_expr" -> newWords?.let { put(key, it) }
                     to == null && drawnBy && key in setOf("classes", "ranges") -> Unit
                     key == "rules" && ruled -> if (!rules.isNullOrEmpty()) put(key, JsonArray(rules))
                     key == "kind" && ruled && rules.isNullOrEmpty() -> put(key, "single")
@@ -1732,7 +1799,7 @@ class Project internal constructor(
 
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
-        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures, null)
 
     /** Takes layers [names] away again, just imported by an import that is not to be after all. */
     internal fun takeBack(names: List<String>) = changes.known {
@@ -1866,7 +1933,7 @@ class Project internal constructor(
     }
 
     // The fids of layer [layerId]'s rows that came from the team and are not [member]'s own; one made here and not sent yet is.
-    private fun teammates(layerId: String, member: String): Set<Long> {
+    internal fun teammates(layerId: String, member: String): Set<Long> {
         val table = ProjectFormat.ROWS_TABLE
         if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isEmpty()) return emptySet()
         val owners = rows(dataset, "SELECT name FROM pragma_table_info(${quote(table)}) WHERE name = 'owner'").isNotEmpty()
@@ -1895,6 +1962,7 @@ class Project internal constructor(
             dataset.sql("UPDATE ${ProjectFormat.LAYERS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             AttachmentTables.tableRenamed(dataset, layers.single { it.name == layer }.id, to)
+            LayerFilters.layerRenamed(this, layer, to)
         }
     }
 
@@ -1948,7 +2016,7 @@ class Project internal constructor(
     }
 
     /** How big layer [layer] is in its file. */
-    internal fun size(layer: String): Size = sizeOf(dataset, layer)
+    internal fun size(layer: String, where: String? = null): Size = sizeOf(dataset, layer, where)
 
     /**
      * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back

@@ -1,7 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.test.assertEquals
@@ -12,6 +10,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.PointShape
+import org.geocrew.core.style.StyleColor as Color
+import org.geocrew.core.style.styleOf
 import org.junit.Test
 
 // The shapes of a layer's points (ADR 0006): kept in its style, and drawn from it.
@@ -97,13 +99,45 @@ class PointShapeTest {
         assertEquals(-(6 * 1.4 + 2), mark["properties"]!!.jsonObject[MARK_OFFSET]!!.jsonArray[1].jsonPrimitive.content.toDouble(), 1e-3)
     }
 
+    /** A class with a shape, a size and a rim of its own: every point is a picture then, each as its class says. */
+    @Test
+    fun aClassWithAShapeOfItsOwnMakesPicturesOfAll() {
+        val layer = json(
+            """{"name": "点", "geometry": "POINT", "visible": true, "style": {"color": "#757575", "size": 6, "field": "岩性", "stroke": "#000000", "classes": [
+                {"value": "砂岩", "color": "#e53935", "shape": "square", "size": 10, "stroke": "#ffffff00"}, {"value": "灰岩", "color": "#1e88e5"}]}}""",
+        )
+        assertTrue(PointPictures.wanted(listOf(layer)))
+        fun point(rock: String) = """{"type": "Feature", "id": 1, "geometry": {"type": "Point", "coordinates": [1, 1]}, "properties": {"岩性": "$rock"}}"""
+        val collections = mapOf("点" to json("""{"fields": [], "features": [${point("砂岩")}, ${point("灰岩")}, ${point("?")}]}"""))
+        val names = mapFeatures(listOf(layer), collections, emptyMap()).map { it.property(PointPictures.PROPERTY) }.toList()
+        assertEquals(listOf<String?>("point:square:10.0:ffe53935:ffffff", "point:circle:6.0:ff1e88e5:ff000000", "point:circle:6.0:ff757575:ff000000"), names)
+        val given = HashSet<String>()
+        mapPictures(listOf(layer), collections, emptyMap(), { name, _ -> given += name }, density = 2f)
+        assertTrue(given.containsAll(names.filterNotNull()), "$given")
+    }
+
+    @Test
+    fun aBrokenLineNamesItsPictureAndAnUnbrokenOneNone() {
+        val layer = json(
+            """{"name": "线", "geometry": "GEOMETRY", "visible": true, "style": {"color": "#757575", "width": 2, "line": "dash", "stroke": "#000000", "field": "类型", "classes": [
+                {"value": "实测", "color": "#e53935", "line": "solid"}, {"value": "推测", "color": "#e53935", "width": 5, "line": "dash_dot"}]}}""",
+        )
+        fun feature(kind: String, type: String = "LineString", at: String = "[[1, 1], [2, 2]]") = """{"type": "Feature", "id": 1, "geometry": {"type": "$type", "coordinates": $at}, "properties": {"类型": "$kind"}}"""
+        val collections = mapOf("线" to json("""{"fields": [], "features": [${feature("实测")}, ${feature("推测")}, ${feature("?")}, ${feature("?", "Polygon", "[[[1, 1], [2, 2], [1, 2], [1, 1]]]")}, ${feature("?", "Point", "[1, 1]")}]}"""))
+        val named = mapFeatures(listOf(layer), collections, emptyMap()).map { it.property(LinePictures.PROPERTY) }.toList()
+        assertEquals(listOf(null, "line:dash_dot:5.0:ffe53935", "line:dash:2.0:ff757575", "line:dash:2.0:ff000000", null), named, "an area's edge in its outline's colour")
+        val given = HashSet<String>()
+        mapPictures(listOf(layer), collections, emptyMap(), { name, _ -> given += name }, density = 2f)
+        assertTrue(given.containsAll(named.filterNotNull()), "$given")
+    }
+
     @Test
     fun rangesGiveTheirColoursAndTheLayersSize() {
         val style = styleOf(json("""{"style": {"color": "#000000", "size": 3, "shape": "cross", "field": "深度", "ranges": [{"from": 0, "to": 5, "color": "#fff59d"}, {"from": 5, "to": 9, "color": "#c62828"}]}}"""), Color.Black)
-        val looks = style.pointLooks()
+        val looks = style.looks()
         for (depth in listOf("0", "4.99", "5", "9", "9.01", "-3", "12D")) {
             val p = json("""{"深度": "$depth"}""")
-            assertTrue(style.colorFor(p).toArgb() to style.sizeFor(p) in looks, depth)
+            assertTrue(style.drawnFor(p) in looks, depth)
         }
         assertEquals(3, looks.size)
     }

@@ -22,7 +22,7 @@ class CirclingTest {
         val collections = mapOf(
             "泉点" to json(
                 """{"features": [${point(3, 1.0, 1.0)}, ${point(4, 5.0, 1.0)}, ${point(-2, 0.5, 0.5)}, {"type": "Feature", "id": 9, "geometry": null, "properties": {}}],
-                    "hidden": [${point(7, 1.0, 1.0)}]}""",
+                    "hidden": 1}""",
             ),
             "藏起来的" to json("""{"features": [${point(1, 1.0, 1.0)}]}"""),
             "外面的" to json("""{"features": [${point(1, 9.0, 1.0)}]}"""),

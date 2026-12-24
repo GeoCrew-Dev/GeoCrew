@@ -39,7 +39,7 @@ class RockPatternsTest {
         override fun circle(centre: Xy, radius: Double, fill: Int?, rim: Int?, width: Double) { lines += listOf(centre) }
         override fun inside(rings: List<List<Xy>>, draw: () -> Unit) { clipped++; draw() }
         override fun area(rings: List<List<Xy>>, color: Int) { lines += rings }
-        override fun line(points: List<Xy>, width: Double, color: Int) { lines += points }
+        override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) { lines += points }
         override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) = Unit
         override fun width(text: String, size: Double, bold: Boolean) = 0.0
         override fun within(box: org.geocrew.core.project.Shapes.Box, draw: () -> Unit) = draw()

@@ -38,6 +38,16 @@ object Dxf {
         }
     }
 
+    /**
+     * What a drawing of the project's layers [names] calls each ([first]) and
+     * the layer that holds its points' names ([second]), [suffix] after its own
+     * name: apart, so that CAD turns the names off by themselves.
+     */
+    fun namesWithTexts(names: List<String>, suffix: String): Pair<List<String>, List<String>> {
+        val all = layerNames(names + names.map { it.filter { c -> c >= ' ' && c !in FORBIDDEN }.trim().take(MAX_NAME - suffix.length) + suffix })
+        return all.take(names.size) to all.drop(names.size)
+    }
+
     private const val FORBIDDEN = "<>/\\\":;?*|=,`"
 
     // DXF takes 255; the number of one named alike needs room too.

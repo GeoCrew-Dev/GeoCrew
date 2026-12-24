@@ -542,6 +542,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,
     MapActions.TRACK_FINISH to R.string.ai_action_track_finish,
+    "layer.field.calculate" to R.string.ai_action_calculate,
     "basemap.display" to R.string.ai_action_basemap_display,
     "project.export" to R.string.ai_action_project_export,
     org.geocrew.storage.ReportActions.NOTEBOOK to R.string.geo_book_make_it,

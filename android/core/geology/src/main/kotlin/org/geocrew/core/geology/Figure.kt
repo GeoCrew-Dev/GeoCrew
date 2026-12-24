@@ -241,9 +241,10 @@ class SvgPaper(private val width: Double, private val height: Double, private va
         out.append("""<path d="${rings.joinToString("") { path(it) + "Z" }}" fill-rule="evenodd"${paint("fill", color)}/>""").append('\n')
     }
 
-    override fun line(points: List<Xy>, width: Double, color: Int) {
+    override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) {
         if (points.isEmpty()) return
-        out.append("""<path d="${path(points)}" fill="none"${paint("stroke", color)} stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/>""").append('\n')
+        val ends = if (dashes.isEmpty()) """ stroke-linecap="round"""" else """ stroke-dasharray="${dashes.joinToString(" ", transform = ::n)}""""
+        out.append("""<path d="${path(points)}" fill="none"${paint("stroke", color)} stroke-width="${n(width)}"$ends stroke-linejoin="round"/>""").append('\n')
     }
 
     override fun circle(centre: Xy, radius: Double, fill: Int?, rim: Int?, width: Double) {

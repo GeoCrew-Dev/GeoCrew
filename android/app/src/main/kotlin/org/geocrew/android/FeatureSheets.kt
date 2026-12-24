@@ -200,7 +200,7 @@ private fun FeatureForms(
     form.selected?.let { (layer, fid) ->
         // A feature that has gone (an undone addition, say) shows no form.
         val collection = data.collections[layer]
-        val feature = featureOf(collection, fid)
+        val feature = featureOf(collection, fid) ?: data.apart?.takeIf { it.first == layer to fid }?.second
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
             val look = data.layers.firstOrNull { it.text("name") == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }

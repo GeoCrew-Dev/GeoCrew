@@ -268,12 +268,12 @@ class PdfPaper internal constructor(private val file: PdfFile, private val high:
         out.append("f*\n")
     }
 
-    override fun line(points: List<Xy>, width: Double, color: Int) = through(color ushr 24) {
+    override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) = through(color ushr 24) {
         if (points.isNotEmpty()) {
             colour(color, true)
-            out.append(n(width * PdfFile.POINTS)).append(" w 1 J 1 j\n")
+            out.append(n(width * PdfFile.POINTS)).append(if (dashes.isEmpty()) " w 1 J 1 j\n" else dashes.joinToString(" ", " w 0 J 1 j [", "] 0 d\n") { n(it * PdfFile.POINTS) })
             trace(points)
-            out.append("S\n")
+            out.append(if (dashes.isEmpty()) "S\n" else "S\n[] 0 d\n")
         }
     }
 

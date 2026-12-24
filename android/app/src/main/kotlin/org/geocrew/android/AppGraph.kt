@@ -30,6 +30,7 @@ import org.geocrew.core.files.FileActions
 import org.geocrew.core.files.PackWatch
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
+import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.FigureActions
@@ -221,6 +222,7 @@ class AppGraph(private val app: Application) {
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).
         AnalysisActions(ws).actions.forEach(registry::register)
+        CalculateActions(ws).actions.forEach(registry::register)
         // What a layer's figures come to, in numbers (ADR 0027).
         FigureActions(ws).actions.forEach(registry::register)
         // Reports of the project, written beside the exports with the lock let go.

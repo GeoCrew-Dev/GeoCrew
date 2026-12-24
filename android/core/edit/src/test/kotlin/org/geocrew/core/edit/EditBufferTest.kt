@@ -58,6 +58,32 @@ class EditBufferTest {
         assertNull(store.rows.getValue(a).geometry)
     }
 
+    /** A field calculated: many features at once, all or none, back in one step, and all of it there after a crash, or none. */
+    @Test
+    fun severalFeaturesChangeAsOne() {
+        val a = store.put("a")
+        val b = store.put("b")
+        val new = buffer.add(point(1, 2), json("""{"rock": "new"}""")).fid
+        buffer.changeValues(b, json("""{"rock": "b2"}"""))
+        val lines = journal.entries().size
+        val before = buffer.features()
+        val edits = buffer.changeValues(mapOf(a to json("""{"dip": 1}"""), b to json("""{"dip": 2}"""), new to json("""{"dip": 3}""")))
+        assertEquals(lines + 1, journal.entries().size, "one line: a crash while it is written leaves none of it")
+        val after = buffer.features()
+        assertEquals(listOf("a" to 1, "b2" to 2, "new" to 3).toString(), after.map { (it.properties["rock"] as JsonPrimitive).content to (it.properties["dip"] as JsonPrimitive).content }.toString())
+        val again = EditBuffer(store, journal)
+        assertEquals(Recovery.RESTORED, again.recover())
+        assertEquals(after, again.features())
+        assertTrue(journal.holdsEdits())
+        buffer.revert(edits)
+        assertEquals(before, buffer.features())
+        buffer.reapply(edits)
+        assertEquals(after, buffer.features())
+        assertFailsWith<IllegalArgumentException>("one that is not there") { buffer.changeValues(mapOf(a to json("""{"dip": 9}"""), 99L to json("""{"dip": 9}"""))) }
+        assertFailsWith<IllegalArgumentException>("a value the field does not take") { buffer.changeValues(mapOf(a to json("""{"dip": 9}"""), b to json("""{"dip": "steep"}"""))) }
+        assertEquals(after, buffer.features(), "none of either")
+    }
+
     @Test
     fun revertAndReapplyWalkTheEdits() {
         val a = store.put("a")

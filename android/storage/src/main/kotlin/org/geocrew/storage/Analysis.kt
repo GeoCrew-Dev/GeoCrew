@@ -177,13 +177,16 @@ internal fun takeBack(project: Project, ds: VectorDataset, made: String, layer: 
  * Every tool reads each layer it is given by this. Refused when the filter
  * cannot be used ([BadFilter]) and when it lets none of the layer's features
  * through ([AnalysisActions.FILTERED_OUT]); a layer with no feature at all
- * gives none.
+ * gives none. In a team's online project, for a layer of this phone's own,
+ * without what may not be kept ([Kept]).
  */
 internal fun savedFeatures(project: Project, layer: String): List<Feature> {
     LongWork.check()
-    val features = LayerFilters.saved(project, layer)
+    val saved = LayerFilters.saved(project, layer)
     LongWork.check()
-    if (features.isEmpty() && project.count(layer) > 0) throw NothingToMeasure("the filter of $layer lets no feature through", AnalysisActions.FILTERED_OUT)
+    if (saved.isEmpty() && project.count(layer) > 0) throw NothingToMeasure("the filter of $layer lets no feature through", AnalysisActions.FILTERED_OUT)
+    val kept = Kept.of(project, layer, saved.mapTo(HashSet()) { it.fid })
+    val features = if (kept.size < saved.size) saved.filter { it.fid in kept } else saved
     val srs = project.layers.firstOrNull { it.name == layer }?.srs ?: return features
     val shapes = Across180.east(features.map { it.geometry }, srs)
     return features.mapIndexed { i, f -> if (shapes[i] === f.geometry) f else f.copy(geometry = shapes[i]) }

@@ -1,0 +1,64 @@
+package org.geocrew.core.style
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * How a line, or an area's edge, runs: unbroken, or in [pattern] of strokes
+ * and gaps in turn, as times the line's width, so that a wider line has
+ * longer strokes. [key] names it in a style.
+ */
+enum class LineKind(val key: String, val pattern: List<Float>) {
+    SOLID("solid", emptyList()),
+    DASH("dash", listOf(4f, 2f)),
+    DOT("dot", listOf(1f, 1.5f)),
+    DASH_DOT("dash_dot", listOf(5f, 2f, 1f, 2f)),
+    ;
+
+    companion object {
+        /** The kind a style names [key]; null for none, or for one this app does not know. */
+        fun of(key: String?): LineKind? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/**
+ * What a class, a range or a rule draws its features in besides its colour,
+ * where it is not as its layer: a point's [size] and [shape], a line's
+ * [width] and [line], and the [stroke] round a point or an area. Null is as
+ * the layer. Sizes are in dp and win over a class's older scale.
+ */
+data class Look(val size: Float? = null, val width: Float? = null, val shape: PointShape? = null, val line: LineKind? = null, val stroke: StyleColor? = null) {
+    /** This look's members, put with its class's in a style. */
+    internal fun put(into: JsonObjectBuilder) {
+        size?.let { into.put("size", it.toDouble()) }
+        width?.let { into.put("width", it.toDouble()) }
+        shape?.let { into.put("shape", it.key) }
+        line?.let { into.put("line", it.key) }
+        stroke?.let { into.put("stroke", colorHex(it)) }
+    }
+
+    companion object {
+        /** As the layer in everything. */
+        val PLAIN = Look()
+
+        /** The sizes and widths a style takes, in dp. */
+        val SIZES = 1f..30f
+        val WIDTHS = 0.5f..20f
+
+        internal fun of(o: JsonObject?): Look {
+            fun text(key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
+            fun number(key: String, range: ClosedFloatingPointRange<Float>) = (o?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.floatOrNull?.takeIf { it in range }
+            return Look(
+                number("size", SIZES), number("width", WIDTHS),
+                PointShape.entries.firstOrNull { it.key == text("shape") }, LineKind.of(text("line")), text("stroke")?.let(::colorOf),
+            )
+        }
+    }
+}
+
+/** What one feature is drawn in, its class, range or rule and its layer put together. [stroke] is null for the usual one: white round a point, the area's own colour round an area. */
+data class Drawn(val color: StyleColor, val size: Float, val width: Float, val shape: PointShape, val line: LineKind, val stroke: StyleColor?)

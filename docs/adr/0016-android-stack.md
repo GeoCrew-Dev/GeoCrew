@@ -57,6 +57,8 @@
 
 2026-12-24 补充（duet 第五路）：新加纯 Kotlin 模块 `core:geology`，放赤平投影、玫瑰花图、统计图这些图件的算法和画法，见 [ADR 0027](0027-figures.md)。同一天又加了 `core:report`，放写 Word 和 PDF 报告的代码，也在那份 ADR 里。
 
+2026-12-24 补充：新加纯 Kotlin 模块 `core:style`，放矢量图层样式的模型（`LayerStyle`、分类、分级、规则、点的形状）和颜色，不碰 Compose，在电脑上测。地图、图例、PDF、图片都从它取。界面用的颜色和它的 `StyleColor` 之间在应用的 `StyleColors.kt` 里换。
+
 2026-12-24 补充（duet 第六路）：`app` 也加仪器测试，叫"界面走查"：像用户一样从打开应用开始，按界面上的字一步步点，每一步截一张全屏的图，由改界面的人（或 AI）看过才算做完。
 
 - **依赖**：`androidx.compose.ui:ui-test-junit4`（Apache-2.0，版本跟着 Compose 的 BOM），只在 `androidTest` 里用，不随应用发布。它带进来的 Espresso 用约束提到 3.7.0，旧的在安卓 16 上一跑就停。`ui-test-manifest` 也许可用，但是走查打开的是真的 `MainActivity`，用不着，没有加。

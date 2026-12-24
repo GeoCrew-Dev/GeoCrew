@@ -28,12 +28,22 @@ internal fun addMapLayers(style: Style, bearing: Double) {
     )
     style.addLayer(
         LineLayer(FEATURE_LINE, POINT_SOURCE).withProperties(
-            PropertyFactory.lineColor(Expression.get(FEATURE_COLOR)),
+            // An area's edge may have a colour of its own; a line is in its own only.
+            PropertyFactory.lineColor(Expression.switchCase(isType("Polygon"), Expression.coalesce(Expression.get(STROKE), Expression.get(FEATURE_COLOR)), Expression.get(FEATURE_COLOR))),
             PropertyFactory.lineOpacity(Expression.get(OPACITY)),
             PropertyFactory.lineWidth(Expression.get(WIDTH)),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-        ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
+        ).withFilter(Expression.all(Expression.any(isType("LineString"), isType("Polygon")), Expression.not(Expression.has(LinePictures.PROPERTY)))),
+    )
+    // Broken ones, over the others: a layer of their own, for a line without a picture is not drawn by a layer that has them.
+    style.addLayer(
+        LineLayer(FEATURE_DASHES, POINT_SOURCE).withProperties(
+            PropertyFactory.linePattern(Expression.get(LinePictures.PROPERTY)),
+            PropertyFactory.lineOpacity(Expression.get(OPACITY)),
+            PropertyFactory.lineWidth(Expression.get(WIDTH)),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ).withFilter(Expression.all(Expression.any(isType("LineString"), isType("Polygon")), Expression.has(LinePictures.PROPERTY))),
     )
     // The other place of a feature whose geometry is in conflict (protocol v1 6.5), in the marks' colour: a ring for a
     // point with a line from the point to it, a line or an area's outline. Under the points, which keep their look.
@@ -61,7 +71,7 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.circleColor(Expression.get(FEATURE_COLOR)),
             PropertyFactory.circleOpacity(Expression.get(DOT_OPACITY)),
             PropertyFactory.circleStrokeOpacity(Expression.get(DOT_OPACITY)),
-            PropertyFactory.circleStrokeColor("#ffffff"),
+            PropertyFactory.circleStrokeColor(Expression.coalesce(Expression.get(STROKE), Expression.literal("#ffffff"))),
             PropertyFactory.circleStrokeWidth(2f),
         ).withFilter(isType("Point")),
     )
@@ -109,6 +119,8 @@ internal fun addMapLayers(style: Style, bearing: Double) {
                     PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
                     PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(bearing) else Expression.literal(0f)),
                     PropertyFactory.iconRotationAlignment(alignment),
+                    // Turned with the label: along a line for a line's.
+                    PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
                     PropertyFactory.iconOpacity(Expression.get(OPACITY)),
                 ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind)), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
             )
@@ -191,6 +203,9 @@ internal const val FEATURE_FILL = "geocrew-points-fill"
 internal fun isType(type: String): Expression =
     Expression.any(Expression.eq(Expression.geometryType(), Expression.literal(type)), Expression.eq(Expression.geometryType(), Expression.literal("Multi$type")))
 
+// The map layer that draws broken lines and edges.
+internal const val FEATURE_DASHES = "geocrew-feature-dashes"
+
 // The map layer that draws the points of the features source as pictures.
 internal const val POINT_SHAPES = "geocrew-point-shapes"
 
@@ -227,7 +242,7 @@ internal const val PROFILE_MARK = "geocrew-profile"
 internal const val PICKED_COLOR = "#1565c0"
 
 // Where drawing snaps: the layers it snaps to, and the ring that shows it.
-internal val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_FILL)
+internal val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_DASHES, FEATURE_FILL)
 internal const val SNAP_COLOR = "#d500f9"
 
 // Feature properties the map reads: the colour of the point's layer.
@@ -241,4 +256,7 @@ internal const val DOT_OPACITY = "_dot_opacity"
 internal const val SIZE = "_size"
 internal const val WIDTH = "_width"
 internal const val FILL = "_fill"
+
+// The colour round a point or an area, where its style says one.
+internal const val STROKE = "_stroke"
 internal const val LABEL_OFFSET = "_label_offset"

@@ -14,8 +14,8 @@ interface Paper {
     /** Fills what is inside [rings], an outline and its holes. */
     fun area(rings: List<List<Xy>>, color: Int)
 
-    /** A line with round ends and corners. */
-    fun line(points: List<Xy>, width: Double, color: Int)
+    /** A line with round ends and corners; broken into strokes and gaps in turn as long as [dashes], with square ends, when there are any. */
+    fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double> = emptyList())
 
     /** [text] from [at], the left end of its foot, [size] high, turned [turn] degrees clockwise about there, in a rim of [halo]. */
     fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean = false, turn: Double = 0.0, halo: Int? = null)
@@ -27,8 +27,17 @@ interface Paper {
     fun within(box: Box, draw: () -> Unit)
 }
 
-/** What a layer is drawn like in the legend and on the map: a point's [outline] for a size of 1 (none for a circle) and [size], a line's [width], an area's [fill], as a share; sizes in mm. */
-class PrintLook(val kind: String, val color: Int, val size: Double, val width: Double, val fill: Double, val outline: List<Xy> = emptyList())
+/** What a layer is drawn like in the legend and on the map: a point's [outline] for a size of 1 (none for a circle) and [size], a line's [width] and [dashes], strokes and gaps in turn (none for an unbroken one), an area's [fill], as a share; sizes in mm. [stroke] is the colour round a point or an area; null for the usual one. */
+class PrintLook(
+    val kind: String,
+    val color: Int,
+    val size: Double,
+    val width: Double,
+    val fill: Double,
+    val outline: List<Xy> = emptyList(),
+    val stroke: Int? = null,
+    val dashes: List<Double> = emptyList(),
+)
 
 /**
  * A feature as a map for paper shows it: its [geometry] in the map's metres,
@@ -44,6 +53,10 @@ class PrintFeature(
     val labelColor: Int = MapDrawing.INK,
     val attitude: Pair<Int?, Int>? = null,
     val reach: Double = 0.0,
+    /** The colour round the label's letters; null for none. */
+    val labelHalo: Int? = MapDrawing.WHITE,
+    /** How far the label is moved from its place, in mm to the right and down; along a line for a line's. */
+    val labelOffset: Xy = Xy(0.0, 0.0),
 )
 
 /** What stands round a map for paper: its [title], [notes] under the scale (its CRS, the date), the [legend], and what says that so many of that did not fit. */
@@ -92,9 +105,9 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
             val placed = rings.map(::place)
             val inside = placed.map { cut(it, near) }.filter { it.size >= 3 }
             if (inside.isNotEmpty() && look.fill > 0) paper.area(inside, faded(look.color, look.fill))
-            for (ring in placed) for (run in runs(closed(ring))) paper.line(run, look.width, look.color)
+            for (ring in placed) for (run in runs(closed(ring))) paper.line(run, look.width, look.stroke ?: look.color, look.dashes)
         }
-        for (line in Shapes.lines(f.geometry)) for (run in runs(place(line))) paper.line(run, look.width, look.color)
+        for (line in Shapes.lines(f.geometry)) for (run in runs(place(line))) paper.line(run, look.width, look.color, look.dashes)
         for (p in Shapes.points(f.geometry)) {
             val at = sheet.place(p)
             if (!near.contains(at)) continue
@@ -105,7 +118,7 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
     private fun point(at: Xy, look: PrintLook) {
         fun around(radius: Double) = List(CORNERS) { i -> (2 * Math.PI * i / CORNERS).let { a -> Xy(at.x + radius * cos(a), at.y + radius * sin(a)) } }
         val ring = if (look.outline.isEmpty()) around(look.size) else look.outline.map { Xy(at.x + it.x * look.size, at.y + it.y * look.size) }
-        paper.line(closed(ring), 2 * RIM, WHITE)
+        paper.line(closed(ring), 2 * RIM, look.stroke ?: WHITE)
         paper.area(listOf(ring), look.color)
     }
 
@@ -130,26 +143,28 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
     private fun name(f: PrintFeature) {
         val text = f.label ?: return
         val high = f.labelSize
+        val move = f.labelOffset
         val wide by lazy { paper.width(text, high) }
         for (p in Shapes.points(f.geometry)) {
             val at = sheet.place(p)
             if (!frame.contains(at)) continue
             val off = (if (f.attitude != null) f.reach else f.look.size * (f.look.outline.maxOfOrNull { it.x } ?: 1.0)) + 0.6
             // Right of it, else left of it.
-            write(text, Xy(at.x + off, at.y + high * CAP / 2), wide, f) || write(text, Xy(at.x - off - wide, at.y + high * CAP / 2), wide, f)
+            write(text, Xy(at.x + off + move.x, at.y + high * CAP / 2 + move.y), wide, f) || write(text, Xy(at.x - off - wide - move.x, at.y + high * CAP / 2 + move.y), wide, f)
         }
         // In the middle of the longest stretch of a line that shows, along it and never upside down.
         Shapes.lines(f.geometry).flatMap { runs(place(it)) }.maxByOrNull(::length)?.let { run ->
             val (at, bearing) = middle(run) ?: return@let
             val turn = if (bearing > 90 || bearing <= -90) bearing + 180 else bearing
             val r = Math.toRadians(turn)
-            val foot = high * CAP / 2
-            write(text, Xy(at.x - wide / 2 * cos(r) - foot * sin(r), at.y - wide / 2 * sin(r) + foot * cos(r)), wide, f, if (turn > 180) turn - 360 else turn)
+            val foot = high * CAP / 2 + move.y
+            val from = move.x - wide / 2
+            write(text, Xy(at.x + from * cos(r) - foot * sin(r), at.y + from * sin(r) + foot * cos(r)), wide, f, if (turn > 180) turn - 360 else turn)
         }
         // In the biggest part of an area that shows.
         Shapes.areas(f.geometry).map { rings -> rings.map { cut(place(it), frame) } }.filter { it.first().size >= 3 }.maxByOrNull { abs(signed(it.first())) }?.let { rings ->
             val at = inside(rings) ?: return@let
-            write(text, Xy(at.x - wide / 2, at.y + high * CAP / 2), wide, f)
+            write(text, Xy(at.x - wide / 2 + move.x, at.y + high * CAP / 2 + move.y), wide, f)
         }
     }
 
@@ -160,7 +175,7 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
         val box = checkNotNull(Shapes.box(corners))
         if (!frame.contains(Xy(box.minX, box.minY)) || !frame.contains(Xy(box.maxX, box.maxY)) || written.any(box::meets)) return false
         written.add(box)
-        paper.text(text, at, f.labelSize, f.labelColor, turn = turn, halo = WHITE)
+        paper.text(text, at, f.labelSize, f.labelColor, turn = turn, halo = f.labelHalo)
         return true
     }
 
@@ -222,14 +237,22 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
 
     private fun swatch(at: Xy, look: PrintLook) {
         when (look.kind) {
-            Shapes.POINT -> point(at, if (look.size <= SWATCH) look else PrintLook(look.kind, look.color, SWATCH, look.width, look.fill, look.outline))
-            Shapes.LINE -> paper.line(listOf(Xy(at.x - 3, at.y), Xy(at.x + 3, at.y)), minOf(look.width, SWATCH), look.color)
+            Shapes.POINT -> point(at, if (look.size <= SWATCH) look else PrintLook(look.kind, look.color, SWATCH, look.width, look.fill, look.outline, look.stroke))
+            Shapes.LINE -> paper.line(listOf(Xy(at.x - 3, at.y), Xy(at.x + 3, at.y)), minOf(look.width, SWATCH), look.color, short(look, minOf(look.width, SWATCH)))
             else -> {
                 val ring = listOf(Xy(at.x - 3, at.y - SWATCH), Xy(at.x + 3, at.y - SWATCH), Xy(at.x + 3, at.y + SWATCH), Xy(at.x - 3, at.y + SWATCH))
                 if (look.fill > 0) paper.area(listOf(ring), faded(look.color, look.fill))
-                paper.line(closed(ring), minOf(look.width, 0.6), look.color)
+                paper.line(closed(ring), minOf(look.width, 0.6), look.stroke ?: look.color, short(look, minOf(look.width, 0.6)))
             }
         }
+    }
+
+    // [look]'s dashes for a line [width] wide in the legend's six millimetres: with the longest strokes such that two of each at least show.
+    private fun short(look: PrintLook, width: Double): List<Double> {
+        val whole = look.dashes.sum()
+        if (whole <= 0 || look.width <= 0) return emptyList()
+        val times = minOf(width / look.width, 6.0 / (2 * whole))
+        return look.dashes.map { it * times }
     }
 
     // [text], cut to fit in [most] millimetres.
@@ -300,7 +323,7 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
 
     companion object {
         const val INK = 0xff202020.toInt()
-        private const val WHITE = 0xffffffff.toInt()
+        const val WHITE = 0xffffffff.toInt()
         private const val GRID = 0xffb0b0b0.toInt()
 
         /** Millimetres to one dp, as a phone's map draws it: a 160th of an inch. */

@@ -64,7 +64,7 @@ import org.geocrew.core.project.Shapes.Xy
 internal class CanvasFigurePaper(canvas: Canvas, unit: Double) : CanvasPaper(canvas, unit), FigurePaper {
     override fun circle(centre: Xy, radius: Double, fill: Int?, rim: Int?, width: Double) {
         if (fill != null) canvas.drawCircle(px(centre.x), px(centre.y), px(radius), this.fill.apply { color = fill })
-        if (rim != null) canvas.drawCircle(px(centre.x), px(centre.y), px(radius), stroke.apply { color = rim; strokeWidth = px(width) })
+        if (rim != null) canvas.drawCircle(px(centre.x), px(centre.y), px(radius), stroke.apply { color = rim; strokeWidth = px(width); pathEffect = null })
     }
 
     override fun inside(rings: List<List<Xy>>, draw: () -> Unit) {

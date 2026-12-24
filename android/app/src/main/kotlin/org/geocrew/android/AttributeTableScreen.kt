@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -213,6 +214,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var dropping by remember { mutableStateOf<RowsMove?>(null) }
     // Rows picked to export, the layer's kind of geometry for the formats, and the file written.
     var exportingRows by remember { mutableStateOf<List<Long>?>(null) }
+    // Rows picked to set a field of, none for all or those the filter shows.
+    var calculating by remember { mutableStateOf<List<Long>?>(null) }
     // Rows picked to save as a layer of their own.
     var extracting by remember { mutableStateOf<List<Long>?>(null) }
     var geometry by remember { mutableStateOf<String?>(null) }
@@ -251,7 +254,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
         filter = (collection["filter"] as? JsonPrimitive)?.contentOrNull
         filterBroken = collection["filter_broken"] == JsonPrimitive(true)
-        total = collection["features"]?.jsonArray.orEmpty().size + collection["hidden"]?.jsonArray.orEmpty().size
+        total = countIn(collection)
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
         val read = formFields(collection)
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
@@ -375,6 +378,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         MoreMenu(
                             listOf(
                                 MoreItem(R.string.copy_to_layer, Icons.Rounded.ContentCopy, enabled = pickedRows.isNotEmpty()) { copying = true; moving = pickedRows },
+                                MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = pickedRows.isNotEmpty()) { calculating = pickedRows },
                                 MoreItem(R.string.extract_picked, Icons.Rounded.LibraryAdd, enabled = pickedRows.isNotEmpty()) { extracting = pickedRows },
                                 null,
                                 MoreItem(R.string.geo_draw_stereonet, ChartKind.STEREONET.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.STEREONET, pickedRows.toSet()) },
@@ -413,6 +417,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         }
                         if (!rows.isNullOrEmpty()) {
                             IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Search, stringResource(R.string.files_search)) }
+                            // Not beside the undo buttons as well: a narrow phone has no room for the layer's name then.
+                            if (!changing && !acted) IconButton(onClick = { calculating = emptyList() }) { Icon(Icons.Rounded.Calculate, stringResource(R.string.calculate)) }
                             IconButton(onClick = { changing = !changing }) {
                                 if (changing) {
                                     Icon(Icons.Rounded.Check, stringResource(R.string.table_change_done))
@@ -420,6 +426,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                     Icon(Icons.Rounded.Edit, stringResource(R.string.table_change_values))
                                 }
                             }
+                            if (!changing && acted) MoreMenu(listOf(MoreItem(R.string.calculate, Icons.Rounded.Calculate) { calculating = emptyList() }))
                         }
                     },
                 )
@@ -572,6 +579,16 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 }) { Text(stringResource(if (m.copy) R.string.copy_anyway else R.string.move_anyway)) }
             },
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    calculating?.let { fids ->
+        CalculateDialog(
+            graph, layer, fields.drop(1), filtered = filter != null, picked = fids,
+            onChanged = {
+                acted = true
+                loads++
+            },
+            onDismiss = { calculating = null },
         )
     }
     extracting?.let { fids ->

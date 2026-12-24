@@ -36,7 +36,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 
 /** The features [marked] stands for, out of [collections], as the map's source takes them: only their shapes. */
 internal fun markedGeoJson(marked: PickedRows?, collections: Map<String, JsonObject>): String {
-    val features = if (marked == null) emptyList() else allFeatures(collections[marked.layer]).filter { fidOf(it) in marked.fids }
+    val features = if (marked == null) emptyList() else (collections[marked.layer]?.get("features") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { fidOf(it) in marked.fids }
     return JsonObject(
         mapOf(
             "type" to JsonPrimitive("FeatureCollection"),

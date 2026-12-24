@@ -20,7 +20,7 @@ class SamplesTest {
         val areas = ArrayList<List<List<Xy>>>()
         val lines = ArrayList<List<Xy>>()
         override fun area(rings: List<List<Xy>>, color: Int) { areas += rings }
-        override fun line(points: List<Xy>, width: Double, color: Int) { lines += points }
+        override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) { lines += points }
         override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts += Triple(text, at, size) }
         override fun width(text: String, size: Double, bold: Boolean) = text.sumOf { (if (it.code > 0x2e80) 1.0 else 0.5) } * size
         override fun within(box: Box, draw: () -> Unit) = draw()

@@ -23,6 +23,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.geocrew.core.style.labelOf
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 
@@ -61,7 +62,7 @@ internal object MapLabels {
     ) {
         for (feature in features) {
             val f = feature as? JsonObject ?: continue
-            val text = textOf(f["properties"] as? JsonObject, field)
+            val text = textOf(f, field, look)
             val under = second(f)?.let(::shown)
             image(text, under, look)?.let { name -> pictures.add(name) { draw(text, under, look, density) } }
         }
@@ -81,14 +82,14 @@ internal object MapLabels {
         features.map { feature ->
             val f = feature as? JsonObject ?: return@map feature
             val properties = f["properties"] as? JsonObject ?: return@map feature
-            val image = image(textOf(properties, field), second(f)?.let(::shown), look) ?: return@map feature
+            val image = image(textOf(f, field, look), second(f)?.let(::shown), look) ?: return@map feature
             JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)) + (ZOOM to JsonPrimitive(zoomClass(look.minZoom))))))
         },
     )
 
-    // What [field] of [properties] shows as a label; null for none.
-    private fun textOf(properties: JsonObject?, field: String?): String? =
-        field?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull?.let(::shown) }
+    // What feature [f] shows as its label, by [field] or in its own words; null for none.
+    private fun textOf(f: JsonObject, field: String?, look: LabelLook): String? =
+        (if (look.worded) labelOf(f) else field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull })?.let(::shown)
 
     // The name of the label image of [text] over [under] drawn as [look]; null with neither.
     private fun image(text: String?, under: String?, look: LabelLook): String? {
@@ -132,7 +133,7 @@ internal object MapLabels {
     ): Sequence<JsonObject> =
         features.asSequence().flatMap { feature ->
             val f = feature as? JsonObject ?: return@flatMap emptyList()
-            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look) ?: return@flatMap emptyList()
+            val image = image(textOf(f, field, look), second(f)?.let(::shown), look) ?: return@flatMap emptyList()
             val places = anchors(f["geometry"] as? JsonObject).takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
             places.map { (at, rotate, kind) ->
                 tag(
@@ -143,6 +144,7 @@ internal object MapLabels {
                             put(ROTATE, rotate)
                             put(KIND, kind)
                             put(ZOOM, zoomClass(look.minZoom))
+                            putJsonArray(LABEL_OFFSET) { add(look.offset.first); add(look.offset.second) }
                         }
                         putJsonObject("geometry") {
                             put("type", "Point")
@@ -538,7 +540,7 @@ internal object MapLabels {
             style = Paint.Style.STROKE
             strokeWidth = 3f * density
             strokeJoin = Paint.Join.ROUND
-            color = haloFor(look.color)
+            color = look.halo ?: haloFor(look.color)
         }
         val lines = listOfNotNull(text?.let { it to fill }, under?.let { it to small })
         val margin = 3f * density
@@ -595,7 +597,17 @@ internal class StylePictures : Pictures {
 }
 
 /** How a layer's labels are drawn: their type [size] in dp and their [color] (ARGB), from map zoom [minZoom] on. */
-internal data class LabelLook(val size: Float = 13f, val color: Int = Color.WHITE, val minZoom: Int = 0) {
+internal data class LabelLook(
+    val size: Float = 13f,
+    val color: Int = Color.WHITE,
+    val minZoom: Int = 0,
+    /** The colour round the letters (ARGB); null for the one that stands out from theirs. */
+    val halo: Int? = null,
+    /** How far they are moved, in dp to the right and down. */
+    val offset: Pair<Float, Float> = 0f to 0f,
+    /** Whether each feature says its label itself ([labelOf]), in place of a field. */
+    val worded: Boolean = false,
+) {
     /** What tells label images of this look from others: the zoom they show from does not change the image. */
-    val key: String get() = "${size}_${Integer.toHexString(color)}"
+    val key: String get() = "${size}_${Integer.toHexString(color)}" + (halo?.let { "_" + Integer.toHexString(it) } ?: "")
 }

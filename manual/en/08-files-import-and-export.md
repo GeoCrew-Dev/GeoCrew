@@ -115,7 +115,7 @@ Some things to know:
 - For a big file, **Importing** comes up, saying **x of y**. Tap **Cancel** and it says **Stopping…**; once it has stopped, none of the layers and photos of this import are left. What was in the project before stays as it was.
 - A failed import leaves nothing behind. When several layers are imported at once and one of them can't come in, none of them do.
 - A KMZ's photos come in with it: pictures shown in a placemark's description, or written in the placemark's extra information, are attached to the matching features, and you see them when you open a feature. Pictures on the web are not downloaded. Paths with `..` in them, or paths pointing elsewhere on the phone, are not taken. When it is done you are told how many photos came and how many were left out. Photos are matched to features by the placemark's name and position; when it isn't clear which one, the photo is left out rather than put on the wrong one.
-- The values each point, line or area of a KML or KMZ has (those exported by Ovital and GeoCrew have them) come in too, a column for each, all of them text.
+- The values each point, line or area of a KML or KMZ has (those exported by Ovital and GeoCrew have them) come in too, a column for each. A column that is numbers all through becomes a number field, which can be compared and colored by size; if even one value is not a number ("<0.05", "not measured"), the column is text. Numbers with zeros in front (007) and of 11 digits or more (phone and ID numbers) stay text too, with nothing lost.
 - In some KMZs the main file holds only links, and the points and lines are in other KMLs in the package. GeoCrew follows the links and reads all of those KMLs: each folder becomes a layer, with its photos attached as usual, and a folder without a name goes by its KML's file name. Links to the web are not downloaded; when it is done you are told how many there were. Links are followed up to 5 deep and 100 KMLs in all, and paths with `..` in them are not taken. When a KMZ holds nothing but links to somewhere else, you are told so: go back to the app it came from, save the points and lines into the KMZ, and import it again.
 - An imported layer is written into the project file straight away. There is no need to tap **Save**, and it cannot be undone. If you don't want it, use **Delete** on the Layers page.
 - In a team project, an imported layer and its features go to the team at the next sync. Without permission to create layers, it stays on your phone and the layer shows **Not on the server yet**.
@@ -239,7 +239,7 @@ The file name is "project name-layer name-date-time", for example `北山填图-
 | CSV (`.csv`) | Looking at the table in Excel | A point's coordinates in the first two columns; lines and areas written as WKT text |
 | Excel (`.xlsx`) | Opening straight in Excel | One sheet per layer; points get two coordinate columns, lines and areas only their values |
 | GPX (`.gpx`) | Loading into a GPS, Ovital and similar | Only points (waypoints) and lines (tracks); areas are not exported |
-| DXF (`.dxf`) | CAD | Only the shapes, no values; features with no position cannot be drawn, and you are told how many there were. One layer is in its own coordinate system; a whole project can go into one file, see below |
+| DXF (`.dxf`) | CAD | Only the shapes, no values; areas have a fill and their edges as lines; features with no position cannot be drawn, and you are told how many there were. One layer is in its own coordinate system; a whole project can go into one file, see below |
 
 Some things to know:
 
@@ -266,7 +266,8 @@ In the drawing:
 
 - Each layer is a layer in CAD, with the same name. Characters CAD layer names can't have (`< > / \ " : ; ? * | = ,`) are dropped, and names that then come out alike get a number.
 - The color is the one in the layer's style. It is set on the CAD layer, so changing the layer's color in CAD changes its features. A layer colored by category goes out in one color too.
-- Next to each point is its name (from fields such as the point's name), with letters sized to suit the drawing. Areas are see-through fills at the bottom, with lines above them and points on top.
+- Next to each point is its name (from fields such as the point's name), with letters sized to suit the drawing. The names are in a CAD layer of their own, called "layer name_names": turn it off in CAD to hide them, and the points stay.
+- Areas are see-through fills with a line all round (round each hole too) that CAD can snap to. They are at the bottom, with lines above them and points on top.
 - Chinese is in GBK, which older CAD software reads too.
 - Filters and **What the map shows** work here as well.
 - Features that can't be converted to the coordinate system you chose (mostly because their position is wrong) and features with no position are left out; when it is done you are told how many of each.

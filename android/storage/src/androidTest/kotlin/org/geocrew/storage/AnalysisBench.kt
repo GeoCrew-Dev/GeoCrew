@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
@@ -30,6 +31,7 @@ abstract class AnalysisBench(private val name: String) {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val root = File(context.filesDir, "GeoCrew-$name")
     private val journals = File(context.noBackupFilesDir, "journals-$name")
+    private val online = File(context.noBackupFilesDir, "online-$name")
     protected val outside = File(context.filesDir, "$name-outside")
     protected lateinit var workspace: Workspace
     protected lateinit var registry: ActionRegistry
@@ -39,9 +41,9 @@ abstract class AnalysisBench(private val name: String) {
         // The tools name what they add in the phone's language: here English, whatever the phone.
         java.util.Locale.setDefault(java.util.Locale.ENGLISH)
         NativeData.setup(context)
-        for (folder in listOf(root, journals, outside)) folder.deleteRecursively()
+        for (folder in listOf(root, journals, online, outside)) folder.deleteRecursively()
         outside.mkdirs()
-        workspace = Workspace(Projects(root, journals))
+        workspace = Workspace(Projects(root, journals, online))
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             RasterActions(workspace, root) { Probe.inspect(context, it.path) }.actions.forEach(::register)
@@ -104,8 +106,8 @@ abstract class AnalysisBench(private val name: String) {
 
     // Untidy layers a few hundred metres across: bent and closed lines, areas with a hole, a bow tie, features with no shape and
     // no value; in each, some marked 否 that would change what comes out.
-    protected fun layers(name: String) {
-        done(run(Workspace.CREATE, """{"name": "$name", "language": "zh"}"""))
+    protected fun layers(name: String, inTeam: Boolean = false) {
+        if (inTeam) assertIs<ActionResult.Done>(workspace.createAndOpen(name, "zh", online = true)) else done(run(Workspace.CREATE, """{"name": "$name", "language": "zh"}"""))
         fun sample(n: Int, keep: Boolean, kind: String, x: Double, y: Double, direction: Int, dip: Int, depth: Double) =
             """"点名": "D00$n", ${tag(keep, kind)}, "倾向": $direction, "倾角": $dip, "深度": $depth""" to point(x, y)
         // The planes lie round a hinge running north, so a fold's hinge comes of them; 否 has one that dips north.

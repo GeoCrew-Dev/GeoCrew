@@ -78,12 +78,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Colours to choose from: strong enough to read on imagery, and told apart by colour-blind eyes as far as can be. */
-internal val PALETTE = listOf(
-    0xFFE53935, 0xFFD81B60, 0xFF8E24AA, 0xFF5E35B1, 0xFF3949AB, 0xFF1E88E5, 0xFF039BE5, 0xFF00ACC1,
-    0xFF00897B, 0xFF43A047, 0xFF7CB342, 0xFFC0CA33, 0xFFFDD835, 0xFFFFB300, 0xFFFB8C00, 0xFFF4511E,
-    0xFF6D4C41, 0xFF757575, 0xFF546E7A, 0xFF000000, 0xFFFFFFFF,
-).map { Color(it) }
+/** The colours a style's are chosen from, as Compose draws them. */
+internal val PALETTE = org.geocrew.core.style.PALETTE.map { it.ui }
 
 /**
  * The [PALETTE] as round swatches, the one with [selected]'s red, green and

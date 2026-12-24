@@ -3,7 +3,6 @@ package org.geocrew.android
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +49,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
+import org.geocrew.core.style.PointShape
 import org.geocrew.storage.Crs
 
 /** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, its geometry type and its points' shape. */
@@ -60,7 +60,7 @@ fun pointLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLaye
     val name = l.text("name") ?: return@mapNotNull null
     if (l.text("geometry") != "POINT") return@mapNotNull null
     val style = styleOf(l, layerColor(madeIndex(l)))
-    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", shape = style.shape)
+    MapLayer(name, l.text("id").orEmpty(), style.color.ui, counts(name), l.text("visible") != "false", shape = style.shape)
 }
 
 /** The project's layers of any geometry type (points, lines, areas), for adding a feature to one. */
@@ -68,7 +68,7 @@ fun drawLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLayer
     val name = l.text("name") ?: return@mapNotNull null
     val geometry = l.text("geometry") ?: return@mapNotNull null
     val style = styleOf(l, layerColor(madeIndex(l)))
-    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", geometry, style.shape)
+    MapLayer(name, l.text("id").orEmpty(), style.color.ui, counts(name), l.text("visible") != "false", geometry, style.shape)
 }
 
 /** When a layer listed by project.current was made among the layers: its colour stays when the list is reordered. */
