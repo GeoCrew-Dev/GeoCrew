@@ -51,6 +51,7 @@
 | 数据 | 条款 |
 |---|---|
 | EPSG 数据集 | EPSG 的使用条款（2026-12-08 核对了 epsg.org/terms-of-use.html，duet 写的）：免费提供，不得为盈利而分发数据集本身，可以随有自己价值的软件一起分发；发布或传递时要注明 IOGP 拥有数据集（6.4），并告诉接收方有这份使用条款（6.1）；按原样提供、不担保；只可按条款表 1 的方式改写参数。随 PROJ 的 proj.db 打进安卓应用；应用的「关于」里有「坐标系数据」一行，写了 IOGP 和条款地址，点开是条款原文 |
+| 世界地磁模型 WMM2025 的系数 | CC0，公有领域，不用署名（2026-12-24 看的 [data.gov 上的条目](https://catalog.data.gov/dataset/world-magnetic-model-2025)，duet 写的）。美国 NCEI 和英国地质调查局做的，用到 2029-12-31，到时换 WMM2030。系数写在 `core/project` 的 `sky/Magnetism.kt` 里，是从 MIT 许可的 pygeomag 1.1.0 带的 WMM_2025.COF 抄来的（NOAA 的网站在写代码的机器上打不开），用公布的 12 组检验值核对过 |
 | OpenStreetMap | ODbL，须署名；衍生数据库须以同样条款共享。我们不分发 |
 | Copernicus DEM | 免费，须署名。GLO-30 的署名原文见[合规清单](compliance.md)（2026-12-08 核对了许可 PDF）；GLO-90 没核对 |
 | AWS Terrain Tiles | 按数据来源署名，清单见[合规清单](compliance.md)（2026-12-08 核对了 joerd 的署名文件；只用国内一块时列哪几句没定） |
