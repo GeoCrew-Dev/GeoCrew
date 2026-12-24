@@ -40,8 +40,9 @@ import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
-import org.geocrew.storage.SyncActions
 import org.geocrew.storage.ReviewActions
+import org.geocrew.storage.StatsActions
+import org.geocrew.storage.SyncActions
 import org.geocrew.storage.TaskActions
 import org.geocrew.storage.TeamLines
 import org.geocrew.storage.TeamNews
@@ -287,6 +288,8 @@ class AppGraph(private val app: Application) {
         // Which features passed the team's review (protocol v1 15).
         val reviews = ReviewActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
         reviews.actions.forEach(registry::register)
+        // What the team collected (protocol v1 16).
+        StatsActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
         projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)

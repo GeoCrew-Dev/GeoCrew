@@ -249,4 +249,36 @@
     <string name="review_fail_offline">没有信号，审核要连上服务器</string>
     <string name="ai_action_review_mark">审核要素</string>
     <string name="ai_action_review_layer">设置图层要审核</string>
+    <string name="stats_title">统计</string>
+    <string name="stats_today">今天</string>
+    <string name="stats_week">近 7 天</string>
+    <string name="stats_month">近 30 天</string>
+    <string name="stats_all">全部</string>
+    <string name="stats_own">选日期</string>
+    <string name="stats_from">从 %1$s</string>
+    <string name="stats_to">到 %1$s</string>
+    <string name="stats_any_day">不限</string>
+    <string name="stats_wrong_days">开始的日期比结束的晚，改一下再看</string>
+    <string name="stats_again">重新数一遍</string>
+    <string name="stats_offline">没有信号。统计由服务器来数，连上再看</string>
+    <string name="stats_old_server">服务器的版本太旧，还不能统计。请管服务器的人升级</string>
+    <string name="stats_none">这几天没有人采。换一段日期试试；刚采的要同步以后才算</string>
+    <plurals name="stats_rows">
+        <item quantity="other">%1$d 条</item>
+    </plurals>
+    <plurals name="stats_people">
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <string name="stats_tracks">轨迹 %1$s</string>
+    <plurals name="stats_unmeasured">
+        <item quantity="other">有 %1$d 条线没算长度：服务器不认识它们图层的坐标系</item>
+    </plurals>
+    <string name="stats_by_person">每个人</string>
+    <string name="stats_by_day">每人每天采了几条</string>
+    <string name="stats_by_layer">每个图层（点开看类别）</string>
+    <string name="stats_by_field">按哪个字段分</string>
+    <string name="stats_by_value">每一类</string>
+    <string name="stats_layer_new">本机还没有的图层（同步后有名字）</string>
+    <string name="stats_empty">没填</string>
+    <string name="stats_other">其他</string>
 </resources>

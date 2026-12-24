@@ -256,4 +256,39 @@
     <string name="review_fail_offline">No signal: a review needs the server</string>
     <string name="ai_action_review_mark">Review features</string>
     <string name="ai_action_review_layer">Put a layer under review</string>
+    <string name="stats_title">Statistics</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_week">Last 7 days</string>
+    <string name="stats_month">Last 30 days</string>
+    <string name="stats_all">All</string>
+    <string name="stats_own">Pick days</string>
+    <string name="stats_from">From %1$s</string>
+    <string name="stats_to">To %1$s</string>
+    <string name="stats_any_day">any day</string>
+    <string name="stats_wrong_days">The first day is after the last: change one of them</string>
+    <string name="stats_again">Count again</string>
+    <string name="stats_offline">No signal. The server does the counting: look again once connected</string>
+    <string name="stats_old_server">The server is too old for statistics. Ask whoever runs it to update it</string>
+    <string name="stats_none">Nobody collected anything on these days. Try others; what was just collected counts once synced</string>
+    <plurals name="stats_rows">
+        <item quantity="one">%1$d feature</item>
+        <item quantity="other">%1$d features</item>
+    </plurals>
+    <plurals name="stats_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="stats_tracks">tracks %1$s</string>
+    <plurals name="stats_unmeasured">
+        <item quantity="one">The length of %1$d line is left out: the server does not know its layer’s coordinate system</item>
+        <item quantity="other">The length of %1$d lines is left out: the server does not know their layers’ coordinate systems</item>
+    </plurals>
+    <string name="stats_by_person">Each person</string>
+    <string name="stats_by_day">Features each day</string>
+    <string name="stats_by_layer">Each layer (tap for its kinds)</string>
+    <string name="stats_by_field">Divide by</string>
+    <string name="stats_by_value">Each kind</string>
+    <string name="stats_layer_new">A layer not on this phone yet (named after a sync)</string>
+    <string name="stats_empty">Not filled in</string>
+    <string name="stats_other">Others</string>
 </resources>

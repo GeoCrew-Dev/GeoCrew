@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudOff
@@ -83,6 +84,7 @@ fun TeamScreen(
     onRejected: () -> Unit,
     onTasks: () -> Unit,
     onReviews: () -> Unit,
+    onStats: () -> Unit,
     // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
     onGone: () -> Unit,
 ) {
@@ -379,6 +381,15 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.Verified, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onReviews),
+                    )
+                }
+                // What everyone collected (protocol v1 16).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.stats_title)) },
+                        leadingContent = { Icon(Icons.Rounded.BarChart, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onStats),
                     )
                 }
                 // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.

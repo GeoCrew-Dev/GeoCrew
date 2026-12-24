@@ -482,6 +482,22 @@ For going through them one by one beside their photos and the map, the web conso
 
 A review is not a field: it is in no attribute table and no exported file.
 
+## Statistics
+
+On the team page tap **Statistics** to see how much everyone collected each day, and how far the tracks go.
+
+1. Pick the days at the top: **Today**, **Last 7 days**, **Last 30 days**, **All**, or **Pick days** for your own first and last day.
+2. **Each person**: how many features they collected, and the length of their tracks.
+3. **Features each day**: a table with the latest day on the left; slide it to see earlier ones. With many days a column is a week or a month.
+4. **Each layer**: tap a layer, then a field (rock, say), to see how many there are of each kind.
+
+<!-- Screenshot: the statistics page with each person and the table of days; a layer divided by rock -->
+
+- Only what you may see is counted: in a team where you see only your own data, it is your own.
+- The server does the counting, so it needs signal; what teammates have not synced yet is not in it.
+- A feature counts for whoever collected it, on the day it was collected, whoever changes it later. Deleted ones do not count.
+- **Tracks** are the lines in track layers only; their length leaves out ups and downs.
+
 ## Calling for help, roll calls and going out
 
 All three are on one page. To open it: on the map, **Menu** → **Project** → **Help, roll call, going out**; or tap SOS at the top right of the chat's lobby. They are messages of the lobby too: tapping **Call for help**, **Call the roll** or **Report going out** on such a message opens the page.
