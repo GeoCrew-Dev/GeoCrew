@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /** The points of [project] that two members gave the same name, name by name: each opens on the map, where whoever's it is can rename it. */
@@ -59,6 +60,7 @@ fun SameNamesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeat
             TopAppBar(
                 title = { Text(stringResource(R.string.same_names_title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = { HelpButton(Help.SAME_NAMES) },
             )
         },
     ) { padding ->

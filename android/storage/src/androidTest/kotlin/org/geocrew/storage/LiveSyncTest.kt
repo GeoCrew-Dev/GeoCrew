@@ -706,6 +706,53 @@ class LiveSyncTest {
         assertEquals("false", status(member, "linked"))
     }
 
+    @Test
+    fun aDissolvedTeamIsOpenedAgainAndAPhoneComesBack() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-back-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调重开", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-back-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        fun status(phone: Phone, key: String) = phone.run(SyncActions.STATUS).getValue(key).jsonPrimitive.content
+        val account = checkNotNull(SyncAccounts(member.accounts).of(member.workspace.current!!.id))
+        leader.run(SyncActions.DISSOLVE)
+        member.run(Editing.START, """{"layer": "野外点"}""")
+        member.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {}}""")
+        member.run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals("true", member.run(SyncActions.NOW).getValue("archived").jsonPrimitive.content)
+
+        // The leader goes on with the project, which is on the phone alone, and then opens the team again: what either
+        // did meanwhile reaches the other, and nothing goes twice.
+        assertEquals("dissolved", status(leader, "left"))
+        leader.run(Editing.START, """{"layer": "野外点"}""")
+        leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "解散后"}}""")
+        leader.run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals(Workspace.LEFT_TEAM, leader.failure(Workspace.FIELD_DELETE, """{"layer": "野外点", "field": "点名"}"""))
+        val points = checkNotNull(leader.workspace.current).target("野外点").store.features().size
+        assertEquals("true", leader.run(SyncActions.BACK).getValue("reopened").jsonPrimitive.content)
+        assertEquals("true", status(leader, "linked"))
+        assertEquals("1", leader.run(SyncActions.NOW).getValue("sent").jsonPrimitive.content)
+        member.run(SyncActions.NOW)
+        leader.run(SyncActions.NOW)
+        for (phone in listOf(leader, member)) assertEquals(points + 1, checkNotNull(phone.workspace.current).target("野外点").store.features().size)
+
+        // Only this phone let go: back as it was, until the leader takes this member out meanwhile.
+        member.run(SyncActions.LEAVE, """{"here_only": true}""")
+        assertEquals("here", status(member, "left"))
+        assertEquals("false", member.run(SyncActions.BACK).getValue("reopened").jsonPrimitive.content)
+        assertEquals("true", status(member, "linked"))
+        member.run(SyncActions.LEAVE, """{"here_only": true}""")
+        leader.run(SyncActions.REMOVE_MEMBER, """{"member": "${account.member}"}""")
+        assertEquals("unauthorized", member.failure(SyncActions.BACK))
+        // Given up, it is the phone's own again, its fields free.
+        member.run(SyncActions.FORGET)
+        assertFalse("left" in member.run(SyncActions.STATUS))
+        member.run(Workspace.FIELD_DELETE, """{"layer": "野外点", "field": "点名"}""")
+    }
+
     // The leader of [account]'s workspace lets every member [permission] (protocol v1 4.1, 5.x: PATCH /roles/member).
     private fun grant(base: String, account: SyncAccount, permission: String) {
         val role = Json.parseToJsonElement(call(base, account, "GET", "/roles", null)).jsonArray.map { it.jsonObject }

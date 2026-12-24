@@ -966,15 +966,15 @@
     <string name="team_no_members">还没有别的成员</string>
     <string name="team_dissolve">解散团队</string>
     <string name="team_dissolve_title">解散团队？</string>
-    <string name="team_dissolve_body">解散后谁都不能再上传修改，服务器上的数据都保留。</string>
+    <string name="team_dissolve_body">解散后谁都不能再上传修改，服务器上的数据都保留。以后你可以在这个工程的团队页重新打开。</string>
     <plurals name="team_dissolve_unsent">
         <item quantity="other">还有 %d 处修改没上传，解散后就不再上传了。</item>
     </plurals>
     <string name="team_dissolve_action">解散</string>
     <string name="team_not_shared">还没共享</string>
     <string name="team_leave_here">只让这台手机退出</string>
-    <string name="team_leave_here_body">服务器上你还是队员，组长可以把你移出。</string>
-    <string name="team_leave_here_leader">服务器上的团队还在，你还是组长。这台手机退出后就没人能解散它或换组长了，最好连上服务器再解散。</string>
+    <string name="team_leave_here_body">服务器上你还是队员。以后连得上了，可以在这个工程的团队页接回来。</string>
+    <string name="team_leave_here_leader">服务器上的团队还在，你还是组长。以后连得上了，可以在这个工程的团队页接回来。</string>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在手机上，不再和团队同步。</string>

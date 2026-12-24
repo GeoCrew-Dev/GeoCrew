@@ -67,6 +67,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
      */
     var denies: (project: Project, layer: String, permission: String) -> Boolean = { _, _, _ -> false }
 
+    /**
+     * Whether [project] let go of its team but can come back to it (sync.back_to_team): what the team has of it stays as
+     * it is until then, or until it is given up (sync.forget_team). Set by the sync actions.
+     */
+    var mayComeBack: (project: Project) -> Boolean = { false }
+
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
     val editing = Editing(sharedScope = PROJECT_SCOPE, reproject = { g, from, to -> Crs.transform(listOf(g), from, to).single() }) { layer ->
@@ -94,6 +100,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     internal fun projectIds(): Map<String, String> = projects.list().mapNotNull { name ->
         (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
     }.toMap()
+
+    /** The id project [name] was given when made, which stays when it is renamed or moved; null when there is no such project, or it cannot be read. */
+    fun projectId(name: String): String? = current?.takeIf { it.name == name }?.id ?: projects.idOf(name)
 
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
@@ -898,6 +907,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         val id = project.layers.firstOrNull { it.name == layer }?.id ?: return null
         val unsent = project.data { ds -> if (Outbox.linked(ds)) SharedSchema.unsent(ds, project) else null } ?: return null
         if (id in unsent.layers || (field != null && project.fieldIds(layer)[field] in unsent.fields[id].orEmpty())) return null
+        if (mayComeBack(project)) return ActionResult.Failed(LEFT_TEAM, "the project can still come back to its team, which has ${if (field == null) "layer $layer" else "field $field of $layer"}: give that up first (${SyncActions.FORGET})")
         return ActionResult.Failed(ONLINE_ONLY, "the team has ${if (field == null) "layer $layer" else "field $field of $layer"}: it changes with the team, by $by")
     }
 
@@ -1114,6 +1124,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
+
+        /** A failure: a shared layer or field of a project that let go of its team but may still come back to it. */
+        const val LEFT_TEAM = "left_team"
         const val DAMAGED = "damaged"
 
         /** A failure: GPX holds points and lines only. */

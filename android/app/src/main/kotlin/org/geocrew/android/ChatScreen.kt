@@ -131,6 +131,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -244,6 +245,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                         }
                     }) { Icon(Icons.Rounded.PersonAdd, stringResource(R.string.chat_new_direct)) }
                     IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AddComment, stringResource(R.string.chat_new_channel)) }
+                    HelpButton(Help.CHAT)
                 },
             )
         },
@@ -600,7 +602,10 @@ fun ConversationScreen(
                 title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 // In the lobby (ADR 0022), in the bar: those who may not write there may call for help all the same.
-                actions = { if (channel == "lobby") IconButton(onClick = onCalls) { Icon(Icons.Rounded.Sos, stringResource(R.string.call_title), tint = MaterialTheme.colorScheme.error) } },
+                actions = {
+                    if (channel == "lobby") IconButton(onClick = onCalls) { Icon(Icons.Rounded.Sos, stringResource(R.string.call_title), tint = MaterialTheme.colorScheme.error) }
+                    HelpButton(Help.CONVERSATION)
+                },
             )
         },
         bottomBar = {

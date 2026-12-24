@@ -39,15 +39,17 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
 
   # Tests that need the native library, on an emulator (ADR 0016), as GeoCrew-Native does: on the oldest Android the app
-  # runs on, and on the newest, whose own code differs (zips with Chinese names, for one).
+  # runs on, and on the newest, whose own code differs (zips with Chinese names, for one). Each does half of them on an
+  # emulator of its own (scripts/device-tests.sh, PART of PARTS), for one would take over half an hour for all.
   device:
-    name: instrumented tests (API ${{ matrix.api-level }})
+    name: instrumented tests (API ${{ matrix.api-level }}, part ${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         api-level: [31, 36]
+        part: [1, 2]
     defaults:
       run:
         working-directory: android
@@ -78,20 +80,25 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
+          # A screen of a phone's shape: the emulator's own is that of a phone of 2010, and lets itself be set no larger than twice that.
+          profile: pixel_5
           disable-animations: true
           working-directory: android
           script: bash scripts/device-tests.sh
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: 2
       # What every walk saw, also of a walk that failed: looked at by whoever changed the screen.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: walk-screenshots-api-${{ matrix.api-level }}
+          name: walk-screenshots-api-${{ matrix.api-level }}-${{ matrix.part }}
           path: android/build/walks
           retention-days: 14
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: device-test-reports-api-${{ matrix.api-level }}
+          name: device-test-reports-api-${{ matrix.api-level }}-${{ matrix.part }}
           path: android/*/build/reports/androidTests
           retention-days: 14

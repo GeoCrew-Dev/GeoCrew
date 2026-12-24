@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.GroupOff
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Smartphone
@@ -48,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,6 +67,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.sync.Releases
 import org.geocrew.storage.SyncActions
 
@@ -121,6 +124,11 @@ fun TeamScreen(
     var teamAi by remember { mutableStateOf<JsonObject?>(null) }
     // The server's key changed (ADR 0014): the key it shows now, once read; "" while it is read.
     var newKey by remember { mutableStateOf<String?>(null) }
+    // The server is somewhere else now: its new address asked for.
+    var serverMoved by rememberSaveable { mutableStateOf(false) }
+    // The team let go of from here: opened again for everyone, or given up, once confirmed.
+    var reopening by rememberSaveable { mutableStateOf(false) }
+    var forgetting by rememberSaveable { mutableStateOf(false) }
     var aiRecord by remember { mutableStateOf(false) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
@@ -259,6 +267,31 @@ fun TeamScreen(
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
+    // Back to the team this phone let go of, dissolved or only disconnected: tied again, then synced.
+    val signedOut = stringResource(R.string.team_back_out)
+    val dissolvedByLeader = stringResource(R.string.team_back_dissolved)
+    fun backToTeam() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.BACK)
+        busy = false
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+        if (done is Outcome.Done) syncNow() else failure = (done as? Outcome.Failed)?.let {
+            when (it.code) {
+                "unauthorized", "not_found", "forbidden" -> signedOut
+                SyncActions.DISSOLVED -> dissolvedByLeader
+                else -> null
+            }
+        } ?: sync.of(done)
+    }
+
+    fun forgetTeam() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.FORGET)
+        busy = false
+        if (done !is Outcome.Done) failure = sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
     // The workspace type and the keep lease, set by the leader (ADR 0019).
     fun setting(action: String, params: kotlinx.serialization.json.JsonObject) = scope.launch {
         busy = true
@@ -310,6 +343,7 @@ fun TeamScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.TEAM) },
             )
         },
     ) { padding ->
@@ -317,7 +351,30 @@ fun TeamScreen(
         val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
         val progress: @Composable () -> Unit = { if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp) }
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (!team.flag("linked")) {
+            val left = team?.text("left")
+            if (left != null) {
+                item(key = "back") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(if (left == "dissolved") R.string.team_reopen else R.string.team_back)) },
+                        supportingContent = {
+                            Text(stringResource(if (left == "dissolved") R.string.team_reopen_body else R.string.team_back_body) + "\n" + team?.text("left_server").orEmpty())
+                        },
+                        leadingContent = { Icon(Icons.Rounded.GroupAdd, null) },
+                        trailingContent = progress,
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) { if (left == "dissolved") reopening = true else backToTeam() },
+                    )
+                }
+                item(key = "forget") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.team_forget)) },
+                        supportingContent = { Text(stringResource(R.string.team_forget_body)) },
+                        leadingContent = { Icon(Icons.Rounded.LinkOff, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) { forgetting = true },
+                    )
+                }
+            } else if (!team.flag("linked")) {
                 item {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_share)) },
@@ -330,11 +387,14 @@ fun TeamScreen(
             } else {
                 item {
                     val serverVersion = team?.text("server_version")
+                    // The leader's phone is the server itself (ADR 0021): that is always here.
+                    val canMove = team != null && team?.text("server") != HERE
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_server)) },
                         supportingContent = {
                             Column {
                                 Text(team?.text("server").orEmpty())
+                                if (canMove) Text(stringResource(R.string.team_server_moved_hint))
                                 // Before 1.0, a team updates together (protocol/docs/releases.md section 6).
                                 if (serverVersion != null && appVersion != null && Releases.sameSeries(appVersion, serverVersion) == false) {
                                     Text(
@@ -346,6 +406,7 @@ fun TeamScreen(
                         },
                         leadingContent = { Icon(Icons.Rounded.Dns, null) },
                         colors = clear,
+                        modifier = if (canMove) Modifier.clickable(enabled = !busy) { serverMoved = true } else Modifier,
                     )
                 }
                 team?.text("fingerprint")?.let { fingerprint ->
@@ -637,6 +698,26 @@ fun TeamScreen(
             dismissButton = { TextButton(onClick = { dissolving = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (reopening) {
+        AppDialog(
+            onDismissRequest = { reopening = false },
+            title = { Text(stringResource(R.string.team_reopen)) },
+            text = { Text(stringResource(R.string.team_reopen_sure)) },
+            confirmButton = { TextButton(onClick = { reopening = false; backToTeam() }) { Text(stringResource(R.string.team_reopen_action)) } },
+            dismissButton = { TextButton(onClick = { reopening = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (forgetting) {
+        AppDialog(
+            onDismissRequest = { forgetting = false },
+            title = { Text(stringResource(R.string.team_forget)) },
+            text = { Text(stringResource(R.string.team_forget_sure)) },
+            confirmButton = {
+                TextButton(onClick = { forgetting = false; forgetTeam() }) { Text(stringResource(R.string.team_forget_action), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { forgetting = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     if (sharing) {
         ShareDialog(
             project = project,
@@ -666,6 +747,12 @@ fun TeamScreen(
                 busy = false
                 if (done == null || done is Outcome.Done) teamAi = null else failure = sync.of(done)
             }
+        })
+    }
+    if (serverMoved) {
+        ServerMoveDialog(graph, team?.text("server").orEmpty(), team?.text("fingerprint"), onDismiss = { serverMoved = false }, onMoved = {
+            serverMoved = false
+            syncNow()
         })
     }
     if (aiRecord) AiRecordDialog(graph, onDismiss = { aiRecord = false })

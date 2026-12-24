@@ -116,6 +116,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
@@ -697,6 +698,7 @@ fun LayersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.LAYERS) },
             )
         },
     ) { padding ->

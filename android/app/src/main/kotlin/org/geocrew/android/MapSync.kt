@@ -97,10 +97,20 @@ internal class MapSync(
             if (team.syncAsked) return@launch
             team.syncAsked = true
             team.syncShown = true
+        } else {
+            // Nor more than one of these: with a poor signal, a save after each point would put ten before the user's own.
+            if (team.quietAsked || team.syncAsked) return@launch
+            team.quietAsked = true
         }
         team.syncing.lock()
         try {
-            if (!quiet) team.syncAsked = false
+            if (quiet) {
+                team.quietAsked = false
+                // The user asked for one meanwhile: that does it all, and says what came of it.
+                if (team.syncAsked) return@launch
+            } else {
+                team.syncAsked = false
+            }
             val done = sync()
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
             data.busy.withLock {

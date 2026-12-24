@@ -60,6 +60,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.sync.StatCell
 import org.geocrew.core.sync.StatDays
 import org.geocrew.core.sync.StatSum
@@ -168,6 +169,7 @@ fun StatsScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 actions = {
                     if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp)
                     else IconButton(onClick = { asks++ }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.stats_again)) }
+                    HelpButton(Help.STATS)
                 },
             )
         },

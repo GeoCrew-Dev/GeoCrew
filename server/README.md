@@ -18,7 +18,7 @@ docker compose logs geocrew | grep fingerprint   # 证书的公钥指纹，组�
 
 数据保存在 Docker 卷 `geocrew-data`（容器内 `/data`）。
 
-安卓客户端只通过 HTTPS 连接服务器（系统默认禁止明文 HTTP）。服务端默认自己说 HTTPS，用的是自签证书（[ADR 0014](../docs/adr/0014-certificates.md)）：第一次启动时生成，存在数据目录的 `tls/` 里，启动日志打印它的公钥指纹（`fingerprint=…`）。手机只认这个公钥，不需要域名和证书机构；IP 变了只要在手机上改地址。`tls/` 丢了会生成新的证书，手机就连不上了，要重新核对指纹，所以备份数据目录时连它一起备份。
+安卓客户端只通过 HTTPS 连接服务器（系统默认禁止明文 HTTP）。服务端默认自己说 HTTPS，用的是自签证书（[ADR 0014](../docs/adr/0014-certificates.md)）：第一次启动时生成，存在数据目录的 `tls/` 里，启动日志打印它的公钥指纹（`fingerprint=…`）。手机只认这个公钥，不需要域名和证书机构；IP 变了只要在手机上改地址。`tls/` 丢了会生成新的证书，手机就连不上了，要重新核对指纹；`admin backup 目录` 会把它一起备份，见「备份」。
 
 有域名的，也可以在前面放一层 HTTPS 反向代理，例如 Caddy，这时服务端改用明文（`GEOCREW_TLS=off`）：
 
@@ -28,9 +28,29 @@ geo.example.org {
 }
 ```
 
+也可以不要代理，让服务端自己申请，见下面的「正式证书」。
+
 Caddy 会自动申请证书，并原样转发 WebSocket。放在反向代理后面时请设置 `GEOCREW_TRUST_PROXY=true`，否则所有人共用一个限流额度。已经有证书文件（Let's Encrypt 等）的，用 `GEOCREW_TLS=files` 加 `GEOCREW_TLS_CERT`、`GEOCREW_TLS_KEY`；证书只在启动时读取，续期后要重启服务端。
 
 **从旧版本升级**：以前的版本只说明文 HTTP，新版本默认改说 HTTPS。已经放在反向代理后面的，升级前先设 `GEOCREW_TLS=off`，否则代理转发过来的请求都会失败。
+
+### 正式证书
+
+手机不需要正式证书。要用浏览器打开网页端又不想看到警告、要接 AI 工具或 QGIS 的，可以让服务端自己向 [Let's Encrypt](https://letsencrypt.org/) 申请，免费，到期前自动续（实验：还没连过真的 Let's Encrypt）：
+
+```bash
+geocrew-server -addr :443 -data /var/lib/geocrew -tls acme -acme-hosts 203.0.113.5,geo.example.org -acme-agree
+```
+
+- `-acme-hosts` 写这台服务器的**公网 IP 或域名**，几个用逗号隔开，不带 `https://` 和端口。`192.168.…` 这类内网地址申请不到，接着用默认的自签证书。
+- `-acme-agree` 是你同意 Let's Encrypt 的[用户协议](https://letsencrypt.org/repository/)。域名和 IP 会登记在公开的证书记录里，别人查得到。
+- **80 端口要从外面打得开**：云主机的安全组、防火墙都要放行，也不能被别的程序占着。只在申请的那一会儿用它，平时不听。80 不行、443 可以的，加 `-acme-http ""`，并让服务端就在 443 上（`-addr :443`）。
+- 端口可以不是 443，手机和网页照样写 `https://203.0.113.5:8080`。
+- **组员的手机什么都不用做**：用的还是 `tls/` 里那把密钥，指纹不变。没申请到时先用自签证书顶着，大家照样能同步。
+- 给 IP 的证书只有约 6 天，过一半就续，所以服务器要能一直连外网。
+- 成没成看日志（`certificate from the authority` 或 `no certificate from the authority`，后面有原因和下次什么时候再试），管理页的概览里也有到期时间。
+- Docker：在 `docker-compose.yml` 里加上 `"80:80"` 这个端口，和 `GEOCREW_TLS: "acme"`、`GEOCREW_ACME_HOSTS`、`GEOCREW_ACME_AGREE: "true"`。用 `-acme-http ""` 的写 `GEOCREW_ACME_HTTP: ""` 和 `"443:8080"`。
+- 单位有自己的证书机构、支持 ACME 的，用 `-acme-directory` 写它的目录地址；它的根证书要先装进这台机器。
 
 ## 不用 Docker
 
@@ -77,9 +97,14 @@ docker compose pull && docker compose up -d
 | 参数 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `-addr` | `GEOCREW_ADDR` | `:8080` | 监听地址 |
-| `-tls` | `GEOCREW_TLS` | `self` | `self`：自签证书，第一次启动时生成在数据目录的 `tls/`，手机固定它的公钥；`files`：用下面两个文件；`off`：明文 HTTP，只用于 HTTPS 反向代理后面或本机测试 |
+| `-tls` | `GEOCREW_TLS` | `self` | `self`：自签证书，第一次启动时生成在数据目录的 `tls/`，手机固定它的公钥；`files`：用下面两个文件；`acme`：自己申请正式证书，见「正式证书」；`off`：明文 HTTP，只用于 HTTPS 反向代理后面或本机测试 |
 | `-tls-cert` | `GEOCREW_TLS_CERT` | 空 | `-tls files` 时的证书链（PEM） |
 | `-tls-key` | `GEOCREW_TLS_KEY` | 空 | `-tls files` 时的私钥（PEM） |
+| `-acme-hosts` | `GEOCREW_ACME_HOSTS` | 空 | `-tls acme` 时必填：公网 IP 或域名，逗号隔开 |
+| `-acme-agree` | `GEOCREW_ACME_AGREE` | `false` | `-tls acme` 时必填：同意证书机构的条款 |
+| `-acme-email` | `GEOCREW_ACME_EMAIL` | 空 | 证书机构联系你用的邮箱，可以不填 |
+| `-acme-http` | `GEOCREW_ACME_HTTP` | `:80` | 证书机构来核对时在这里回答，外面看必须是 80 端口；设成空就在 `-addr` 上回答，外面看必须是 443 端口 |
+| `-acme-directory` | `GEOCREW_ACME_DIRECTORY` | Let's Encrypt | 证书机构的 ACME 目录地址 |
 | `-name` | `GEOCREW_NAME` | `GeoCrew Server` | 服务器显示名称 |
 | `-data` | `GEOCREW_DATA_DIR` | `./data`（镜像内 `/data`） | 数据库与附件目录 |
 | `-database` | `GEOCREW_DATABASE_URL` | 空 | PostgreSQL 连接地址（`postgres://…`）；留空用数据目录里的 SQLite，见下文 |
@@ -147,7 +172,7 @@ geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打�
 
 工作组、团队和成员可以只写 ID 的开头几位。团队的组长丢了手机、没来得及记下换机码时：先 `team-members` 找到要接手的队友，再 `team-leader` 把组长转给这个人；这一步记进团队的操作日志（"由谁做的"一栏是空的，表示管服务器的人做的）。新组长在手机上同步一次就能管理团队，再给原组长生成换机码。
 
-`team-reopen` 重新打开组长在手机上解散的团队。打开以后组长还是原来那个人，可组长的手机解散时已经退出了团队，没人能管理：接着用 `team-leader` 把组长转给还在用的队友。
+`team-reopen` 重新打开组长在手机上解散的团队。组长的手机还在的，不用这条：在手机上那个工程的团队页点「重新打开原来的团队」就行。手机丢了、换了的才用，打开以后组长还是原来那个人，没人能管理：接着用 `team-leader` 把组长转给还在用的队友。
 
 旧版工作组的组长换了手机、旧设备找不回来时：用 `invite` 拿到新邀请码，在新手机上加入，再用 `role` 把新设备设为组长，最后 `revoke` 掉旧设备。
 
@@ -166,12 +191,40 @@ geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打�
 ## 备份
 
 ```bash
-geocrew-server -data /var/lib/geocrew admin backup /backups/geocrew-$(date +%F).db
+geocrew-server -data /var/lib/geocrew admin backup /backups/        # 一个目录：数据库、附件、服务器密钥都在里面
 ```
 
-服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份（`rsync` 可以加 `--exclude=.uploads/`；下面的定时备份也跳过它）。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
+服务运行时也能备份，数据库是一致的副本。目录里有三样东西：
 
-也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次。每次在该目录写一份 `geocrew-年月日-时分秒.db`（UTC 时间，先写临时文件，写完才改名，不会留下半份），只保留最近 `GEOCREW_BACKUP_KEEP` 份；附件增量复制到该目录的 `files/`，服务器上清理掉的附件在这里保留，因为较早的快照可能还引用它们。恢复时挑一份快照改名为 `geocrew.db`，和备份目录的 `files/` 一起放回数据目录。失败只记日志，下一次照常重试。用 PostgreSQL 时这项设置会被忽略，请用 `pg_dump`。
+- `geocrew-年月日-时分秒.db`（UTC 时间）：数据库，每备份一次多一份；
+- `files/`：照片、录音等附件，只复制新的；
+- `tls/`：**服务器的密钥**。手机靠它认这台服务器，丢了以后每个人都要重新核对「服务器身份码」。别人拿到它就能冒充这台服务器，备份目录不要给别人看，也不要放进公开的网盘。
+
+也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次，内容和上面一样，数据库只保留最近 `GEOCREW_BACKUP_KEEP` 份。服务器上清理掉的附件在备份里保留，因为较早的数据库可能还引用它们。失败只记日志，下一次照常重试。
+
+目标写成一个文件名（`admin backup /backups/x.db`）时只备份数据库，附件和密钥要另外复制。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份。
+
+用 PostgreSQL 时数据库用 `pg_dump`，`files/` 和 `tls/` 自己复制，定时备份的设置会被忽略。
+
+### 换一台机器，或者从备份恢复
+
+组员的手机不用重新加入：令牌、身份、数据都在备份里。
+
+1. **旧机器还在**：先停掉服务端（`docker compose stop` 或 `systemctl stop geocrew-server`），再备份一次，这样最后传上来的也在里面。
+2. 把备份目录拷到新机器，装好同一个版本（或更新）的程序，数据目录要是空的：
+
+   ```bash
+   geocrew-server -data /var/lib/geocrew admin restore /backups/
+   ```
+
+   用的是目录里最新的一份；要用较早的，写那个 `.db` 文件的路径。旧机器只剩一块硬盘的，直接写它的整个数据目录也行。
+3. 看它打印的团队数、人数、附件数对不对，「服务器密钥」是不是「和原来的一样」，再启动服务端。
+4. **地址变了的**：每个组员在手机的团队页点「服务器」，填新地址，点「换过去」。有域名的，把域名指到新机器就行，手机上什么都不用改。
+5. 确认大家都连得上以后，再处理旧机器。**旧的那台不要再启动**，不然有人传到旧的、有人传到新的，两边合不到一起。
+
+备份以后、坏掉以前才传上来的修改，新服务器上没有。它们还在传过、拉过它们的手机上，但是手机以为已经传过了，不会自己再传一遍（[待办](../docs/backlog.md)里有）；所以定时备份隔得越短越好，恢复以后先别删手机上的工程。
+
+**要用 `admin restore`，不要自己把 `.db` 改名放进去**：手机记着服务器给过的编号，恢复出来的旧数据库会把同样的编号再发一遍，手机就以为新的修改自己都看过了，漏掉不拉，还会不提醒就盖掉别人的。`restore` 会让编号跳过去。已经手工放好的、或者用 `pg_restore` 恢复的，启动之前运行一次 `geocrew-server -data /var/lib/geocrew admin restored`（PostgreSQL 加上 `-database`）。
 
 ### 清理附件
 

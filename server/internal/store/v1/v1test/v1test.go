@@ -73,6 +73,7 @@ func Run(t *testing.T, open Opener) {
 		{"OGCRows", ogcRows},
 		{"AILinks", aiLinks},
 		{"AIRows", aiRows},
+		{"SkipAhead", skipAhead},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}

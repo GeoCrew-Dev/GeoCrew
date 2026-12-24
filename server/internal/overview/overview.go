@@ -57,8 +57,11 @@ type Overview struct {
 	BackupDir string   `json:"backup_dir,omitempty"`
 	Backups   []Backup `json:"backups,omitempty"`
 	// FreeBytes is the free space where the data lives; -1 if unknown.
-	FreeBytes int64     `json:"free_bytes"`
-	At        time.Time `json:"at"`
+	FreeBytes int64 `json:"free_bytes"`
+	// Certificate is when the certificate from an authority ends (-tls
+	// acme): a zero time while there is none, nil when none is asked for.
+	Certificate *time.Time `json:"certificate_until,omitempty"`
+	At          time.Time  `json:"at"`
 }
 
 // Options says where things are.
@@ -70,6 +73,8 @@ type Options struct {
 	Now       func() time.Time
 	// Teams lists the protocol v1 teams; nil leaves them out.
 	Teams func(context.Context) ([]v1.Summary, error)
+	// Certificate is when the authority's certificate ends; nil when none is asked for.
+	Certificate func() time.Time
 }
 
 const page = 1000
@@ -82,6 +87,10 @@ func Build(ctx context.Context, st store.Store, o Options) (Overview, error) {
 		now = o.Now
 	}
 	out := Overview{BackupDir: o.BackupDir, FreeBytes: -1, At: now()}
+	if o.Certificate != nil {
+		t := o.Certificate()
+		out.Certificate = &t
+	}
 	all, err := st.Workspaces(ctx)
 	if err != nil {
 		return out, err

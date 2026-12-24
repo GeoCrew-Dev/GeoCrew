@@ -17,6 +17,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.concurrent.thread
@@ -118,6 +119,14 @@ object Phone {
             }
         }
     }
+
+    /** The window that has the phone's attention, as the system says; not always one of the app's. */
+    fun focus(): String = shell("dumpsys window displays").lineSequence().firstOrNull { "mCurrentFocus" in it }?.trim() ?: "unknown"
+
+    /** Taps "Wait" when the system says that something is not responding; whether it did. */
+    fun keepWaiting(): Boolean = automation.windows.orEmpty().mapNotNull { it.root }
+        .flatMap { it.findAccessibilityNodeInfosByViewId("android:id/aerr_wait").orEmpty() }
+        .any { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
 
     fun leave() {
         if (at == null) return

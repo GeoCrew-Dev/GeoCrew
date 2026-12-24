@@ -18,7 +18,7 @@ The team page from top to bottom:
 | Row | What it is |
 |---|---|
 | **Share with a team** | Only before the project is shared |
-| **Server** | The server's address and version |
+| **Server** | The server's address and version; tap it when the address changed, see "When the server's address changes" |
 | **Server ID code** | See "Checking the server ID code" |
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
 | **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
@@ -101,6 +101,21 @@ If, when syncing later, the server's ID code differs from the first time, you se
 3. Only if it is the same as the new ID code the leader gives you, confirm and go on syncing.
 
 If you are not sure, do not confirm. It is better not to sync for now.
+
+## When the server's address changes
+
+When the server is moved to another machine, or its IP address changes, the phone keeps saying the server cannot be reached. There is no need to leave the team or join again:
+
+1. Ask whoever runs the server for the new address.
+2. On the team page, tap **Server** (it says **New address? Tap to change it**), enter the new address and tap **Change**.
+3. GeoCrew first looks whether that is your team's server. Only then does it change, and syncs at once. Changes not sent yet are kept, and go there.
+
+Other projects on this phone that use the same server change with it. Everyone does this once on their own phone.
+
+- **The server at this address does not have your team**: the address is wrong, or the data was not moved with the server.
+- Two ID codes are shown to check: the server's key was not moved with it. Ask the team leader first, as when the ID code changes.
+
+If the server has a domain name, and the name stays the same, there is nothing to change on the phones.
 
 ## Syncing
 
@@ -219,7 +234,7 @@ Some changes the server does not take, for example when you do not have permissi
    - Tapping the entry (not a button) goes back to the map, moves it to the point and opens its form. If the layer was deleted, or the point is no longer on your phone, it only goes back to the map, which does not move.
 3. Choose:
    - **Send again**: for example after the leader gives you permission. It syncs at once, and any refused again come back to the list.
-   - **Send all again**: at the top right.
+   - **Send all again**: above the list.
    - **Discard**: confirm **Stop sending this change?**. It only stops sending it to the server; **the data on the phone does not change**.
 
 Notes:
@@ -370,13 +385,21 @@ After leaving, the project stays on the phone as your own project and no longer 
 
 The leader's project becomes an ordinary project again.
 
-If that was a mistake, open it again on the web page: **Manage**, **Team settings**, **Open it again** (chapter 14). That takes a computer still signed in as the leader, or someone who may change the team. In a Shared team, members' phones sync once and go on; in the others their phones have left and come back with a phone change code. It cannot be done on the phone; without such a computer, ask whoever runs the server.
+**When you need the team again**: open the project on this phone and tap **Open your old team again** on the team page. What you changed in the project since goes to the team too. Members' phones go on at their next sync, without joining again.
+
+- Of the phones, only the one that dissolved the team can do this. If it was lost or changed, or GeoCrew was uninstalled, open the team on the web page: **Manage**, **Team settings**, **Open it again** (chapter 14). That takes a computer still signed in as the leader, or someone who may change the team. In a Shared team, members' phones sync once and go on; in the others their phones have left and come back with a phone change code.
+- Without such a computer, ask whoever runs the server to open the team there and hand the leader role to a teammate still using it.
+- While the project can still go back, layers and fields the team has cannot be deleted or renamed. If you do not mean to open the team again, tap **Do not go back** on the team page: the project is your own from then on, to change as you like or to share with another team. This cannot be undone.
 
 ### Leaving when the server cannot be reached
 
-If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member, and the leader can remove you later.
+If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member.
 
-**The leader should not tap Leave on this phone only.** When the leader dissolves with no connection to the server, the dialog says **The team stays on the server with you as its leader.** If you tap it then, this phone is out of the team, but the team on the server is not dissolved and you are still its leader. From then on nobody can add people, change roles, hand over the lead or dissolve it, and this cannot be undone for now (as in "A lost phone"). Tap **Cancel** and dissolve it when you can reach the server again.
+Once the server can be reached, open the project and tap **Go back to your old team** on the team page: it syncs again, and what you changed since goes too. If the leader removed you meanwhile you cannot go back, and join again with a new invite code. If you do not mean to go back, tap **Do not go back**.
+
+**The leader had better not tap Leave on this phone only.** The team is not dissolved and you are still its leader, but until you go back nobody can add people, change roles or hand over the lead. If it can wait, tap **Cancel**, and dissolve the team where the server can be reached.
+
+A project kept inside GeoCrew only, not in the phone's storage (a secret team's, for example), is treated as when you are removed, and cannot go back.
 
 ### Removed from a team, or the team dissolved
 
@@ -420,7 +443,7 @@ The point name filled in when placing a point (chapter 4, "Point names numbered 
 1. On the home page tap **Settings**, and under **Team** tap **Prefix for my points' names**.
 2. Enter a letter or two, your initials for example, and tap **Save**.
 
-From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own. Other projects get no prefix, and points already there keep their names.
+From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own from 001, not on from your teammates'. Other projects get no prefix, and points already there keep their names.
 
 ### When names repeat already
 
@@ -428,7 +451,7 @@ If, after a sync, points of two people in one layer have the same name, you see 
 
 That page lists them name by name, says whose each point is, and opens it on the map. **GeoCrew renames nothing**: agree on it, then whoever collected a point renames their own, saves and syncs.
 
-- Only point layers are looked at. Lines and areas are often named after a rock unit or a road, and may well share a name.
+- Only names with a number in them, in point layers, are looked at. Lines and areas are often named after a rock unit or a road, and points may simply be called "well" or "outcrop": those may well share a name.
 - Only points on this phone count: in an **Individual** team, only those who see everyone's points (the leader, for example) are told.
 
 <!-- Screenshot: the Names used twice page; the dialog with the prefix -->

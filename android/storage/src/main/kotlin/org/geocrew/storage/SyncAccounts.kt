@@ -38,8 +38,9 @@ data class SyncAccount(
  * never written into the project, which people copy and share.
  */
 internal class SyncAccounts(private val dir: File) {
-    fun of(project: String): SyncAccount? {
-        val file = file(project)
+    fun of(project: String): SyncAccount? = read(file(project))
+
+    private fun read(file: File): SyncAccount? {
         if (!file.isFile) return null
         val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
         fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
@@ -67,6 +68,24 @@ internal class SyncAccounts(private val dir: File) {
         file(project).delete()
         members(project).delete()
         team(project).delete()
+    }
+
+    /**
+     * This phone lets go of the project's team but may come back to it: the
+     * account goes aside, where [left] finds it and nothing syncs with it.
+     */
+    fun leave(project: String, dissolved: Boolean) {
+        val was = of(project) ?: return
+        remove(project)
+        // Under the account's own shape, with whether the team was dissolved from here.
+        put(LEFT + project, was.copy(background = dissolved))
+    }
+
+    /** The team let go of from here, which this phone is still a member of as far as it knows, and whether it was dissolved. */
+    fun left(project: String): Pair<SyncAccount, Boolean>? = of(LEFT + project)?.let { it.copy(background = false) to it.background }
+
+    fun forgetLeft(project: String) {
+        file(LEFT + project).delete()
     }
 
     /** The workspace as the last sync found it: its [Team]; null before one did. */
@@ -153,7 +172,7 @@ internal class SyncAccounts(private val dir: File) {
     fun all(): Map<String, SyncAccount> =
         // An account's own file: the project's safe name and .json, no other dot (members, team and chat files have two).
         dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") && it.name.count { c -> c == '.' } == 1 }
-            .map { it.name.removeSuffix(".json") }.sorted().mapNotNull { id -> of(id)?.let { id to it } }.toMap()
+            .map { it.name.removeSuffix(".json") }.filterNot { it.startsWith(LEFT) }.sorted().mapNotNull { id -> of(id)?.let { id to it } }.toMap()
 
     private fun file(project: String) = File(dir, safe(project) + ".json")
 
@@ -162,6 +181,11 @@ internal class SyncAccounts(private val dir: File) {
     private fun team(project: String) = File(dir, safe(project) + ".team.json")
 
     private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    private companion object {
+        /** Before the project's id in the name of an account put aside; an id is a UUID. */
+        const val LEFT = "left-"
+    }
 }
 
 /**

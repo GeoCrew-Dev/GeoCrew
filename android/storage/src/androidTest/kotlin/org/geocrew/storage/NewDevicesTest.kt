@@ -44,6 +44,31 @@ class NewDevicesTest {
     }
 
     @Test
+    fun whatTheUserSaidNothingToIsAskedAgain() {
+        // The app was put away before the user read it: a new one each time, as after that.
+        fun app() = NewDevices(dir, NewDevices.APP)
+        fun open() = app().open("p").let { (devices, codes) -> devices.map { it.id } to codes.map { it.by } }
+        heard(hello(null))
+        heard(added(device("one", 20)))
+        heard(hello(device("two", 30)))
+        heard("""{"type": "transfer_code", "by": "lead", "expires_at": "2999-01-01T00:00:00Z"}""")
+        heard("""{"type": "transfer_code", "by": "lead", "expires_at": "2020-01-01T00:00:00Z"}""")
+        assertEquals(listOf("one", "two") to listOf("lead"), open())
+        app().answered("p", app().open("p").first[0])
+        assertEquals(listOf("two") to listOf("lead"), open())
+        app().answered("p", app().open("p").second.single())
+        app().answered("p", app().open("p").first.single())
+        assertEquals(emptyList<String>() to emptyList(), open())
+        // Told once, it is not told again; and notifications keep nothing.
+        assertEquals(null, heard(hello(device("two", 30))))
+        heard(added(device("three", 40)), NewDevices.NOTICES)
+        assertEquals(emptyList(), NewDevices(dir, NewDevices.NOTICES).open("p").first)
+        heard(added(device("three", 40)))
+        NewDevices.forget(dir, "p")
+        assertEquals(emptyList<String>() to emptyList(), open())
+    }
+
+    @Test
     fun theFirstEverIsNews() {
         assertEquals(null, heard(hello(null)))
         assertEquals("first", heard(hello(device("first", 10))))

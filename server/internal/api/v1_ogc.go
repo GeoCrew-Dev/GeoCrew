@@ -211,9 +211,14 @@ type ogcBounds struct {
 	seq      int64
 	box      ogc.Box
 	from, to time.Time
+	whole    time.Time // when every row was read
 }
 
-// ogcBoundsCache keeps them until a row of the layer changes. Whose rows
+// ogcBoundsFor is how long the bounds only grow by the rows changed since:
+// what was deleted or moved away counts until every row is read again.
+const ogcBoundsFor = time.Hour
+
+// ogcBoundsCache keeps them, brought up to date as rows of the layer change. Whose rows
 // they are of is part of the key: others' places are not given away.
 type ogcBoundsCache struct {
 	mu   sync.Mutex
@@ -233,7 +238,11 @@ func (s *Server) ogcBounds(ctx context.Context, ws string, l v1.OGCLayer) (ogcBo
 	if ok && b.seq == seq {
 		return b, nil
 	}
-	b = ogcBounds{seq: seq, box: ogc.NoBox()}
+	if ok && time.Since(b.whole) < ogcBoundsFor {
+		l.Since, b.seq = b.seq, seq
+	} else {
+		b = ogcBounds{seq: seq, box: ogc.NoBox(), whole: time.Now()}
+	}
 	system := ogcSystems(l)[0]
 	err = s.V1.OGCRows(ctx, ws, l, "", ogcBatch, func(row v1.Row) (bool, error) {
 		if !row.MadeAt.IsZero() {

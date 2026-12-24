@@ -34,6 +34,7 @@ import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.CallActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.CoordinateTool
 import org.geocrew.storage.DesktopActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
@@ -43,6 +44,7 @@ import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.ReviewActions
+import org.geocrew.storage.ServerMove
 import org.geocrew.storage.StatsActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.TaskActions
@@ -99,6 +101,9 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+
+    /** The sample project, and what a newcomer tried on it. */
+    val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
 
     /** The map's view tools as actions, reaching the map while it shows. */
@@ -259,6 +264,9 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
+        org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
+        registry.register(CoordinateTool)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
@@ -296,6 +304,7 @@ class AppGraph(private val app: Application) {
         // What the team collected (protocol v1 16).
         StatsActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
         DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
+        registry.register(ServerMove(ws, File(app.noBackupFilesDir, "sync"), lock = registry, moved = ::wake).action)
         projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)
@@ -355,7 +364,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params)
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
         }
 
     /**
@@ -403,6 +412,9 @@ class AppGraph(private val app: Application) {
     fun keepCardPicture(project: String, jpeg: File) {
         workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
     }
+
+    /** The id of [project], by which it is known under another name too; null for none that can be read. Blocking. */
+    fun projectId(project: String): String? = workspace?.projectId(project)
 
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true

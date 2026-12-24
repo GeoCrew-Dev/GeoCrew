@@ -189,6 +189,9 @@ func ogcWhere(workspaceID string, l v1.OGCLayer) (string, []any) {
 	if l.Owner != "" {
 		where, args = where+` AND owner = ?`, append(args, l.Owner)
 	}
+	if l.Since > 0 {
+		where, args = where+` AND seq > ?`, append(args, l.Since)
+	}
 	return where, args
 }
 

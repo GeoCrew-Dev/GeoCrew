@@ -32,7 +32,9 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 	}
 	// The page ends after limit layers and rows. Everything is then read up
 	// to that seq only: something changed meanwhile has a later seq and comes
-	// in the next page, so a page is consistent without a snapshot.
+	// in the next page, so a page is consistent without a snapshot. There is
+	// a next page then, also when this one would have been the last: who has
+	// no more to pull has everything there was when they began.
 	upto, more := last, false
 	seqs, err := v.int64s(ctx, `SELECT seq FROM (SELECT seq FROM v1_layers WHERE workspace_id = ? AND seq > ?
 		UNION ALL SELECT seq FROM v1_rows WHERE workspace_id = ? AND seq > ?) AS changed ORDER BY seq LIMIT ?`,
@@ -43,6 +45,13 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 	if len(seqs) > limit {
 		upto, more = seqs[limit-1], true
 	}
+	due := 0 // layers and rows this page should find, unless they change meanwhile
+	for _, s := range seqs {
+		if s <= upto {
+			due++
+		}
+	}
+	more = more || due < len(seqs)
 	layers, err := v.layerMap(ctx, v.d.db, workspaceID)
 	if err != nil {
 		return v1.Pulled{}, err
@@ -60,6 +69,9 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 	ownOnly := func(layer string) bool { return acc.Level(actor, perm.ViewRows, layer) != perm.All }
 	out := v1.Pulled{Layers: []v1.Layer{}, Rows: []v1.Row{}, Conflicts: []v1.Conflict{}, Seq: upto, More: more}
 	for _, l := range layers {
+		if l.Seq > since && l.Seq <= upto {
+			due--
+		}
 		// Deleted layers come too, so clients hide them; hidden ones do not.
 		if l.Seq > since && l.Seq <= upto && acc.Level(actor, perm.ViewLayer, l.ID) > perm.None && wanted(l.ID) {
 			out.Layers = append(out.Layers, l)
@@ -79,6 +91,7 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 		if err != nil {
 			return v1.Pulled{}, err
 		}
+		due--
 		if r.Layer == v1.TableAttachments {
 			// An attachment goes where its target row goes (protocol 9.1).
 			if target := jsonString(r.Fields["target_layer"].Value); sees(target) && wanted(target) {
@@ -99,6 +112,7 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 		return v1.Pulled{}, err
 	}
 	rows.Close()
+	out.More = out.More || due > 0
 	owners := map[string]string{} // row -> its maker, read once per pull
 	ownerOf := func(row string) (string, error) {
 		o, ok := owners[row]
@@ -288,12 +302,18 @@ func (v *V1) ResolveConflict(ctx context.Context, workspaceID, actor, id, choose
 			return v1.Conflict{}, nil, err
 		}
 		p := push{v: v, tx: tx, ws: ws, acc: acc, layers: layers, actor: actor, clientNow: now, serverNow: now}
+		if err := p.readBefore(ctx, []v1.Change{ch}); err != nil {
+			return v1.Conflict{}, nil, err
+		}
 		r, err := p.one(ctx, ch)
 		if err != nil {
 			return v1.Conflict{}, nil, err
 		}
 		if r.Status != v1.Applied {
 			return c, &r, nil // refused: the conflict stays as it is
+		}
+		if err := p.write(ctx); err != nil {
+			return v1.Conflict{}, nil, err
 		}
 		res, seq = &r, r.Seq
 	} else if seq, err = nextSeq(ctx, tx, ws.ID); err != nil {

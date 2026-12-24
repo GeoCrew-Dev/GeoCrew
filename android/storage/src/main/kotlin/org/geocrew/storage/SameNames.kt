@@ -12,7 +12,8 @@ import org.geocrew.core.project.ProjectFormat.quote
 /**
  * Points of one layer that two members or more gave the same name: each phone
  * numbers its own from D001 on. Lines and areas are named after what they are
- * (a unit, a road), so theirs may well be the same. One whose collector this
+ * (a unit, a road), so theirs may well be the same, and so may points called
+ * by what they are, without a number ("well"). One whose collector this
  * phone was not told of counts for nobody. Nothing is renamed: whose name
  * stays is for them to settle.
  */
@@ -44,7 +45,8 @@ internal object SameNames {
                                 when (val who = p["collector"]) {
                                     null -> {}
                                     me -> put("mine", true)
-                                    else -> members[who]?.let { put("collector", it) } ?: put("left", true)
+                                    // Not told who is in the team yet: nobody is said to have left it.
+                                    else -> members[who].let { if (it != null) put("collector", it) else if (members.isNotEmpty()) put("left", true) }
                                 }
                             }
                         }
@@ -69,7 +71,7 @@ internal object SameNames {
             Named(
                 layer.name,
                 "SELECT (r.fid + 0) AS feature, $name AS called, CASE WHEN r.owner <> '' THEN r.owner WHEN r.seq = 0 THEN ${quote(me)} END AS collector " +
-                    "FROM $table r JOIN ${identifier(layer.name)} t ON t.fid = r.fid WHERE r.layer_id = ${quote(layer.id)} AND $name <> ''",
+                    "FROM $table r JOIN ${identifier(layer.name)} t ON t.fid = r.fid WHERE r.layer_id = ${quote(layer.id)} AND $name GLOB '*[0-9]*'",
             )
         }
     }

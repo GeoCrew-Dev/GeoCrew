@@ -845,6 +845,7 @@ class SyncStructureTest {
         assertEquals("野外点" to "D001", only.getValue("layer").jsonPrimitive.content to only.getValue("name").jsonPrimitive.content)
         val whose = only.getValue("features").jsonArray.map { it.jsonObject }.map { it["collector"]?.jsonPrimitive?.content ?: if ("mine" in it) "mine" else "?" }
         assertEquals(listOf("mine", "mine", "李四"), whose.sorted())
+        assertTrue(only.getValue("features").jsonArray.none { "left" in it.jsonObject }, "李四 is still in the team")
 
         // Renamed, it is no longer said.
         val theirs = workspace.current!!.target("野外点").store.features().last { it.properties["点名"]?.jsonPrimitive?.contentOrNull == "D001" }.fid

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
 // newEnvWith lets a test adjust the server (for example attach a push sender) before it starts.
 func newEnvWith(t *testing.T, adjust func(*Server)) *env {
 	t.Helper()
-	db, err := sqlite.Open(":memory:")
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "geocrew.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

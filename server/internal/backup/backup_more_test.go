@@ -114,3 +114,30 @@ func TestMirrorSkipsUploadsInProgress(t *testing.T) {
 		}
 	}
 }
+
+// A server that lost its key makes another; the one the phones know must not go with it.
+func TestKeysOfBeforeAreKept(t *testing.T) {
+	keys, dir := t.TempDir(), t.TempDir()
+	put := func(key string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(keys, "key.pem"), []byte(key), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := copyKeys(keys, filepath.Join(dir, "tls")); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	put("first")
+	put("first")
+	put("second")
+	kept, _ := filepath.Glob(filepath.Join(dir, "tls-until-*", "key.pem"))
+	if len(kept) != 1 {
+		t.Fatalf("kept: %v", kept)
+	}
+	if b, _ := os.ReadFile(kept[0]); string(b) != "first" {
+		t.Fatalf("kept %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "tls", "key.pem")); string(b) != "second" {
+		t.Fatalf("now %q", b)
+	}
+}

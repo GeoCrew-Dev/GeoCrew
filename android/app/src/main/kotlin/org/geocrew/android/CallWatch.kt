@@ -81,16 +81,21 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
     }
     var team by remember { mutableStateOf<String?>(null) }
     var added by remember { mutableStateOf<List<NewDevice>>(emptyList()) }
-    var made by remember { mutableStateOf<NewCode?>(null) }
+    var made by remember { mutableStateOf<List<NewCode>>(emptyList()) }
     LaunchedEffect(project) {
         desk.clear()
         team = null
         added = emptyList()
-        made = null
+        made = emptyList()
         // The screen opens the project; this waits for it to.
         while (project != null && team == null) {
             val now = (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject
             if (now?.text("name") == project) team = now.text("id") else delay(OPENED_MS)
+        }
+        // Those the user said nothing to, the app put away meanwhile: asked again.
+        team?.let { id -> withContext(Dispatchers.IO) { graph.newDevices.open(id) } }?.let { (devices, codes) ->
+            added = devices
+            made = codes
         }
     }
     LaunchedEffect(team, inFront) {
@@ -104,8 +109,8 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
                 val code = NewCode.of(m)
                 withContext(Dispatchers.Main) {
                     // One after the other: a second device does not take the first from sight.
-                    device?.let { added = added + it }
-                    code?.let { made = it }
+                    device?.let { if (it !in added) added = added + it }
+                    code?.let { if (it !in made) made = made + it }
                     when (m.text("type")) {
                         "hello" -> {
                             desk.keepTrying()
@@ -144,8 +149,18 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
     }
     // Only while its project is on screen: signing a device out is done in the project that is open.
     if (project != null) {
-        added.firstOrNull()?.let { d -> NewDeviceDialog(graph, d) { added = added - d } }
-        made?.let { c -> NewCodeDialog(graph, c) { made = null } }
+        added.firstOrNull()?.let { d ->
+            NewDeviceDialog(graph, d) {
+                added = added - d
+                team?.let { graph.newDevices.answered(it, d) }
+            }
+        }
+        made.firstOrNull()?.let { c ->
+            NewCodeDialog(graph, c) {
+                made = made - c
+                team?.let { graph.newDevices.answered(it, c) }
+            }
+        }
     }
     desk.failure?.let { code -> FailureDialog(callFailure(code)) { desk.failure = null } }
 }

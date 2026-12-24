@@ -652,8 +652,10 @@ class SyncPushTest {
         assertTrue(left is Outcome.Done, left.toString())
         assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
 
-        // Shared again, with a new team: every point goes there, as if there had been no other.
+        // Shared again, with a new team: every point goes there, as if there had been no other. Coming back is given up first.
         server.pushes.clear()
+        assertEquals(Workspace.LEFT_TEAM, (run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}""") as Outcome.Failed).code)
+        output(run(SyncActions.FORGET))
         output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
         assertEquals(2, server.pushes.flatten().map { it.getValue("row").jsonPrimitive.content }.distinct().size)
         assertEquals(0, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int)

@@ -100,6 +100,7 @@ class SyncActions(
             val access = accounts.teamOf(project.id)?.access
             access != null && !access.leader && layer in access.layers && access.level(permission, layer) == Level.NONE
         }
+        workspace.mayComeBack = { project -> accounts.left(project.id) != null }
     }
 
     val actions: List<Action> = listOf(
@@ -181,6 +182,8 @@ class SyncActions(
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             if (accounts.of(project.id) != null) return@SyncAction ActionResult.Failed(LINKED, "the project already syncs with a workspace")
+            // With another team it goes whole: what ties it to the one it let go of is of no use there.
+            if (accounts.left(project.id) != null) return@SyncAction ActionResult.Failed(Workspace.LEFT_TEAM, "the project can still come back to its team: do that, or give it up first ($FORGET)")
             val server = p.text("server")!!.trim()
             val pin = p.text("pin")?.takeIf { it.isNotBlank() }
             remote {
@@ -437,6 +440,11 @@ class SyncActions(
             ActionResult.Done(
                 buildJsonObject {
                     put("linked", account != null)
+                    // Let go of from here, with this phone still a member there: dissolved by it, or only disconnected.
+                    if (account == null) accounts.left(project.id)?.let { (was, dissolved) ->
+                        put("left", if (dissolved) "dissolved" else "here")
+                        put("left_server", was.server)
+                    }
                     account?.let {
                         put("server", it.server)
                         put("workspace", it.workspace)
@@ -617,15 +625,53 @@ class SyncActions(
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             if (workspace.isOnline(project.name)) unsaved()?.let { return@SyncAction it }
             remote {
+                var there = true
                 try {
                     SyncClient(transport(account.server, account.pin)).archive(account.workspace, account.token, true)
                 } catch (e: ServerError) {
                     // Signed out or the workspace gone: there is no team to end, only this phone to unlink.
                     if (e.code !in GONE) throw e
+                    there = false
                 }
-                letGo(project, account)
+                letGo(project, account, comeBack = there, dissolved = true)
                 ActionResult.Done(buildJsonObject { put("dissolved", account.workspace) })
             }
+        },
+        SyncAction(
+            BACK, "Back to the team",
+            "Ties the open project to the team it let go of on this phone again (sync.status: left): it syncs from then on, what was edited here " +
+                "meanwhile going too. A team its leader dissolved is opened again by this, for everyone; only the leader can (archived for the others)",
+            Risk.SEND, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            if (accounts.of(project.id) != null) return@SyncAction ActionResult.Failed(LINKED, "the project already syncs with a workspace")
+            val (account, _) = accounts.left(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project let go of no team it could come back to")
+            remote {
+                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock))
+                val ws = client.workspace(account.workspace, account.token)
+                if (ws.archived) {
+                    if (ws.leader != account.member) return@remote ActionResult.Failed(DISSOLVED, "the team was dissolved: only its leader opens it again")
+                    client.archive(account.workspace, account.token, false)
+                }
+                if (workspace.current !== project || accounts.left(project.id)?.first != account) return@remote ActionResult.Failed(CLOSED, "the project was closed meanwhile")
+                // A copy of it made meanwhile is a project of its own (ADR 0008): the first to come back is the team's.
+                accounts.put(project.id, account.copy(path = project.folder.canonicalPath))
+                accounts.forgetLeft(project.id)
+                accounts.putTeam(project.id, Team(ws.leader, archived = false))
+                ActionResult.Done(buildJsonObject { put("workspace", account.workspace); put("reopened", ws.archived) })
+            }
+        },
+        SyncAction(
+            FORGET, "Give up the team let go of",
+            "The open project will not come back to the team it let go of on this phone (sync.status: left): it is the phone's own from then on, its layers and fields free to change, " +
+                "and it can be shared with another team, whole. What was not sent to the old team never will be. Cannot be undone",
+            Risk.DELETE, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            if (accounts.of(project.id) != null || accounts.left(project.id) == null) return@SyncAction ActionResult.Failed(NOT_LINKED, "the project let go of no team")
+            project.unlink()
+            accounts.forgetLeft(project.id)
+            ActionResult.Done(buildJsonObject { put("forgotten", true) })
         },
         SyncAction(
             WORKSPACE_TYPE, "Workspace type",
@@ -773,7 +819,7 @@ class SyncActions(
             // What may stay moves out of the app's files, which waits for unsaved edits.
             if (workspace.isOnline(project.name)) unsaved()?.let { return@SyncAction it }
             if (p.text("here_only") == "true") {
-                letGo(project, account)
+                letGo(project, account, comeBack = true)
                 return@SyncAction ActionResult.Done(buildJsonObject { put("left", account.workspace); put("here_only", true) })
             }
             remote {
@@ -1017,6 +1063,8 @@ class SyncActions(
                     // Listening before the server can have said hello: a wake right after it counts.
                     val waking = launch(start = CoroutineStart.UNDISPATCHED) {
                         wakes.collect {
+                            // The team's server moved (sync.move_server): the one here is the old one, however well it answers.
+                            if (accounts.of(project)?.server != account.server) socket.close()
                             val before = heard.get()
                             if (runCatching { socket.send(PING) }.isSuccess) delay(ANSWER_MS)
                             if (heard.get() == before) socket.close()
@@ -1173,8 +1221,14 @@ class SyncActions(
     }
 
     // The team let go of here: a project kept on the phone stays as its own; one kept in the app keeps what may stay after
-    // the team, as the phone's own, or is deleted when nothing may (ADR 0018, 0019).
-    private fun letGo(project: Project, account: SyncAccount) {
+    // the team, as the phone's own, or is deleted when nothing may (ADR 0018, 0019). With [comeBack] this phone stays a
+    // member there: one kept on the phone keeps what ties it to the team, and goes on noting its edits for it.
+    private fun letGo(project: Project, account: SyncAccount, comeBack: Boolean = false, dissolved: Boolean = false) {
+        if (comeBack && !workspace.isOnline(project.name)) {
+            accounts.leave(project.id, dissolved)
+            forgetTeam(project.id)
+            return
+        }
         when {
             !workspace.isOnline(project.name) -> project.unlink()
             project.data(Keeping::policy)?.keepsAfterLeaving == true -> keepWhatStays(project)
@@ -1360,6 +1414,8 @@ class SyncActions(
         const val REMOVED_KEPT = "removed_kept"
         const val DISSOLVED_KEPT = "dissolved_kept"
         const val DISSOLVE = "sync.dissolve"
+        const val BACK = "sync.back_to_team"
+        const val FORGET = "sync.forget_team"
         const val MEMBERS = "sync.members"
         const val WORKSPACE_TYPE = "sync.workspace_type"
         const val KEEP_LEASE = "sync.keep_lease"
@@ -1496,7 +1552,7 @@ class SyncActions(
         private val SERVER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["server"], "properties": {"server": {"type": "string"}}}""")
 
         // A server's address as two links to it compare: no slash at the end, the scheme and host in lower case.
-        private fun sameServer(s: String): String {
+        internal fun sameServer(s: String): String {
             val t = s.trim().trimEnd('/')
             val at = t.indexOf("://")
             if (at < 0) return t.lowercase()
