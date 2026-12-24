@@ -90,11 +90,11 @@ class ChartTest {
     @Test
     fun onlyTheFeaturesAskedForAreMarked() {
         val collection = Json.parseToJsonElement(
-            """{"features": [{"id": 1, "geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {"密": "x"}}, {"id": 2, "geometry": null, "properties": {}}],
-                "hidden": [{"id": 3, "geometry": {"type": "Point", "coordinates": [3, 4]}, "properties": {}}]}""",
+            """{"features": [{"id": 1, "geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {"密": "x"}}, {"id": 2, "geometry": null, "properties": {}},
+                {"id": 3, "geometry": {"type": "Point", "coordinates": [3, 4]}, "properties": {}}, {"id": 4, "geometry": {"type": "Point", "coordinates": [5, 6]}, "properties": {}}]}""",
         ).jsonObject
         val marked = Json.parseToJsonElement(markedGeoJson(PickedRows("p", "a", setOf(1, 2, 3)), mapOf("a" to collection))).jsonObject.getValue("features").jsonArray
-        // One with no place has no mark, one the filter hides has; and no value goes to the map.
+        // One with no place has no mark, one not asked for neither; and no value goes to the map.
         assertEquals(2, marked.size)
         assertTrue("密" !in marked.toString())
         assertEquals(0, Json.parseToJsonElement(markedGeoJson(null, mapOf("a" to collection))).jsonObject.getValue("features").jsonArray.size)
