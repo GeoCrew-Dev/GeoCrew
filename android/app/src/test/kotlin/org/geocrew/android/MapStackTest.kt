@@ -36,7 +36,8 @@ class MapStackTest {
         fun band(f: JsonObject) = ((f["properties"] as JsonObject)[BAND] as? JsonPrimitive)?.contentOrNull
         val stack = stack(layerKey("点"), rasterKey("影像"), layerKey("线"))
         assertEquals(listOf("1", null), mapFeatures(layers, collections, emptyMap(), stack).map(::band).toList(), "the lower one first")
-        assertEquals(listOf<String?>("1"), shapeLabels(layers, collections, emptyMap(), stack).map(::band).toList())
+        // A line so long has its name on it more than once.
+        assertEquals(setOf<String?>("1"), shapeLabels(layers, collections, emptyMap(), stack).map(::band).toSet())
         assertEquals(listOf<String?>(null, null), mapFeatures(layers, collections, emptyMap()).map(::band).toList())
     }
 }
