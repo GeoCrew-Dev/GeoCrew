@@ -347,7 +347,8 @@ function Composer({ chat, here, names, reply, onReply, editing, onEditing, attac
 
   const stopEditing = () => {
     onEditing(null)
-    setText('')
+    // What was being written before is still there.
+    setText(drafts.current[here.id]?.text ?? '')
   }
   const put = async (body, chosen) => {
     const key = JSON.stringify([body, chosen.map((f) => [f.name, f.size, f.lastModified])])

@@ -11,12 +11,12 @@ import { t } from './i18n.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
 import { FRESH_MS, MapView, MINE } from './MapView.jsx'
 import { crsName, drawable, offEarth, placeOf } from './places.js'
-import { among, cellText, daysOf, filtering } from './rows.js'
+import { among, cellText, daysOf, filtering, timeText } from './rows.js'
 import { dropFiles } from './files.js'
 import { styleOf } from './style.js'
 import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
-import { groupOf, isLate, sketched } from './tasks.js'
+import { groupOf, isLate, putAside, sketched } from './tasks.js'
 import { Tasks } from './Tasks.jsx'
 import { useCalls } from './useCalls.js'
 import { useChat } from './useChat.js'
@@ -47,7 +47,11 @@ export function Console({ session, onSignedOut }) {
   const [zoom, setZoom] = useState(0)
   const known = useRef({})
   const [workspace, setWorkspace] = useState(null)
+  // What to say in the head of the page: words, or { text, action, onAct } with something to do about it.
   const [note, setNote] = useState('')
+  // Since when the realtime channel is gone: what the page shows may be old from then on.
+  const [lost, setLost] = useState(null)
+  const [day, setDay] = useState(() => new Date().toDateString())
   const chat = useChat(ws, session.member)
   const tasks = useTasks(ws)
   const calls = useCalls(ws)
@@ -71,6 +75,11 @@ export function Console({ session, onSignedOut }) {
   const [attached, setAttached] = useState(null)
 
   useEffect(() => dropFiles, [ws])
+  // Past midnight, today is another day for the filter.
+  useEffect(() => {
+    const timer = setInterval(() => setDay(new Date().toDateString()), 30e3)
+    return () => clearInterval(timer)
+  }, [])
   useEffect(() => {
     document.title = chat.unread ? `(${badge(chat.unread)}) ${t('title')}` : t('title')
     return () => (document.title = t('title'))
@@ -90,8 +99,13 @@ export function Console({ session, onSignedOut }) {
           setNote('')
           if (live && came.length) {
             const until = Date.now() + FRESH_MS
-            setFresh((f) => Object.assign({ ...f }, ...came.map((id) => ({ [id]: until }))))
-            setTimeout(() => setVersion((v) => v + 1), FRESH_MS + 100)
+            setFresh((f) => {
+              const out = { ...f }
+              for (const id of came) out[id] = until
+              return out
+            })
+            // Gone from the list as well: a team back from days without signal brings tens of thousands.
+            setTimeout(() => setFresh((f) => Object.fromEntries(Object.entries(f).filter(([, at]) => at > Date.now()))), FRESH_MS + 100)
           }
           setVersion((v) => v + 1)
         })
@@ -113,7 +127,11 @@ export function Console({ session, onSignedOut }) {
     const stop = follow(ws, (m) => {
       live.current(m)
       switch (m.type) {
+        case 'lost':
+          setLost((at) => at ?? Date.now())
+          break
         case 'hello':
+          setLost(null)
           setOnline(m.online || [])
           setPositions(Object.fromEntries((m.positions || []).filter((p) => p.member !== m.member).map((p) => [p.member, p])))
           update(true)
@@ -164,7 +182,7 @@ export function Console({ session, onSignedOut }) {
     known.current[l.id] = k?.layer === l && k.made === made[l.id] ? k : { layer: l, made: made[l.id], style: styleOf(l, made[l.id]) }
     styles[l.id] = known.current[l.id].style
   }
-  const filter = useMemo(() => ({ people: choice.people, ...daysOf(choice.days) }), [choice])
+  const filter = useMemo(() => ({ people: choice.people, ...daysOf(choice.days) }), [choice, day])
   // The rows of a layer that the filter lets through: the same array until they change, so nothing is drawn again for nothing.
   const rowsFor = (id) => {
     const k = kept.current[id]
@@ -204,14 +222,20 @@ export function Console({ session, onSignedOut }) {
     if (innerWidth <= 720) setSide(null)
     if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
     if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
-    setNote('')
+    // What the filters hide is not drawn: going there would show an empty spot.
+    const narrowed = ref.layer === table && onlyThese && tableRows && !tableRows.includes(rows[ref.row])
+    setNote(narrowed || !passes(ref.row) ? { text: t('refFiltered'), action: t('showEveryone'), onAct: () => {
+      setChoice({ people: [], days: null })
+      setOnlyThese(false)
+      setNote('')
+    } } : '')
     show(ref.layer, true)
     setPicks([ref.row])
     setCard(ref.row)
     setFocus({ rows: [ref.row], card: true })
   }
 
-  const drawing = giving?.step === 'place'
+  const drawing = side === 'tasks' && giving?.step === 'place' && !giving.aside
   // Tasks still to be done are flagged: mine, others', and those past due; and the one that is open, whatever became of it.
   const flags = useMemo(
     () => Object.values(tasks.byId).filter((x) => groupOf(x, session.member) !== 'over' || (side === 'tasks' && x.id === task)).map((x) => ({
@@ -221,7 +245,7 @@ export function Console({ session, onSignedOut }) {
     }))),
     [tasks.byId, side, task, help, names],
   )
-  const sketch = useMemo(() => (giving?.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [giving?.points, giving?.kind])
+  const sketch = useMemo(() => (drawing && giving.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [drawing, giving?.points, giving?.kind])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
   const showTask = (x, asked) => {
     if (x.geometry) setFocus({ geometry: x.geometry })
@@ -233,7 +257,7 @@ export function Console({ session, onSignedOut }) {
       <header>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
-        {note && <span class="warn">{note}</span>}
+        {lost ? <Lost since={lost} /> : note && <span class="warn" role="status">{note.text ?? note}{note.action && <button class="link" onClick={note.onAct}>{note.action}</button>}</span>}
         {help.map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{t('needsHelp', { name: names[m.author] ?? t('leftTeam') })}</button>)}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
@@ -319,11 +343,15 @@ export function Console({ session, onSignedOut }) {
           const [lon, lat] = rounded(at)
           setAttached({ kind: 'place', lon, lat })
         } : drawing ? (at) => setGiving((g) => ({ ...g, points: g.kind === 'Point' ? [rounded(at)] : [...g.points, rounded(at)] })) : null}
+        onPlaced={drawing ? () => setGiving((g) => {
+          const geometry = sketched(g.kind, g.points)
+          return geometry ? { ...g, geometry, step: 'what' } : g
+        }) : null}
         tasks={flags}
         sketch={sketch}
         onTask={(id) => {
           if (calls.byId[id]) return setAside(aside.filter((x) => x !== id))
-          setGiving(null)
+          setGiving(putAside)
           setTask(id)
           setSide('tasks')
         }}
@@ -339,7 +367,9 @@ export function Console({ session, onSignedOut }) {
             }}>{t('sendToChat')}</button>}
             {tasks.on && tasks.mayGive && <button class="link" onClick={() => {
               const l = layers[cardRow.layer]
-              setGiving({ step: 'what', kind: 'Point', points: [], geometry: drawable(l) ? placeOf(l, cardRow) : null, ref: { kind: 'feature', layer: cardRow.layer, row: cardRow.id }, text: '', who: [], due: '' })
+              const where = { step: 'what', kind: 'Point', points: [], geometry: drawable(l) ? placeOf(l, cardRow) : null, ref: { kind: 'feature', layer: cardRow.layer, row: cardRow.id } }
+              // What was written already is for this place now; a change of another task is finished first.
+              setGiving((g) => (g?.id && putAside(g) ? { ...g, aside: false } : { text: '', who: [], due: '', ...g, ...where, id: undefined, aside: false }))
               setSide('tasks')
               if (innerWidth <= 720) setCard(null)
             }}>{t('giveTask')}</button>}
@@ -430,12 +460,22 @@ export function Console({ session, onSignedOut }) {
           refName={refName}
           onClose={() => {
             setSide(null)
-            setGiving(null)
+            setGiving(putAside)
           }}
         />
       )}
     </div>
   )
+}
+
+// Said once the channel has been gone for a moment: a short break is no news.
+function Lost({ since }) {
+  const [shown, setShown] = useState(Date.now() - since > 3000)
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 3000 - (Date.now() - since))
+    return () => clearTimeout(timer)
+  }, [since])
+  return shown && <span class="warn lost" role="status">{t('lost', { at: timeText(since) })}</span>
 }
 
 // A place clicked on the map, to about ten centimetres.

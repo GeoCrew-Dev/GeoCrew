@@ -692,6 +692,10 @@ header .badge {
   max-height: 84vh;
   object-fit: contain;
 }
+.theirs {
+  border-left: 3px solid var(--warn);
+  padding-left: 10px;
+}
 .tasks h2 {
   font-size: 0.95rem;
   color: var(--muted);

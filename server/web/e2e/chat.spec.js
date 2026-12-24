@@ -55,6 +55,19 @@ test('the lobby is read: names, pictures, voice, a place, a row', async ({ page,
   const p = await spot(page, team.places['point:11'])
   expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, p)).toBe('CANVAS')
   await shot('44-row')
+  await expect(page.locator('header .warn')).toHaveCount(0)
+
+  // One the filter hides: the page says why the map shows nothing there, and how to see it.
+  await page.locator('.card').getByRole('button', { name: words('close') }).click()
+  await page.locator('summary', { hasText: words('filter') }).click()
+  await page.locator('.filter').getByRole('button', { name: words('ownDays') }).click()
+  await page.getByLabel(words('firstDay')).fill('2031-01-01')
+  if ((await page.locator('.chat').count()) === 0) await page.locator('.open-chat').click()
+  await page.locator('.talk .where', { hasText: '地质点' }).click()
+  await expect(page.locator('header .warn')).toContainText(words('refFiltered'))
+  await page.locator('header .warn').getByRole('button').click()
+  await expect(page.locator('header .warn')).toHaveCount(0)
+  await expect(page.locator('.layers li', { hasText: '地质点' })).toContainText(words('rows', { n: 64 }))
 })
 
 test('writing: text, a reply, a change, files, a place, a row', async ({ page, baseURL, words, shot }) => {
@@ -95,8 +108,16 @@ test('writing: text, a reply, a change, files, a place, a row', async ({ page, b
   await mine.getByRole('button', { name: words('moreActions') }).click()
   await mine.getByRole('button', { name: words('edit'), exact: true }).click()
   await expect(field).toHaveValue(/^五点@/)
+  await page.locator('.waiting').getByRole('button').click()
+  // What was half written before a message was changed is still there after.
+  await expect(field).toHaveValue('')
+  await field.fill('另一句写了一半')
+  await mine.getByRole('button', { name: words('moreActions') }).click()
+  await mine.getByRole('button', { name: words('edit'), exact: true }).click()
   await field.fill('六点')
   await field.press('Enter')
+  await expect(field).toHaveValue('另一句写了一半')
+  await field.fill('')
   await expect(mine).toContainText('六点')
   await expect(mine).toContainText(words('edited'))
   await mine.getByRole('button', { name: words('moreActions') }).click()

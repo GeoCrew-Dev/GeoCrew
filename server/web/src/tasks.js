@@ -32,6 +32,14 @@ export function sketched(kind, points) {
   return points.length > 2 ? { type: 'Polygon', coordinates: [[...points, points[0]]] } : null
 }
 
+// What becomes of a task being written when something else is looked at: kept, to go on with, unless nothing was written.
+export function putAside(giving) {
+  if (!giving) return null
+  const { text = '', who = [], due = '' } = giving.was ?? {}
+  const same = giving.text === text && giving.due === due && giving.who.length === who.length && giving.who.every((m) => who.includes(m))
+  return same ? null : { ...giving, aside: true }
+}
+
 // Where a task's flag stands: at a point, on the middle of the longest line, in the middle of the largest ring's box.
 export function flagAt(geometry) {
   if (!geometry) return null

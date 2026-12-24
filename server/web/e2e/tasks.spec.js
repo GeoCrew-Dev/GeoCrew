@@ -57,6 +57,11 @@ test('giving a task along a line, changing it, cancelling it, and doing one', as
   }
   await page.getByRole('button', { name: words('undoPoint') }).click()
   await shot('53-drawing')
+  // Only while its panel is there to say so does a click give a corner.
+  await page.locator('.open-chat').click()
+  await expect(page.locator('.console.placing')).toHaveCount(0)
+  await page.locator('.chat').getByRole('button', { name: words('close') }).click()
+  await page.locator('.open-tasks').click()
   await page.getByRole('button', { name: words('next') }).click()
 
   const form = page.locator('.tasks form')
@@ -85,8 +90,10 @@ test('giving a task along a line, changing it, cancelling it, and doing one', as
   // Someone else changes it first: that is said, and the next try goes through.
   await leader.call('PATCH', `/tasks/${given.id}`, { text: '走到桥头', base_version: given.version })
   await form.getByRole('button', { name: words('save') }).click()
-  await expect(form.getByRole('alert')).toHaveText(words('taskStale'))
-  await form.getByRole('button', { name: words('save') }).click()
+  await expect(form.getByRole('alert')).toContainText(words('taskStale'))
+  await expect(form.getByRole('alert')).toContainText('走到桥头')
+  await shot('54-changed-meanwhile')
+  await form.getByRole('button', { name: words('useMine') }).click()
   await expect(one).toContainText('走到一半就行')
 
   await one.getByRole('button', { name: words('cancelTask') }).click()
@@ -118,4 +125,31 @@ test('giving a task along a line, changing it, cancelling it, and doing one', as
   await expect(one.locator('.progress')).toContainText('放在桥头了')
   await shot('55-done')
   expect((await all(li)).find((x) => x.id === team.tasks.bags.id).assignees[0]).toMatchObject({ state: 'done', note: '放在桥头了' })
+})
+
+test('a task half written survives a look at another, and a double click ends a line', async ({ page, team, words, shot }) => {
+  await signIn(page, team.people.leader)
+  await page.locator('.open-tasks').click()
+  await page.locator('.tasks').getByRole('button', { name: words('giveTask') }).click()
+  await page.getByRole('button', { name: words('line'), exact: true }).click()
+  await look(page, { center: [115.9, 40], zoom: 13 })
+  const zoom = () => page.evaluate(() => document.querySelector('.map').map.getZoom())
+  const before = await zoom()
+  const [a, b] = [await spot(page, [115.898, 40.004]), await spot(page, [115.905, 40.003])]
+  await page.mouse.click(a.x, a.y)
+  // Two clicks a while apart: a double one so soon after the first would count as its third.
+  await page.waitForTimeout(600)
+  await page.mouse.dblclick(b.x, b.y)
+  const form = page.locator('.tasks form')
+  await expect(form).toContainText(words('whereLine'))
+  expect(await zoom()).toBe(before)
+  await form.locator('textarea').fill('写了一半')
+  await page.locator('.tasks').getByRole('button', { name: words('close') }).click()
+  await settle(page)
+  await page.getByRole('button', { name: '带 50 个样品袋上来' }).click({ position: { x: 12, y: 8 } })
+  await expect(page.locator('.tasks .one .what').first()).toHaveText('带 50 个样品袋上来')
+  await shot('56-put-aside')
+  await page.locator('.tasks').getByRole('button', { name: words('goOnGiving') }).click()
+  await expect(form.locator('textarea')).toHaveValue('写了一半')
+  await expect(form).toContainText(words('whereLine'))
 })

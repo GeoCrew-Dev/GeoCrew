@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { flagAt, fromField, groupOf, isLate, sketched, sortedTasks, toField, withTasks } from '../src/tasks.js'
+import { flagAt, fromField, groupOf, isLate, putAside, sketched, sortedTasks, toField, withTasks } from '../src/tasks.js'
 
 const task = (id, states, more = {}) => ({ id, seq: 1, due: null, cancelled_at: null, assignees: Object.entries(states).map(([member, state]) => ({ member, state })), ...more })
 
@@ -57,4 +57,15 @@ test('a due time goes to the field and back in the computer\'s own time', () => 
   assert.equal(fromField(toField('2026-12-24T09:05:00.000Z')), '2026-12-24T09:05:00.000Z')
   assert.equal(toField(null), '')
   assert.equal(fromField(''), null)
+})
+
+test('a task being written is kept when something else is looked at, unless nothing was written', () => {
+  const blank = { step: 'place', kind: 'Point', points: [[1, 2]], text: '', who: [], due: '' }
+  assert.equal(putAside(null), null)
+  assert.equal(putAside(blank), null)
+  assert.deepEqual(putAside({ ...blank, text: 'x' }), { ...blank, text: 'x', aside: true })
+  const was = { text: 'a', who: ['m', 'n'], due: '2026-12-24T10:00' }
+  assert.equal(putAside({ ...blank, id: '1', ...was, who: ['n', 'm'], was }), null)
+  assert.ok(putAside({ ...blank, id: '1', ...was, who: ['m', 'o'], was }).aside)
+  assert.ok(putAside({ ...blank, id: '1', ...was, due: '', was }).aside)
 })

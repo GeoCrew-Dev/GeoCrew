@@ -6,6 +6,8 @@ import { boxOf, join, mainBox } from './bounds.js'
 import { Drawing } from './drawing.js'
 import { drawable, placeOf } from './places.js'
 import { flagAt } from './tasks.js'
+import { t } from './i18n.js'
+import { ago } from './calls.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
 maplibregl.setWorkerUrl(workerUrl)
@@ -15,9 +17,9 @@ export const FRESH_MS = 10000
 
 // The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
 // layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the
-// map comes to. With [onPlace], the next click gives a place instead of picking a row.
+// map comes to. With [onPlace], a click gives a place instead of picking a row, and a double click is the last one ([onPlaced]).
 // [tasks] are { id, geometry, color, text, help } to flag, with [help] a call for help; [sketch] is what is being drawn: { points, geometry }.
-export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, tasks, sketch, onTask }) {
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, onPlaced, tasks, sketch, onTask }) {
   const box = useRef(null)
   const map = useRef(null)
   const drawing = useRef(null)
@@ -26,7 +28,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
   const [ready, setReady] = useState(false)
   // Asked for when they happen: the map outlives the functions it was made with.
   const heard = useRef({})
-  heard.current = { onPick, onZoom, onPlace, onTask }
+  heard.current = { onPick, onZoom, onPlace, onPlaced, onTask }
 
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches
@@ -50,11 +52,20 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       setReady(true)
     })
     m.on('click', (e) => {
-      if (heard.current.onPlace) return heard.current.onPlace(e.lngLat.wrap())
+      if (heard.current.onPlace) {
+        // The second click of a double one is no second corner.
+        if (e.originalEvent.detail > 1) return
+        return heard.current.onPlace(e.lngLat.wrap())
+      }
       const row = drawing.current?.rowAt(e.point) ?? null
       heard.current.onPick(row)
       // On a narrow page the row's card covers the lower half of the map: what was picked moves above it.
       if (row && innerWidth <= 720) m.easeTo({ center: e.lngLat, offset: [0, -box.current.clientHeight / 4] })
+    })
+    m.on('dblclick', (e) => {
+      if (!heard.current.onPlace) return
+      e.preventDefault()
+      heard.current.onPlaced?.()
     })
     m.on('mousemove', (e) => (m.getCanvas().style.cursor = heard.current.onPlace ? 'crosshair' : drawing.current?.rowAt(e.point) ? 'pointer' : ''))
     m.on('zoom', () => heard.current.onZoom(Math.floor(m.getZoom())))
@@ -78,7 +89,14 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     drawing.current.mark('picked', team, picks, styles, visible)
   }, [ready, team, version, visible, fresh.join(), picks.join()])
 
-  // Teammates where they last shared their position (protocol v1 10.3), with their names.
+  // A teammate without signal sends nothing, not even that they stopped: how old each place is, is looked at now and then.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 30e3)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Teammates where they last shared their position (protocol v1 10.3), with their names, and since when if that is a while ago.
   useEffect(() => {
     const m = map.current
     const seen = new Set()
@@ -92,8 +110,10 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
         mk = markers.current[p.member] = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-7, 0] }).setLngLat([p.lon, p.lat]).addTo(m)
       }
       mk.setLngLat([p.lon, p.lat])
-      mk.getElement().querySelector('.name').textContent = names[p.member] || p.nickname || ''
-      mk.getElement().classList.toggle('stale', Date.now() - Date.parse(p.at) > 5 * 60000)
+      const old = Date.now() - Date.parse(p.at) > 5 * 60000
+      const since = ago(p.at)
+      mk.getElement().querySelector('.name').textContent = (names[p.member] || p.nickname || '') + (old ? ` · ${t(since.unit, { n: since.n })}` : '')
+      mk.getElement().classList.toggle('stale', old)
     }
     for (const [member, mk] of Object.entries(markers.current)) {
       if (!seen.has(member)) {
@@ -101,7 +121,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
         delete markers.current[member]
       }
     }
-  }, [positions, names])
+  }, [positions, names, minute])
 
   // Tasks: a flag on each, and its line or area; what is being drawn, with its corners.
   useEffect(() => {

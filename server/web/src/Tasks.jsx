@@ -3,17 +3,19 @@ import { File, Large, newId, Waiting, when, whyNot } from './Chat.jsx'
 import { sizeText } from './chat.js'
 import { thumbOf, upload } from './files.js'
 import { t } from './i18n.js'
-import { doneBy, fromField, groupOf, isLate, isOver, sketched, sortedTasks, toField } from './tasks.js'
+import { doneBy, fromField, groupOf, isLate, isOver, putAside, sketched, sortedTasks, toField } from './tasks.js'
 
 const KINDS = [['Point', 'point'], ['LineString', 'line'], ['Polygon', 'area']]
 const STEPS = { sent: 'stepSent', seen: 'stepSeen', doing: 'stepDoing', done: 'stepDone' }
 
 // The team's tasks beside the map (protocol v1 14): the lists, one task, and giving one. [giving] is the task being
-// written: { step: 'place'|'what', kind, points, geometry, ref, text, who, due, and id and base_version of one being changed }.
-export function Tasks({ ws, me, names, tasks, chosen, onChosen, giving, onGiving, onShow, keep, refName, onClose }) {
+// written: { step: 'place'|'what', kind, points, geometry, ref, text, who, due, and id, base_version and what it [was] of
+// one being changed }; put [aside] while something else is looked at, it is there to go on with.
+export function Tasks({ ws, me, names, tasks, chosen, onChosen, giving: draft, onGiving, onShow, keep, refName, onClose }) {
+  const giving = draft?.aside ? null : draft
   const task = chosen && tasks.byId[chosen]
   const all = Object.values(tasks.byId)
-  const back = giving ? () => onGiving(giving.step === 'what' && !giving.ref && !giving.id ? { ...giving, step: 'place' } : null) : task ? () => onChosen(null) : null
+  const back = giving ? () => onGiving(giving.step === 'what' && !giving.ref && !giving.id ? { ...giving, step: 'place' } : putAside(giving)) : task ? () => onChosen(null) : null
   return (
     <section class="chat tasks" aria-label={t('tasks')}>
       <div class="card-head">
@@ -21,16 +23,21 @@ export function Tasks({ ws, me, names, tasks, chosen, onChosen, giving, onGiving
         <strong>{t(giving ? (giving.id ? 'editTask' : 'giveTask') : 'tasks')}</strong>
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
+      {draft?.aside && (
+        <div class="kept">
+          <button class="chip on" onClick={() => onGiving({ ...draft, aside: false })}>{t(draft.id ? 'goOnChanging' : 'goOnGiving')}</button>
+          <button class="link" onClick={() => onGiving(null)}>{t('dropDraft')}</button>
+        </div>
+      )}
       {giving?.step === 'place' ? <Place giving={giving} onGiving={onGiving} /> : giving ? (
         <What {...{ me, names, tasks, giving, onGiving, refName }} onGiven={(id) => { onGiving(null); onChosen(id) }} />
       ) : task ? (
-        <One key={task.id} {...{ ws, me, names, tasks, task, onShow, keep, refName }} onEdit={() => onGiving({
-          step: 'what', id: task.id, base_version: task.version, kind: 'Point', points: [], geometry: task.geometry, ref: task.ref,
-          text: task.text, who: task.assignees.map((a) => a.member), due: toField(task.due),
+        <One key={task.id} {...{ ws, me, names, tasks, task, onShow, keep, refName }} mayEdit={!draft?.id} onEdit={() => onGiving({
+          step: 'what', id: task.id, base_version: task.version, kind: 'Point', points: [], geometry: task.geometry, ref: task.ref, ...written(task), was: written(task),
         })} />
       ) : (
         <div class="talk">
-          {tasks.mayGive && <button onClick={() => onGiving({ step: 'place', kind: 'Point', points: [], text: '', who: [], due: '' })}>{t('giveTask')}</button>}
+          {tasks.mayGive && !draft && <button onClick={() => onGiving({ step: 'place', kind: 'Point', points: [], text: '', who: [], due: '' })}>{t('giveTask')}</button>}
           {all.length === 0 && <p class="muted">{t('noTasks')}</p>}
           {['mine', 'others', 'over'].map((group) => {
             const list = sortedTasks(all.filter((x) => groupOf(x, me) === group), group)
@@ -58,6 +65,8 @@ export function Tasks({ ws, me, names, tasks, chosen, onChosen, giving, onGiving
   )
 }
 
+// What of [task] its form holds.
+const written = (task) => ({ text: task.text, who: task.assignees.map((a) => a.member), due: toField(task.due) })
 const progress = (x) => (x.cancelled_at ? t('taskCancelled') : t('doneOf', { done: doneBy(x), total: x.assignees.length }))
 
 function Place({ giving, onGiving }) {
@@ -84,19 +93,21 @@ function What({ me, names, tasks, giving, onGiving, refName, onGiven }) {
   const [error, setError] = useState('')
   const id = useRef(giving.id ?? newId())
   useEffect(() => setError(''), [giving.text, giving.who])
+  const { theirs } = giving
   const send = async (e) => {
     e.preventDefault()
+    if (busy) return
     if (!giving.text.trim()) return setError(t('taskNoText'))
     if (!giving.who.length) return setError(t('taskNoOne'))
     setBusy(true)
     const body = { text: giving.text.trim(), due: fromField(giving.due), assignees: giving.who }
     try {
-      if (giving.id) await tasks.change(giving.id, { ...body, base_version: giving.base_version })
+      if (giving.id) await tasks.change(giving.id, { ...body, base_version: theirs?.version ?? giving.base_version })
       else await tasks.give({ id: id.current, ...body, geometry: giving.geometry, ...(giving.ref && { ref: giving.ref }) })
       onGiven(id.current)
     } catch (err) {
       setBusy(false)
-      if (err.code === 'stale') onGiving({ ...giving, base_version: err.data.task.version })
+      if (err.code === 'stale' && err.data?.task) return onGiving({ ...giving, theirs: err.data.task })
       setError(whyTask(err, names))
     }
   }
@@ -109,7 +120,8 @@ function What({ me, names, tasks, giving, onGiving, refName, onGiven }) {
       </label>
       <fieldset>
         <legend>{t('taskWho')}</legend>
-        {Object.entries(names).map(([m, name]) => (
+        {/* Those it was given to who have left are listed too, to be left on it or taken off. */}
+        {[...Object.entries(names), ...(giving.was?.who ?? []).filter((m) => !names[m]).map((m) => [m, t('leftTeam')])].map(([m, name]) => (
           <label key={m} class="check">
             <input type="checkbox" checked={giving.who.includes(m)} onChange={(e) => onGiving({ ...giving, who: e.currentTarget.checked ? [...giving.who, m] : giving.who.filter((x) => x !== m) })} />
             {name}{m === me ? ` (${t('me')})` : ''}
@@ -121,9 +133,21 @@ function What({ me, names, tasks, giving, onGiving, refName, onGiven }) {
         <input type="datetime-local" value={giving.due} onInput={(e) => onGiving({ ...giving, due: e.currentTarget.value })} />
       </label>
       {error && <p class="warn small" role="alert">{error}</p>}
-      <div class="pair end">
-        <button disabled={busy}>{t(giving.id ? 'save' : 'taskSend')}</button>
-      </div>
+      {theirs ? (
+        <div class="theirs" role="alert">
+          <p class="warn">{t(theirs.cancelled_at ? 'taskStaleCancelled' : 'taskStale')}</p>
+          <p class="what">{theirs.text}</p>
+          <p class="small">{theirs.assignees.map((a) => names[a.member] ?? t('leftTeam')).join(t('comma'))}{theirs.due ? ` · ${t('taskDue', { at: when(theirs.due) })}` : ` · ${t('taskNoDue')}`}</p>
+          <div class="actions">
+            <button type="button" class="link" onClick={() => onGiving(null)}>{t('useTheirs')}</button>
+            <button disabled={busy}>{t('useMine')}</button>
+          </div>
+        </div>
+      ) : (
+        <div class="pair end">
+          <button disabled={busy}>{t(giving.id ? 'save' : 'taskSend')}</button>
+        </div>
+      )}
     </form>
   )
 }
@@ -131,12 +155,11 @@ function What({ me, names, tasks, giving, onGiving, refName, onGiven }) {
 function whyTask(e, names) {
   if (e.code === 'cannot_see') return t('taskCannotSee', { name: (e.data.members ?? []).map((m) => names[m] ?? t('leftTeam')).join(', ') })
   if (e.code === 'unknown_row') return t('taskUnsynced')
-  if (e.code === 'stale') return t('taskStale')
   if (e.status === 403) return t('taskForbidden')
   return whyNot(e)
 }
 
-function One({ ws, me, names, tasks, task, onShow, keep, refName, onEdit }) {
+function One({ ws, me, names, tasks, task, onShow, keep, refName, mayEdit, onEdit }) {
   const [error, setError] = useState('')
   const [sure, setSure] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -169,12 +192,12 @@ function One({ ws, me, names, tasks, task, onShow, keep, refName, onEdit }) {
       {error && <p class="warn small" role="alert">{error}</p>}
       {reporting ? <Report ws={ws} names={names} onCancel={() => setReporting(false)} onReport={(body) => tasks.report(task.id, { state: 'done', ...body }).then(() => setReporting(false))} /> : (
         <div class="actions">
-          {mine && mine.state !== 'done' && <button onClick={() => setReporting(true)}>{t('stepDone')}</button>}
-          {mine && (mine.state === 'sent' || mine.state === 'seen') && <button class="link" onClick={() => act(tasks.report(task.id, { state: 'doing' }))}>{t('stepDoing')}</button>}
-          {mine?.state === 'done' && <button class="link" onClick={() => act(tasks.report(task.id, { state: 'doing', note: mine.note, files: mine.files }))}>{t('taskNotDone')}</button>}
+          {mine && !task.cancelled_at && mine.state !== 'done' && <button onClick={() => setReporting(true)}>{t('stepDone')}</button>}
+          {mine && !task.cancelled_at && (mine.state === 'sent' || mine.state === 'seen') && <button class="link" onClick={() => act(tasks.report(task.id, { state: 'doing' }))}>{t('stepDoing')}</button>}
+          {mine?.state === 'done' && !task.cancelled_at && <button class="link" onClick={() => act(tasks.report(task.id, { state: 'doing', note: mine.note, files: mine.files }))}>{t('taskNotDone')}</button>}
           {task.can_edit && !task.cancelled_at && !sure && (
             <>
-              <button class="link" onClick={onEdit}>{t('editTask')}</button>
+              {mayEdit && <button class="link" onClick={onEdit}>{t('editTask')}</button>}
               <button class="link" onClick={() => setSure(true)}>{t('cancelTask')}</button>
             </>
           )}
