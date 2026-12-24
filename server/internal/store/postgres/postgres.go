@@ -497,4 +497,7 @@ var migrations = []string{
 		body         TEXT NOT NULL DEFAULT '{}',
 		PRIMARY KEY (workspace_id, message_id, member_id)
 	);`,
+	// When a row was collected (protocol 8.2, made_at): kept once, as its fields'
+	// times move with every edit. '' on rows from before: worked out from those.
+	`ALTER TABLE v1_rows ADD COLUMN made_at TEXT NOT NULL DEFAULT '';`,
 }

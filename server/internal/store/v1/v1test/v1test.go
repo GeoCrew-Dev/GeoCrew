@@ -66,6 +66,8 @@ func Run(t *testing.T, open Opener) {
 		{"CallsForHelp", callsForHelp},
 		{"RollCalls", rollCalls},
 		{"Outings", outings},
+		{"Stats", stats},
+		{"StatsManyValues", statsManyValues},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
