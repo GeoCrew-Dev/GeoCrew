@@ -63,15 +63,24 @@ class PrintFeature(
     val labelOffset: Xy = Xy(0.0, 0.0),
 )
 
-/** What stands round a map for paper: its [title], [notes] under the scale (its CRS, the date), the [legend], and what says that so many of that did not fit. */
-class PrintWords(val title: String, val notes: List<String>, val legend: List<Pair<String, PrintLook>>, val more: (Int) -> String)
+/**
+ * What stands round a map for paper: its [title], [notes] under the scale (its CRS, the date), the [legend], and what says that so many of that did not fit.
+ * The legend is read last, once the map is drawn. [block] is what the title block says, up to eight cells of what it is and what it is here, four to a row.
+ */
+class PrintWords(val title: String, val notes: List<String>, val legend: List<Pair<String, PrintLook>>, val block: List<Pair<String, String>> = emptyList(), val more: (Int) -> String)
+
+/**
+ * A small map in a corner of the big one that shows where it lies: the ground of [whole], drawn as [lines] and [points] in metres, and the
+ * [sheets] there are, this one, [here], filled. [right] and [low] say which corner.
+ */
+class Locator(val whole: Box, val lines: List<List<Xy>>, val points: List<Xy>, val sheets: List<Box>, val here: Box, val right: Boolean = true, val low: Boolean = false)
 
 /**
  * Draws a map for paper (ADR 0006): the layers over a grid of metres in a
  * frame, a title, north, the scale and the legend round it. As vectors,
  * at sizes in millimetres, whatever [Paper] it goes on.
  */
-class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private val words: PrintWords, private val north: Double) {
+class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private val words: PrintWords, private val north: Double, private val locator: Locator? = null) {
     private val frame = sheet.frame
 
     // What is a little outside the frame still shows in it by its width.
@@ -80,22 +89,92 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
     // Where names are written already, for none to lie on another.
     private val written = ArrayList<Box>()
 
-    /** Draws it all. [layers] bottom first, each gone through twice, for its names lie over every layer; [look] is asked now and then whether to go on. */
-    fun draw(layers: List<Sequence<PrintFeature>>, look: () -> Unit = {}) {
+    /**
+     * Draws it all. [layers] bottom first, each gone through twice, for its names lie over every layer; [look] is asked now and then whether to go on.
+     * [under] draws, before the layer of that number (their count: over the last), what is no layer: a raster.
+     */
+    fun draw(layers: List<Sequence<PrintFeature>>, under: Map<Int, (Paper) -> Unit> = emptyMap(), look: () -> Unit = {}) {
+        locator?.let { written.add(cornerOf(it)) }
         paper.within(frame) {
+            // A raster at the bottom would hide the grid.
+            under[0]?.invoke(paper)
             grid()
-            for (layer in layers) for (f in layer) {
-                look()
-                shape(f)
+            layers.forEachIndexed { i, layer ->
+                if (i > 0) under[i]?.invoke(paper)
+                for (f in layer) {
+                    look()
+                    shape(f)
+                }
             }
+            if (layers.isNotEmpty()) under[layers.size]?.invoke(paper)
             for (layer in layers.reversed()) for (f in layer) {
                 look()
                 name(f)
             }
         }
+        locator?.let(::place)
         border()
         header()
         foot()
+        block()
+    }
+
+    // Where the small map goes: as long as a share of the frame, in the proportions of what it shows.
+    private fun cornerOf(l: Locator): Box {
+        val most = minOf(frame.maxX - frame.minX, frame.maxY - frame.minY) * LOCATOR
+        val (wide, high) = maxOf(l.whole.maxX - l.whole.minX, 1e-6) to maxOf(l.whole.maxY - l.whole.minY, 1e-6)
+        val times = most / maxOf(wide, high)
+        val (w, h) = maxOf(wide * times, most / 3) to maxOf(high * times, most / 3)
+        val x = if (l.right) frame.maxX - w else frame.minX
+        val y = if (l.low) frame.maxY - h else frame.minY
+        return Box(x, y, x + w, y + h)
+    }
+
+    private fun place(l: Locator) {
+        val box = cornerOf(l)
+        val ring = corners(box)
+        paper.area(listOf(ring), WHITE)
+        val times = minOf((box.maxX - box.minX) / maxOf(l.whole.maxX - l.whole.minX, 1e-6), (box.maxY - box.minY) / maxOf(l.whole.maxY - l.whole.minY, 1e-6)) * 0.94
+        val (cx, cy) = (l.whole.minX + l.whole.maxX) / 2 to (l.whole.minY + l.whole.maxY) / 2
+        val (mx, my) = (box.minX + box.maxX) / 2 to (box.minY + box.maxY) / 2
+        fun at(p: Xy) = Xy(mx + (p.x - cx) * times, my - (p.y - cy) * times)
+        fun around(b: Box) = listOf(Xy(b.minX, b.minY), Xy(b.maxX, b.minY), Xy(b.maxX, b.maxY), Xy(b.minX, b.maxY)).map(::at)
+        paper.within(box) {
+            for (line in l.lines) paper.line(line.map(::at), 0.08, FAINT)
+            for (p in l.points) at(p).let { m -> paper.area(listOf(listOf(Xy(m.x - 0.2, m.y - 0.2), Xy(m.x + 0.2, m.y - 0.2), Xy(m.x + 0.2, m.y + 0.2), Xy(m.x - 0.2, m.y + 0.2))), FAINT) }
+            for (s in l.sheets) paper.line(closed(around(s)), 0.12, HERE)
+            // Seen through, or no smaller than can be seen.
+            val here = around(l.here)
+            val small = Shapes.box(here)!!.let { b -> maxOf(b.maxX - b.minX, b.maxY - b.minY) < 1.5 }
+            val shown = if (small) at(Xy((l.here.minX + l.here.maxX) / 2, (l.here.minY + l.here.maxY) / 2)).let { m -> corners(Box(m.x - 0.75, m.y - 0.75, m.x + 0.75, m.y + 0.75)) } else here
+            paper.area(listOf(shown), faded(HERE, 0.3))
+            paper.line(closed(shown), 0.3, HERE)
+        }
+        paper.line(closed(ring), 0.25, INK)
+    }
+
+    private fun corners(b: Box) = listOf(Xy(b.minX, b.minY), Xy(b.maxX, b.minY), Xy(b.maxX, b.maxY), Xy(b.minX, b.maxY))
+
+    // The title block: a frame of cells, what each is small at its left; those left empty are to be written in by hand.
+    private fun block() {
+        if (!sheet.block) return
+        val cells = words.block.take(8).ifEmpty { return }
+        val top = sheet.height - MapSheet.BLOCK - 5
+        val high = 7.0
+        val rows = cells.chunked(4)
+        val wide = (frame.maxX - frame.minX) / 4
+        rows.forEachIndexed { r, row ->
+            row.forEachIndexed { c, (what, value) ->
+                val x = frame.minX + c * wide
+                val y = top + r * high
+                val foot = y + high / 2 + SMALL * CAP / 2
+                paper.line(closed(corners(Box(x, y, x + wide, y + high))), 0.18, INK)
+                paper.text(what, Xy(x + 1.2, foot), SMALL, FAINT)
+                val from = x + 2.4 + paper.width(what, SMALL)
+                paper.text(fitted(value, SMALL, x + wide - 1 - from), Xy(from, foot), SMALL, INK)
+            }
+        }
+        paper.line(closed(corners(Box(frame.minX, top, frame.maxX, top + rows.size * high))), 0.35, INK)
     }
 
     private fun grid() {
@@ -338,6 +417,11 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
         const val INK = 0xff202020.toInt()
         const val WHITE = 0xffffffff.toInt()
         private const val GRID = 0xffb0b0b0.toInt()
+        private const val FAINT = 0xff707070.toInt()
+        private const val HERE = 0xffd32f2f.toInt()
+
+        // How much of the frame's shorter side the small map takes.
+        private const val LOCATOR = 0.2
 
         /** Millimetres to one dp, as a phone's map draws it: a 160th of an inch. */
         const val MM_PER_DP = 25.4 / 160

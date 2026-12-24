@@ -256,7 +256,7 @@ private fun writePdf(sheet: MapSheet, north: Double, words: PrintWords, layers: 
     val document = PdfDocument()
     try {
         val page = document.startPage(PdfDocument.PageInfo.Builder(Math.round(sheet.width * points).toInt(), Math.round(sheet.height * points).toInt(), 1).create())
-        MapDrawing(CanvasFigurePaper(page.canvas, points), sheet, words, north).draw(layers.map { it.features.asSequence() }, look)
+        MapDrawing(CanvasFigurePaper(page.canvas, points), sheet, words, north).draw(layers.map { it.features.asSequence() }, look = look)
         document.finishPage(page)
         return writeExport(dir, name, "pdf") { out -> document.writeTo(out) }
     } finally {
@@ -286,7 +286,7 @@ internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: 
         withContext(Dispatchers.Default) { printedLayer(layer, read.output.jsonObject, ground, plan.zoom, range, rule) { ensureActive() } }
     }
     if (printed.all { it.features.isEmpty() }) return PdfMade(without = without, problem = if (withheld) R.string.pdf_all_withheld else R.string.pdf_empty)
-    val words = PrintWords(title.trim(), listOf(plan.srsName, LocalDate.now().toString()), printed.flatMap { it.legend }, more)
+    val words = PrintWords(title.trim(), listOf(plan.srsName, LocalDate.now().toString()), printed.flatMap { it.legend }, more = more)
     val file = withContext(Dispatchers.IO) {
         try {
             writePdf(sheet, plan.north, words, printed.reversed(), dir, title.trim().ifEmpty { project }) { ensureActive() }

@@ -91,6 +91,60 @@ class MapDrawingTest {
         assertEquals(90.0, abs(down.said("断层").single().turn), 1e-9)
     }
 
+    /** The block on A3 is a frame of eight cells under the legend, on the paper; what was left empty has its cell still, for a pen. */
+    @Test
+    fun theTitleBlockIsUnderTheMapWithACellForEach() {
+        val a3 = MapSheet(true, 10_000, Xy(500_000.0, 3_000_000.0), SheetSize.A3, block = true)
+        val cells = listOf("图名" to "一个长得一格里放不下的图名" + "，很长".repeat(30), "图号" to "H-1", "比例尺" to "1:10 000", "坐标系" to "CGCS2000", "单位" to "", "制图" to "甲", "审核" to "", "日期" to "2026-12-24")
+        val paper = Kept().also { MapDrawing(it, a3, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }
+        for ((what, _) in cells) assertEquals(1, paper.said(what).size, what)
+        assertEquals(1, paper.said("H-1").size)
+        assertTrue(paper.said(cells[0].second).isEmpty() && paper.texts.any { it.text.startsWith("一个长得") && it.text.endsWith("…") })
+        val boxes = paper.lines.filter { it.second == 0.18 }.map { checkNotNull(Shapes.box(it.first)) }
+        assertEquals(8, boxes.size)
+        for (b in boxes) assertTrue(b.minY > a3.frame.maxY + 40 && b.maxY < a3.height - 4 && b.maxX <= a3.frame.maxX + 1e-9, "$b")
+        // Each value within its own cell.
+        val (name, cell) = paper.texts.single { it.text.startsWith("一个长得") } to boxes[0]
+        assertTrue(name.at.x > cell.minX && name.at.x + name.text.length * name.size / 2 <= cell.maxX)
+        // Without one asked for there is none, whatever it would say.
+        assertTrue(Kept().also { MapDrawing(it, sheet, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }.said("图号").isEmpty())
+    }
+
+    /** 2 km by 1 km in a corner: this sheet's ground where it lies in it, and no name written where the small map covers it. */
+    @Test
+    fun theSmallMapSaysWhereTheSheetLies() {
+        val whole = Box(499_000.0, 2_999_500.0, 501_000.0, 3_000_500.0)
+        val here = Box(500_500.0, 3_000_000.0, 501_000.0, 3_000_500.0)
+        val f = sheet.frame
+        // Just inside the frame's upper right corner, where the small map goes.
+        val hidden = sheet.ground.let { on -> PrintFeature(g("""{"type":"Point","coordinates":[${on.maxX - 100},${on.maxY - 50}]}"""), look(Shapes.POINT), "D9") }
+        val paper = Kept().also {
+            MapDrawing(it, sheet, PrintWords("图", emptyList(), emptyList()) { "$it" }, 0.0, Locator(whole, listOf(listOf(Xy(499_000.0, 3_000_000.0), Xy(501_000.0, 3_000_000.0))), listOf(Xy(500_000.0, 3_000_000.0)), listOf(here), here))
+                .draw(listOf(sequenceOf(hidden)))
+        }
+        val corner = Box(f.maxX - 36, f.minY, f.maxX, f.minY + 18) // a fifth of 180 mm, half as high
+        assertEquals(corner, paper.clips[1])
+        assertTrue(paper.said("D9").isEmpty())
+        // The north-east quarter of it, but for the small edge left round the whole.
+        val (ring, _) = paper.areas.last { it.second ushr 24 == 77 }
+        val box = checkNotNull(Shapes.box(ring.single()))
+        val (cx, cy) = (corner.minX + corner.maxX) / 2 to (corner.minY + corner.maxY) / 2
+        assertEquals(cx + 9 * 0.94, box.minX, 1e-6)
+        assertEquals(cx + 18 * 0.94, box.maxX, 1e-6)
+        assertEquals(cy, box.maxY, 1e-6)
+        assertEquals(cy - 9 * 0.94, box.minY, 1e-6)
+    }
+
+    /** What is no layer comes where it is told to: under all, between two, over the last. */
+    @Test
+    fun rastersAreDrawnBetweenTheLayers() {
+        val order = ArrayList<String>()
+        fun layer(name: String) = sequence { order += name; yield(PrintFeature(null, look(Shapes.POINT))) }
+        MapDrawing(Kept(), sheet, PrintWords("图", emptyList(), emptyList()) { "$it" }, 0.0)
+            .draw(listOf(layer("下"), layer("上")), mapOf(0 to { _ -> order += "底" }, 1 to { _ -> order += "中" }, 2 to { _ -> order += "顶" }))
+        assertEquals(listOf("底", "下", "中", "上", "顶", "上", "下"), order)
+    }
+
     /** Strike and dip from true north: a bed dipping east strikes up and down the sheet, turned as north is. */
     @Test
     fun attitudesAreDrawnFromTrueNorth() {
