@@ -161,3 +161,30 @@ func TestNoTokenNoAccess(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+// A certificate that is not renewed is said on the page while there is time to see to it, with the reason, and once it is over.
+func TestConsoleCertificate(t *testing.T) {
+	feed := releaseFeed(t, "1.0.0")
+	tried := time.Now().Add(-time.Hour)
+	page := func(until time.Time, why string) string {
+		o := overview.Overview{Certificate: &until, CertificateFailure: why}
+		if why != "" {
+			o.CertificateTried = &tried
+		}
+		h := Handler(Options{Version: "1.0.0", Engine: "sqlite", DataDir: t.TempDir(), Token: "t", Checker: &update.Checker{URL: feed.URL}, Overview: func(context.Context) (overview.Overview, error) { return o, nil }})
+		return do(h, "GET", "/", nil, "t", nil).Body.String()
+	}
+	soon := time.Now().Add(48 * time.Hour)
+	if body := page(soon, ""); !strings.Contains(body, "到期前自动续") || strings.Contains(body, "续不上") {
+		t.Fatal(body)
+	}
+	if body := page(soon, "port <80> is closed"); !strings.Contains(body, "续不上") || !strings.Contains(body, "port &lt;80&gt; is closed") || !strings.Contains(body, tried.Local().Format("2006-01-02 15:04")) || strings.Contains(body, "到期前自动续") {
+		t.Fatal(body)
+	}
+	if body := page(time.Now().Add(-time.Minute), "no"); !strings.Contains(body, "已经过期") {
+		t.Fatal(body)
+	}
+	if body := page(time.Time{}, "no route"); !strings.Contains(body, "还没申请到") || !strings.Contains(body, "no route") {
+		t.Fatal(body)
+	}
+}

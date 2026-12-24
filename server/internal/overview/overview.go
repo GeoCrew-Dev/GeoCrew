@@ -61,7 +61,11 @@ type Overview struct {
 	// Certificate is when the certificate from an authority ends (-tls
 	// acme): a zero time while there is none, nil when none is asked for.
 	Certificate *time.Time `json:"certificate_until,omitempty"`
-	At          time.Time  `json:"at"`
+	// CertificateFailure is why the last try for a new one failed, and
+	// CertificateTried when that was; nothing once it has come.
+	CertificateFailure string     `json:"certificate_failure,omitempty"`
+	CertificateTried   *time.Time `json:"certificate_tried,omitempty"`
+	At                 time.Time  `json:"at"`
 }
 
 // Options says where things are.
@@ -75,6 +79,8 @@ type Options struct {
 	Teams func(context.Context) ([]v1.Summary, error)
 	// Certificate is when the authority's certificate ends; nil when none is asked for.
 	Certificate func() time.Time
+	// CertificateFailure is why asking for the next one failed last, and when; "" when it did not.
+	CertificateFailure func() (string, time.Time)
 }
 
 const page = 1000
@@ -90,6 +96,11 @@ func Build(ctx context.Context, st store.Store, o Options) (Overview, error) {
 	if o.Certificate != nil {
 		t := o.Certificate()
 		out.Certificate = &t
+		if o.CertificateFailure != nil {
+			if why, at := o.CertificateFailure(); why != "" {
+				out.CertificateFailure, out.CertificateTried = why, &at
+			}
+		}
 	}
 	all, err := st.Workspaces(ctx)
 	if err != nil {

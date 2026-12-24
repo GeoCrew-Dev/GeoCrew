@@ -525,6 +525,31 @@ func TestRunAsksOnceAndStops(t *testing.T) {
 	}
 }
 
+func TestAFailedRenewalIsKeptToBeSeenUntilThereIsACertificate(t *testing.T) {
+	ca := newAuthority(t, 160*time.Hour)
+	ca.http = freePort(t)
+	a := newServer(t, ca, t.TempDir(), "203.0.113.5")
+	ca.limited = true
+	run := func(until func() bool) {
+		ctx, stop := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { a.Run(ctx); close(done) }()
+		for end := time.Now().Add(10 * time.Second); !until(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("nothing came of it")
+			}
+		}
+		stop()
+		<-done
+	}
+	run(func() bool { return a.Failed().Reason != "" })
+	if f := a.Failed(); f.At.IsZero() || time.Since(f.At) > time.Minute {
+		t.Fatalf("when it was asked: %+v", f)
+	}
+	ca.limited = false
+	run(func() bool { return !a.Until().IsZero() && a.Failed().Reason == "" })
+}
+
 func TestHosts(t *testing.T) {
 	got, err := Hosts([]string{" Geo.Example.org", "", "[2001:DB8::1]", "203.0.113.5", "geo.example.org"}, true)
 	if err != nil || strings.Join(got, " ") != "geo.example.org 2001:db8::1 203.0.113.5" {

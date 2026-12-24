@@ -48,7 +48,7 @@ geocrew-server -addr :443 -data /var/lib/geocrew -tls acme -acme-hosts 203.0.113
 - 端口可以不是 443，手机和网页照样写 `https://203.0.113.5:8080`。
 - **组员的手机什么都不用做**：用的还是 `tls/` 里那把密钥，指纹不变。没申请到时先用自签证书顶着，大家照样能同步。
 - 给 IP 的证书只有约 6 天，过一半就续，所以服务器要能一直连外网。
-- 成没成看日志（`certificate from the authority` 或 `no certificate from the authority`，后面有原因和下次什么时候再试），管理页的概览里也有到期时间。
+- 成没成看日志（`certificate from the authority` 或 `no certificate from the authority`，后面有原因和下次什么时候再试），管理页的概览里也有到期时间；续不上时那里是红的，写着上次为什么没成。**过期以后浏览器、AI 工具、QGIS 都连不上**，没固定过指纹的手机（加入时服务器已经有正式证书的）也连不上，所以隔几天看一眼。
 - Docker：在 `docker-compose.yml` 里加上 `"80:80"` 这个端口，和 `GEOCREW_TLS: "acme"`、`GEOCREW_ACME_HOSTS`、`GEOCREW_ACME_AGREE: "true"`。用 `-acme-http ""` 的写 `GEOCREW_ACME_HTTP: ""` 和 `"443:8080"`。
 - 单位有自己的证书机构、支持 ACME 的，用 `-acme-directory` 写它的目录地址；它的根证书要先装进这台机器。
 

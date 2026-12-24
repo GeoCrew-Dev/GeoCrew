@@ -257,6 +257,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		}
 		if authority != nil {
 			ovo.Certificate = authority.Until
+			ovo.CertificateFailure = func() (string, time.Time) { f := authority.Failed(); return f.Reason, f.At }
 		}
 		opts.Overview = func(ctx context.Context) (overview.Overview, error) { return overview.Build(ctx, db, ovo) }
 		adminSrv := &http.Server{Addr: cfg.AdminAddr, Handler: console.Handler(opts), ReadHeaderTimeout: 10 * time.Second}

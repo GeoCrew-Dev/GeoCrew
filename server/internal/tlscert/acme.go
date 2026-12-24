@@ -67,7 +67,15 @@ type ACME struct {
 
 	mu         sync.Mutex
 	cert       *tls.Certificate // nil until there is one
+	failure    Failure          // the last time it was asked for in vain; none once it has come
 	challenges map[string]*tls.Certificate
+}
+
+// Failure is why an authority gave no certificate, and when it was asked;
+// zero for none.
+type Failure struct {
+	Reason string
+	At     time.Time
 }
 
 // NewACME takes up the certificate kept in the folder, if it still serves.
@@ -222,6 +230,20 @@ func (a *ACME) Until() time.Time {
 	return a.cert.Leaf.NotAfter
 }
 
+// Failed is the last failure since there was a certificate: what the operator
+// is to see to before the one there is ends.
+func (a *ACME) Failed() Failure {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failure
+}
+
+func (a *ACME) failed(f Failure) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.failure = f
+}
+
 // due is when to ask for the next certificate: with a third of its time left,
 // or half for those of a few days.
 func (a *ACME) due() time.Time {
@@ -248,10 +270,12 @@ func (a *ACME) Run(ctx context.Context) {
 		if now := a.now(); !now.Before(a.due()) && !now.Before(again) {
 			if err := a.Obtain(ctx); err == nil {
 				fails = 0
+				a.failed(Failure{})
 				a.opts.Log.Info("certificate from the authority", "hosts", strings.Join(a.opts.Hosts, " "), "until", a.Until().UTC().Format(time.RFC3339))
 			} else if ctx.Err() == nil {
 				wait := pause(fails, err)
 				fails, again = fails+1, a.now().Add(wait)
+				a.failed(Failure{Reason: err.Error(), At: a.now()})
 				until := "none yet: the server's own certificate is served"
 				if t := a.Until(); !t.IsZero() {
 					until = t.UTC().Format(time.RFC3339)

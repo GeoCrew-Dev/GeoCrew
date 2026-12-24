@@ -38,6 +38,7 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	},
 	"size": size,
 	"ago":  ago,
+	"past": func(t time.Time) bool { return !t.After(time.Now()) },
 	"join": func(s []string) string {
 		if len(s) == 0 {
 			return "—"
