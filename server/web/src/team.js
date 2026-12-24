@@ -5,7 +5,7 @@
 const SYSTEM_TABLES = new Set(['layers', 'attachments'])
 
 export function emptyTeam() {
-  return { seq: 0, layers: {}, rows: {}, byLayer: {}, stamps: {}, conflicts: {} }
+  return { seq: 0, layers: {}, rows: {}, byLayer: {}, stamps: {}, conflicts: {}, files: {} }
 }
 
 function value(f) {
@@ -31,6 +31,7 @@ export function applyChanges(team, page) {
     touch(team, l.id)
   }
   for (const r of page.rows || []) {
+    if (r.layer === 'attachments') putFile(team, r)
     if (SYSTEM_TABLES.has(r.layer)) continue
     const fields = {}
     // When it was collected (8.2); from a server that does not say, the earliest of the times its fields were written.
@@ -55,6 +56,19 @@ export function applyChanges(team, page) {
   }
   team.seq = page.seq
   return came
+}
+
+// An attachment (9.1) goes with the row it hangs on, as chat shows a file: { id, sha256, thumb, type, size, name }.
+function putFile(team, r) {
+  const at = (k) => value(r.fields[k])
+  const of = (team.files[at('target_row')] ??= new Map())
+  if (value(r.deleted) === true) return void of.delete(r.id)
+  of.set(r.id, { id: r.id, sha256: at('file'), thumb: at('thumb') ?? null, type: at('type') || '', size: at('size') || 0, name: at('name') || '', duration_ms: at('meta')?.duration_ms })
+}
+
+// The photos, recordings and other files of row [id].
+export function filesOf(team, id) {
+  return [...(team.files[id]?.values() ?? [])]
 }
 
 // Counts the changes to a layer, so that what is worked out of it is worked out again only after one.

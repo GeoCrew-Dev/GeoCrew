@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyChanges, countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from '../src/team.js'
+import { applyChanges, countOf, emptyTeam, filesOf, layersOf, madeOf, rowsOf, stampOf } from '../src/team.js'
 
 const f = (value) => ({ value, by: 'm1', at: '2026-12-24T01:00:00Z', seq: 1 })
 const layer = (id, name, order, more = {}) => ({ id, name: f(name), order: order === undefined ? undefined : f(order), crs: 'EPSG:4490', geometry_type: 'Point', fields: [], ...more })
@@ -53,4 +53,16 @@ test('a row knows when it was collected, from the server or as near as its field
   ] })
   assert.equal(team.rows.told.made, Date.parse('2026-12-01T01:00:00Z'))
   assert.equal(team.rows.guessed.made, Date.parse('2026-12-03T00:00:00Z'))
+})
+
+test('photos go with the row they hang on, whichever comes first, and go when they are deleted', () => {
+  const team = emptyTeam()
+  const photo = (id, name, more) => row(id, 'attachments', { target_layer: f('a'), target_row: f('r1'), file: f('ab12'), thumb: f(null), type: f('image/jpeg'), size: f(9), name: f(name), meta: f(null) }, more)
+  applyChanges(team, { seq: 1, rows: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg')] })
+  applyChanges(team, { seq: 2, layers: [layer('a', 'a')], rows: [row('r1', 'a', {})] })
+  assert.deepEqual(filesOf(team, 'r1').map((x) => x.name), ['IMG_1.jpg', 'IMG_2.jpg'])
+  assert.equal(filesOf(team, 'r1')[0].sha256, 'ab12')
+  applyChanges(team, { seq: 3, rows: [photo('p1', 'IMG_1.jpg', { deleted: f(true) })] })
+  assert.deepEqual(filesOf(team, 'r1').map((x) => x.name), ['IMG_2.jpg'])
+  assert.deepEqual(filesOf(team, 'nothing here'), [])
 })
