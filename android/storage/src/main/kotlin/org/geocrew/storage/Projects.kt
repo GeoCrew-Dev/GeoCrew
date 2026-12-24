@@ -31,6 +31,7 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FileJournal
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.edit.Packer
 import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.edit.transaction
 import org.geocrew.core.layers.LayerTree
@@ -1743,7 +1744,7 @@ class Project internal constructor(
 
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
-        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else Packer().let { packer -> paged(source, layer, { packedFeatures(it, packer) }) }
 
     /** Takes layers [names] away again, just imported by an import that is not to be after all. */
     internal fun takeBack(names: List<String>) = changes.known {

@@ -33,6 +33,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
+import org.geocrew.core.edit.Row
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.ProjectFormat
@@ -232,14 +233,11 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
                 // For the map, one that is nowhere on the earth has no place, as one PROJ cannot bring there.
                 val geometries = if (wanted == Crs.LONGITUDE_LATITUDE) moved.map { g -> g?.takeIf(Crs::onEarth) } else moved
-                for ((f, geometry) in features.zip(geometries)) {
-                    addJsonObject {
-                        put("type", "Feature")
-                        put("id", f.fid)
-                        put("geometry", geometry ?: JsonNull)
-                        put("properties", f.properties)
-                        ruled?.rules?.get(f.fid)?.let { put("rule", it) }
-                    }
+                features.forEachIndexed { i, f ->
+                    val (id, geometry) = JsonPrimitive(f.fid) to (geometries[i] ?: JsonNull)
+                    val rule = ruled?.rules?.get(f.fid)
+                    // As rows ([Row]): a map for each of a hundred thousand features takes 30 MB.
+                    add(JsonObject(if (rule == null) Row(GIVEN, arrayOf(FEATURE, id, geometry, f.properties)) else Row(GIVEN_BY_RULE, arrayOf(FEATURE, id, geometry, f.properties, JsonPrimitive(rule)))))
                 }
             }
             ActionResult.Done(
@@ -1109,6 +1107,11 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         }
 
         private val CALLS = AtomicLong()
+
+        // What a feature of layer.features has, in order.
+        private val FEATURE = JsonPrimitive("Feature")
+        private val GIVEN = arrayOf("type", "id", "geometry", "properties")
+        private val GIVEN_BY_RULE = GIVEN + "rule"
 
         const val LIST = "project.list"
         const val CREATE = "project.create"

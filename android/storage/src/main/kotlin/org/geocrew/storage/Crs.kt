@@ -10,6 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.edit.Positions
+import org.geocrew.core.edit.pointOf
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.OwnShifts
@@ -149,6 +150,12 @@ object Crs {
         return geometries.map { g ->
             if (g == null) return@map null
             LongWork.check()
+            // A point, of which layers have the most, comes back in as little memory as it can take.
+            if (g.size == 2 && (g["type"] as? JsonPrimitive)?.content == "Point" && (g["coordinates"] as? JsonArray)?.size == 2) {
+                val (x, y) = moved[next] to moved[next + 1]
+                next += 2
+                return@map if (x.isFinite() && y.isFinite()) pointOf(doubleArrayOf(x, y)) else null
+            }
             lost = false
             val rebuilt = rebuildGeometry(g)
             if (lost) null else rebuilt

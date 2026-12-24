@@ -18,6 +18,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Saved
+import org.geocrew.core.edit.Packer
 import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
@@ -66,7 +67,10 @@ class VectorLayerStore internal constructor(
 
     override fun features(): List<Feature> = read { Json.decodeFromString(ListSerializer(Feature.serializer()), it) }
 
-    override fun packed(): List<Feature> = read(::packedFeatures)
+    override fun packed(): List<Feature> {
+        val anew = { Packer().let { packer -> read { packedFeatures(it, packer) } } }
+        return if (layerId == null || changes == null) anew() else changes.features(layerId, plain.joinToString { "${it.name}:${it.type}" }, anew)
+    }
 
     private fun read(parse: (String) -> List<Feature>): List<Feature> =
         ((if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))).map(Feature::straight)

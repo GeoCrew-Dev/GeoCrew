@@ -78,6 +78,8 @@ class LayerRevisionsTest {
             Workspace.current(held[name], given)
         }
         unchanged = same
+        // What is kept of the saved features since they were last read is what the file has now.
+        for (name in names) workspace.current!!.target(name).store.let { store -> assertEquals(store.features(), store.packed(), "after $step: $name, as saved") }
         // But for the revision, which is another each time under a filter that asks what day it is.
         for (name in names) assertEquals(JsonObject(read(name) - "revision"), JsonObject(held.getValue(name) - "revision"), "after $step: $name")
     }
