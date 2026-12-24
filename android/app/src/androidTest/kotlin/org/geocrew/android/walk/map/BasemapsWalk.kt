@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import org.geocrew.android.Fonts
 import org.geocrew.android.MapNet
 import org.geocrew.android.MapSourceActions
 import org.geocrew.android.OnlineMaps
@@ -171,7 +170,8 @@ class BasemapsWalk : Walk() {
             tap(R.string.map_file_add)
             tap(name)
             tap(R.string.save)
-            gone(R.string.save)
+            // Not "Save": the map has one of its own.
+            gone(R.string.own_map_name)
         }
         seeOnMap(PURPLE, 105.0, 35.0)
         toBasemaps()
@@ -203,7 +203,7 @@ class BasemapsWalk : Walk() {
         seeOnMap(GREEN, 105.0, 35.0)
     }
 
-    // Null when the name at a place is written there in dark letters made on the phone; else what there is instead, to tell why.
+    // Null when the name at a place is written there in dark letters; else what there is instead, to tell why.
     private fun nameAt(longitude: Double, latitude: Double): String? {
         var said = ""
         repeat(20) {
@@ -219,8 +219,7 @@ class BasemapsWalk : Walk() {
             Thread.sleep(300)
         }
         val layers = onMap { _, map -> map.style!!.layers.map { it.id to map.queryRenderedFeatures(map.projection.toScreenLocation(LatLng(latitude, longitude)), it.id).size } }
-        val letters = listOf("0-255.pbf", "26112-26367.pbf").map { Fonts.answer(listOf(Fonts.PATH, Fonts.NAME, it))?.size }
-        return "no name on the map at $longitude, $latitude: the colours there $said; layers and what they have there $layers; bytes of letters $letters"
+        return "no name on the map at $longitude, $latitude: the colours there $said; layers and what they have there $layers"
     }
 
     /** What a map service or a provider answers, by a word in the address asked. */
@@ -239,7 +238,9 @@ class BasemapsWalk : Walk() {
         answers()
         toBasemaps()
         tap(R.string.map_service_add)
-        type(R.string.map_service_address, "https://geo.example.org/wms?tk=a1b2c3d4")
+        // Another address for each look: the app has the last service it read at hand, and would not ask.
+        val address = "https://geo.example.org/${look.folder}/wms?tk=a1b2c3d4"
+        type(R.string.map_service_address, address)
         shot("address")
         hideKeyboard()
         tap(R.string.map_service_read)
@@ -248,7 +249,7 @@ class BasemapsWalk : Walk() {
         // It turns dark half way: what was typed stays.
         val dark = look.dark
         dark(!dark)
-        see("https://geo.example.org/wms?tk=a1b2c3d4")
+        see(address)
         dark(dark)
         answers("geo.example.org" to (200 to "<html>welcome</html>"))
         tap(R.string.map_service_read)
@@ -298,7 +299,7 @@ class BasemapsWalk : Walk() {
         shot("refused")
         answers("maptiler" to (200 to """{"tiles": ["x"], "maxzoom": 20}"""))
         tap(R.string.save)
-        gone(R.string.save)
+        gone(R.string.maptiler_key)
         see("© MapTiler")
         see("© OpenStreetMap contributors")
         shot("credit")
@@ -309,7 +310,7 @@ class BasemapsWalk : Walk() {
         see(R.string.map_key_kept)
         tap(R.string.maptiler_topo)
         tap(R.string.save)
-        gone(R.string.save)
+        gone(R.string.maptiler_key)
         toBasemaps()
         tap(R.string.map_key_change, nth = 0)
         shot("change-key")

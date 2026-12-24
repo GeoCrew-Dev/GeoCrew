@@ -393,7 +393,10 @@ internal fun rememberMapView(cacheMb: Int = MapCache.DEFAULT_MB): MapView {
         HttpRequestUtil.setLogEnabled(false) // MapLibre logs the URLs of failed requests, and Tianditu's carry the key
         // The project's rasters are drawn by GDAL as MapLibre asks for their tiles; other requests go out as before.
         HttpRequestUtil.setOkHttpClient(RasterTiles.client)
-        MapView(context).apply { onCreate(null) }
+        MapView(context).apply {
+            onCreate(null)
+            BaseNames.serve(this, context.resources.displayMetrics.density)
+        }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, mapView) {

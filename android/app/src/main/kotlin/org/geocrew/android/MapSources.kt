@@ -54,5 +54,5 @@ object MapStyles {
     private fun entries(layer: String) = Tianditu.entries.firstOrNull { it.base == layer || it.labels == layer }
 
     /** The style everything is put on: a plain ground. */
-    const val BLANK = """{"version":8,"glyphs":"${Fonts.URL}","sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}}]}"""
+    const val BLANK = """{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#f2efe9"}}]}"""
 }

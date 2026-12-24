@@ -130,7 +130,7 @@ internal fun showBases(style: Style, bases: List<Triple<ShownBase, Boolean, Floa
                     VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
                     VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
                     VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
-                    VectorStyle.Shape.NAME -> PropertyFactory.textOpacity(rule.opacity * opacity)
+                    VectorStyle.Shape.NAME -> PropertyFactory.iconOpacity(rule.opacity * opacity)
                 },
             )
         }
@@ -177,13 +177,7 @@ private fun vectorLayer(id: String, source: String, rule: VectorStyle.Rule, name
         }
         VectorStyle.Shape.NAME -> SymbolLayer(id, source).apply {
             sourceLayer = rule.from
-            setProperties(
-                PropertyFactory.textField(Expression.toString(Expression.coalesce(*names.map { Expression.get(it) }.toTypedArray(), Expression.literal("")))),
-                PropertyFactory.textFont(arrayOf(Fonts.NAME)), PropertyFactory.textSize(sized()), PropertyFactory.textColor(rule.color),
-                PropertyFactory.textHaloColor("#ffffff"), PropertyFactory.textHaloWidth(1.4f), PropertyFactory.textMaxWidth(8f),
-                // The names of roads and rivers are drawn along them; the schemas keep those in layers of their own.
-                PropertyFactory.symbolPlacement(if (rule.along) Property.SYMBOL_PLACEMENT_LINE else Property.SYMBOL_PLACEMENT_POINT),
-            )
+            BaseNames.style(this, rule, names)
         }
     }
     if (rule.minZoom > 0) layer.minZoom = rule.minZoom.toFloat()
