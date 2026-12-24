@@ -44,7 +44,7 @@ class AnalysisManyTest : AnalysisBench("analysis-many") {
             whole + mapOf(
                 ERASE to "nothing_outside", UNION to TOO_MANY, MERGE to "[20000]", FIELD_STATS to "[]", POINTS_ALONG to "[20000]", CHAINAGE to TOO_SHORT,
                 CROSSINGS to TOO_MANY, ELLIPSE to "[1, 1]", PROFILE to TOO_MANY, CLIMB to TOO_MANY, IDW to TOO_MANY, ROUTE to "[9999]",
-                ATTITUDE_MEAN to "[1]", FOLD_AXIS to "[1]",
+                ATTITUDE_MEAN to "[1]", FOLD_AXIS to "[1]", OUTCROP to TOO_MANY, PLANE_THROUGH to "[1]",
             )
         }
         val slow = ArrayList<String>()
