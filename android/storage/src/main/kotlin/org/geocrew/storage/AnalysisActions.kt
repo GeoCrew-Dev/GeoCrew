@@ -48,7 +48,8 @@ private fun named(of: String, tool: String, english: String): String =
  * is drawn from the spec's parameters (with the x- keys [ToolForm] reads)
  * and its menu group is in [GROUPS]. Each gives the project as
  * project.current describes it, with the new layer's name, how many features
- * were left out of it and why ([ToolResult]). Each can be stopped part way
+ * were left out of it and why ([ToolResult]). In a team's online project it is
+ * made of what this member may keep a copy of alone ([Kept]). Each can be stopped part way
  * ([LongWork]), which leaves the project as it was.
  */
 class AnalysisActions(private val workspace: Workspace) {
@@ -70,7 +71,23 @@ class AnalysisActions(private val workspace: Workspace) {
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
         }
         val layers = LAYER_KEYS.mapNotNull { (p[it] as? JsonPrimitive)?.contentOrNull }
-        return Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        val (result, teammates) = Kept.within(project, workspace.isOnline(project.name) && makesLayer(id, p)) {
+            Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        }
+        return if (teammates > 0 && result is ActionResult.Done) result.copy(output = withoutTeammates(result.output, teammates)) else result
+    }
+
+    // Whether tool [id] run with [p] makes a layer; the others give only figures to look at.
+    private fun makesLayer(id: String, p: JsonObject) = id != FIELD_STATS && !(id == SUMMARIZE && p.text("how") == BY_FIELD)
+
+    // [output] of a tool that was not given [count] features of teammates' ([Kept]): beside what else it left out, if anything.
+    private fun withoutTeammates(output: JsonElement?, count: Int): JsonObject {
+        val o = output as? JsonObject ?: JsonObject(emptyMap())
+        val others = (o[ToolResult.LEFT_OUT] as? JsonPrimitive)?.intOrNull ?: 0
+        return JsonObject(
+            o + if (others > 0) mapOf(ToolResult.TEAMMATES to JsonPrimitive(count))
+            else mapOf(ToolResult.LEFT_OUT to JsonPrimitive(count), ToolResult.WHY to JsonPrimitive(ToolResult.TEAMMATE)),
+        )
     }
 
     private fun made(project: Project, id: String, p: JsonObject, savedOnly: Boolean): ActionResult {
@@ -336,7 +353,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     val fids = (p["fids"] as? JsonArray)?.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
                     val condition = p.text("filter")
                     if (condition == null && fids == null) return ActionResult.Failed(NO_CONDITION, "filter or fids says which features")
-                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"), workspace.isOnline(project.name))
+                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"))
                 }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content

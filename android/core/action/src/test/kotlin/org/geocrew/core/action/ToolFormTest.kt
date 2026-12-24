@@ -382,6 +382,13 @@ class ToolFormTest {
         assertEquals(false, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "saved_only": "true"}"""), JsonObject(emptyMap())).savedOnly)
     }
 
+    @Test
+    fun whatATeamKeepsIsCountedBesideWhatElseWasLeftOut() {
+        val said = ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "left_out": 2, "why": "empty", "teammates_left_out": 5}"""), JsonObject(emptyMap()))
+        assertEquals(Triple(2, ToolResult.EMPTY, 5), Triple(said.leftOut, said.why, said.teammates))
+        assertEquals(0, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "teammates_left_out": "5"}"""), JsonObject(emptyMap())).teammates)
+    }
+
     private val conditional = """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
         "layer": {"type": "string", "x-layer": "point"},
         "how": {"type": "string", "enum": ["length", "points", "field"], "default": "length"},

@@ -1572,8 +1572,8 @@
     <string name="tool_failed_bad_condition">This condition cannot be used. Check the field names, and that text is in single quotes</string>
     <string name="tool_failed_none_meet">No feature meets this condition, so no layer was made</string>
     <string name="tool_failed_none_saved">These features were never saved. Save the layer\'s edits first</string>
-    <string name="tool_failed_not_kept">The team doesn\'t let this layer stay on the phone, so it can\'t be saved as another</string>
-    <string name="tool_failed_teammates">These are all teammates\' features. The team lets you keep only your own, so they can\'t be saved as another layer</string>
+    <string name="tool_failed_not_kept">The team doesn\'t let a layer you picked stay on the phone, so no new layer can be made from it</string>
+    <string name="tool_failed_teammates">In a layer you picked, every feature to work on is a teammate\'s. The team lets you keep only your own, so no new layer can be made from them</string>
     <string name="analysis_parallel">Parallel lines</string>
     <string name="analysis_param_parallel_metres">How far from the line</string>
     <string name="analysis_param_side">Which side, looking along the line</string>

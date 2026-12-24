@@ -139,6 +139,9 @@ fun ToolDialog(
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
+                    if (done.teammates > 0) {
+                        Text(pluralStringResource(R.plurals.tool_left_out, done.teammates, done.teammates, leftOutWhy(ToolResult.TEAMMATE)))
+                    }
                     if (done.savedOnly) Text(stringResource(R.string.tool_saved_only))
                     if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

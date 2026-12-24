@@ -1498,8 +1498,8 @@
     <string name="tool_failed_bad_condition">这个条件用不了：看看字段名对不对，文字有没有用单引号括起来</string>
     <string name="tool_failed_none_meet">没有要素满足这个条件，没有做新图层</string>
     <string name="tool_failed_none_saved">这些要素还没保存过，先保存图层的修改</string>
-    <string name="tool_failed_not_kept">团队规定这个图层不能留在手机上，所以不能另存</string>
-    <string name="tool_failed_teammates">这些都是队友的要素。团队规定你只能留自己的，所以不能另存</string>
+    <string name="tool_failed_not_kept">选的图层里，有一个团队规定不能留在手机上，所以不能用它做新图层</string>
+    <string name="tool_failed_teammates">选的图层里，有一个要用的要素全是队友的。团队规定你只能留自己的，所以不能用它们做新图层</string>
     <string name="analysis_parallel">平行线</string>
     <string name="analysis_param_parallel_metres">离线多远</string>
     <string name="analysis_param_side">顺着线的方向看，画在哪边</string>
